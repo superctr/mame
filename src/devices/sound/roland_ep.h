@@ -89,6 +89,7 @@ private:
 	voice m_voices[VOICES];
 	u32 m_key_mask;
 	u32 m_irq_pending;
+	s16 m_interp_weights[3][128];
 };
 
 DECLARE_DEVICE_TYPE(ROLAND_EP, roland_ep_device)

@@ -95,6 +95,7 @@ private:
 	u8 m_record_got;
 	s16 m_record_history[2][5];
 	u8 m_level_channel;
+	s16 m_interp_weights[3][128];
 
 	u16 status_r();
 	template <int Base> void key_w(u16 data);

@@ -455,6 +455,7 @@ private:
 	s32 m_out[OUTPUTS];
 	std::unique_ptr<dsp_recompiler> m_recompiler;
 	std::vector<std::unique_ptr<u8[]>> m_heap;
+	s16 m_interp_weights[3][128];
 };
 
 DECLARE_DEVICE_TYPE(ROLAND_XV, roland_xv_device)

@@ -355,6 +355,7 @@ protected:
 	s32 m_port_b_in;
 	bool m_port_in_enabled;
 	bool m_pumped;
+	s16 m_interp_weights[3][128];
 };
 
 DECLARE_DEVICE_TYPE(ROLAND_XP, roland_xp_device)

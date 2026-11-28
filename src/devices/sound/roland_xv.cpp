@@ -101,6 +101,8 @@ void *roland_xv_device::alloc_near(size_t bytes, size_t align)
 
 void roland_xv_device::device_start()
 {
+	roland_pcm_interp::gp_weights(m_interp_weights);
+
 	space(AS_WAVE).specific(m_wave);
 	m_stream = stream_alloc(0, OUTPUTS, sample_rate());
 	m_space = std::make_unique<u32[]>(0x1'0000);
@@ -1301,7 +1303,7 @@ s32 roland_xv_device::interpolate(int n, u32 phase, int gain) const
 	const bool wide = !BIT(object_word(n, VOICE_CONTROL), 12);
 	const int consumer = phase >> 16;
 	const int fraction = (phase >> 9) & 0x7f;
-	const s32 c0 = roland_pcm_interp::GP_WEIGHTS[0][fraction], c1 = roland_pcm_interp::GP_WEIGHTS[1][fraction], c2 = roland_pcm_interp::GP_WEIGHTS[2][fraction];
+	const s32 c0 = m_interp_weights[0][fraction], c1 = m_interp_weights[1][fraction], c2 = m_interp_weights[2][fraction];
 	const s32 weight[4] = { 4096 - c0, c0 - c1, c1 - c2, c2 };
 	s32 sum = 0;
 	for (int i = 0; i < 4; i++)

@@ -93,6 +93,8 @@ void roland_sp_device::map(address_map &map)
 
 void roland_sp_device::device_start()
 {
+	roland_pcm_interp::sp_weights(m_interp_weights);
+
 	m_stream = stream_alloc(m_record_inputs ? 2 : 0, VOICES, clock(), m_record_inputs ? STREAM_SYNCHRONOUS : STREAM_DEFAULT_FLAGS);
 	m_int_timer = timer_alloc(FUNC(roland_sp_device::update_int), this);
 
@@ -451,7 +453,7 @@ s32 roland_sp_device::step(int n, voice &v)
 	s32 const first = s16(wave_word(adr));
 	s32 sum = 0;
 	for (int i = 0; i != 3; i++)
-		sum += (roland_pcm_interp::SP_WEIGHTS[i][phase] * (s16(wave_word(adr + i + 1)) - first)) >> 12;
+		sum += (m_interp_weights[i][phase] * (s16(wave_word(adr + i + 1)) - first)) >> 12;
 	s32 const sample = first + (sum >> 1);
 
 	u32 const target = (v.level >> 16) & 0x1fff;
