@@ -237,7 +237,7 @@ s32 roland_ep_device::run_voice(int n)
 	for (int i = 0; i < 3; i++)
 	{
 		advance(v, address, backward, c);
-		sum += tap(roland_pcm_interp::WEIGHTS[i][v.phase >> 9], c);
+		sum += tap(roland_pcm_interp::GP_WEIGHTS[i][v.phase >> 9], c);
 	}
 	const s32 sample = wrap20((sum * BIT(v.regs[GATE], 12, 2)) >> 3);
 

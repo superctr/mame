@@ -895,7 +895,7 @@ s32 roland_xp_device::interpolate(int n, u32 control, u32 service)
 	s32 sum = 4 * wrap18(s32(page(n, PREDICTOR)));
 	for (int i = 0; i < 3; i++)
 	{
-		sum += tap(roland_pcm_interp::WEIGHTS[i][phase >> 7], cell_at(n, control, s.address));
+		sum += tap(roland_pcm_interp::GP_WEIGHTS[i][phase >> 7], cell_at(n, control, s.address));
 		s = advance(n, control, s);
 	}
 	return wrap20(sum) >> (3 - ((service >> 3) & 3));
