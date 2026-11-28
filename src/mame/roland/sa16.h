@@ -119,6 +119,7 @@ private:
 	u16 m_smpcounter;      // sample port word within the block
 	u16 m_port_smp16;      // sample port value (16-bit)
 	u8 m_block;            // wave RAM block (c011)
+	bool m_word_ready;     // a word selected by a read is in the data latch
 	u16 m_regs[NUM_VOICES * ROWS_PER_BLOCK]; // voice registers, 16 blocks of 9 rows
 
 	// sampling

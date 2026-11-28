@@ -81,6 +81,10 @@
     programmed as anchor 0x225ef (mode bits 2-3 = 2), counter 0x45ef << 14,
     loop length 0x2fd.
 
+    Port 0 reads a status: bit 0 while a word selected by a read waits in
+    the data latch, until the port 5 read takes it (the S-10 polls it
+    before reading ports 4/5); bit 1 while a write is pending, never here.
+
     Sampling, from the W-30's sampling code: port 6 bit 0 turns the input
     on and bit 1 records. Each frame takes the input as a 12-bit sample;
     port 0 bit 0 then reads 1 until the port 5 read takes it (ports 4/5
@@ -261,6 +265,7 @@ void sa16_base_device::device_start()
 	m_smpcounter = 0;
 	m_port_smp16 = 0;
 	m_block = 0;
+	m_word_ready = false;
 	std::fill(std::begin(m_regs), std::end(m_regs), 0);
 	m_sampling = 0;
 	m_port7 = 0;
@@ -288,6 +293,7 @@ void sa16_base_device::device_start()
 	save_item(NAME(m_port7));
 	save_item(NAME(m_input_latch));
 	save_item(NAME(m_input_ready));
+	save_item(NAME(m_word_ready));
 	save_item(STRUCT_MEMBER(m_voice, m_env_level));
 	save_item(STRUCT_MEMBER(m_voice, m_env_frac));
 	save_item(STRUCT_MEMBER(m_voice, m_env_armed));
@@ -302,6 +308,7 @@ void sa16_base_device::device_start()
 void sa16_base_device::device_reset()
 {
 	m_block = 0;
+	m_word_ready = false;
 	std::fill(std::begin(m_regs), std::end(m_regs), 0);
 	m_active_channels = 0;
 	m_env_pending = 0;
@@ -499,6 +506,7 @@ u8 sa16_base_device::read(offs_t offset)
 		{
 			m_blockoffset = (offset - 0x1000) << 1;
 			m_smpcounter = (offset - 0x1000 + 1) & 0xfff;
+			m_word_ready = true;
 		}
 		return 0;
 	}
@@ -514,18 +522,14 @@ u8 sa16_base_device::read(offs_t offset)
 
 	switch(offset)
 	{
-	case 0: // Play tone/channel; bit 0: an input sample is waiting, while sampling
-		if (BIT(m_sampling, 0))
+	case 0: // status: bit 0 the data latch is full, bit 1 a write is pending
 		{
-			if (!machine().side_effects_disabled())
+			if (BIT(m_sampling, 0) && !machine().side_effects_disabled())
 				m_stream->update();
-			value = (m_active_channels & 0xfe) | (m_input_ready ? 1 : 0);
+			const bool full = BIT(m_sampling, 0) ? m_input_ready : m_word_ready;
+			value = (m_active_channels & 0xfc) | u8(full);
 		}
-		else
-		{
-			value = m_active_channels;
-		}
-		LOGMASKED(LOG_REG, "%s: active_channels[0..7] => %02x\n", machine().describe_context(), value);
+		LOGMASKED(LOG_REG, "%s: status => %02x\n", machine().describe_context(), value);
 		break;
 	case 1: // Envelope event: (voice + 1) of the lowest flagged voice, 0 if none.
 		// No side effect: the flag is cleared by writing the voice's envelope
@@ -588,11 +592,14 @@ u8 sa16_base_device::read(offs_t offset)
 			{
 				m_stream->update();
 				m_input_ready = false;
+				m_word_ready = false;
 			}
 			value = u8(m_input_latch >> 4);
 		}
 		else
 		{
+			if (!machine().side_effects_disabled())
+				m_word_ready = false;
 			value = u8(wram_r16(block_base() + m_blockoffset) >> 4);
 		}
 		LOGMASKED(LOG_WRAM, "%s: WRAM[%08x].hi => %02x\n", machine().describe_context(), block_base() + m_blockoffset, value);
@@ -632,6 +639,7 @@ void sa16_base_device::write(offs_t offset, u8 data)
 	{
 		m_blockoffset = (offset - 0x1000) << 1;
 		m_smpcounter = (offset - 0x1000 + 1) & 0xfff;
+		m_word_ready = false;
 		return;
 	}
 	else if (offset >= 0x800) // 800h+ Set "800"-register number to be written using regs800[] port below
