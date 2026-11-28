@@ -56,6 +56,7 @@ public:
 	auto rxd_callback() { return m_rxd_callback.bind(); }
 	auto dsr_callback() { return m_dsr_callback.bind(); }
 	auto op4_callback() { return m_op4_callback.bind(); }
+	auto ip_callback() { return m_ip_callback.bind(); } // IP0-IP2 in bits 0-2
 
 	// CPU read/write handlers
 	u8 read(offs_t offset);
@@ -80,6 +81,7 @@ private:
 	devcb_write_line m_rxd_callback;
 	devcb_write_line m_dsr_callback;
 	devcb_write_line m_op4_callback;
+	devcb_read8 m_ip_callback;
 };
 
 

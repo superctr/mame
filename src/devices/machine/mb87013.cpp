@@ -41,6 +41,7 @@ mb87013_device::mb87013_device(const machine_config &mconfig, const char *tag, d
 	, m_rxd_callback(*this)
 	, m_dsr_callback(*this)
 	, m_op4_callback(*this)
+	, m_ip_callback(*this, 0)
 {
 }
 
@@ -72,14 +73,12 @@ u8 mb87013_device::read(offs_t offset)
 	if (!BIT(offset, 1))
 		return m_sio_rd_callback(offset);
 
-	// TODO
+	if (BIT(offset, 0))
+		return m_ip_callback() & 0x07;
+
+	// TODO: the CRC register
 	if (!machine().side_effects_disabled())
-	{
-		if (BIT(offset, 0))
-			logerror("%s: Reading data from control register or CRC register (LSB)\n", machine().describe_context());
-		else
-			logerror("%s: Reading data from CRC register (MSB)\n", machine().describe_context());
-	}
+		logerror("%s: Reading data from CRC register (MSB)\n", machine().describe_context());
 	return 0;
 }
 
