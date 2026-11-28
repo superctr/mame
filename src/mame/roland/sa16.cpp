@@ -17,11 +17,12 @@
 
     Interpolation: each output sample sums six words around the read
     position, weighted by a windowed sinc. The mask ROM holds half of it,
-    3 x 128 phases of 12-bit sign-magnitude words
-    (sound/roland_pcm_interp.h). Guessed, not measured: the six
-    words are consecutive addresses (a loop point does not wrap them),
-    reverse mode puts the fraction on the other side of the read word, and
-    the sum is truncated to the sample's scale, the output saturating.
+    3 x 128 phases of 12-bit sign-magnitude words; the 312 words legible
+    on a die shot all follow the formula the table is computed from.
+    Guessed, not measured: the six words are consecutive addresses (a
+    loop point does not wrap them), reverse mode puts the fraction on the
+    other side of the read word, and the sum is truncated to the sample's
+    scale, the output saturating.
 
     Voice registers (regs800, selected through the d001+2n window, data
     through ports 2/3). Derived from the register usage of the W-30 system
@@ -98,11 +99,11 @@
 #include "emu.h"
 #include "sa16.h"
 
-#include "sound/roland_pcm_interp.h"
-
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <iterator>
+#include <numbers>
 
 #define LOG_REG    (1U << 1) // register accesses
 #define LOG_WRAM   (1U << 2) // wave RAM accesses
@@ -242,6 +243,16 @@ void sa16_base_device::chanregs_map(address_map &map)
 
 void sa16_base_device::device_start()
 {
+	for (int b = 0; b < 3; b++)
+	{
+		for (int p = 0; p < 128; p++)
+		{
+			const double x = b + (p + 0.5) / 128.0;
+			const double sinc = std::sin(std::numbers::pi * x) / (std::numbers::pi * x);
+			m_interp_kernel[b][p] = s16(std::lround(2047.0 * sinc * (0.5336 + 0.46 * std::cos(std::numbers::pi * x / 3.0))));
+		}
+	}
+
 	// Set up wave RAM cache for sound_stream_update
 	space(AS_WRAM).cache(m_wram_cache);
 
@@ -451,8 +462,8 @@ void sa16_base_device::sound_stream_update(sound_stream &stream)
 				s32 sum = 0;
 				for (int t = 0; t < 3; t++)
 				{
-					sum += wave_sample(bank | ((addr + ahead * t) & 0x3ffff)) * roland_pcm_interp::SA16_KERNEL[t][phase];
-					sum += wave_sample(bank | ((addr - ahead * (t + 1)) & 0x3ffff)) * roland_pcm_interp::SA16_KERNEL[t][phase ^ 0x7f];
+					sum += wave_sample(bank | ((addr + ahead * t) & 0x3ffff)) * m_interp_kernel[t][phase];
+					sum += wave_sample(bank | ((addr - ahead * (t + 1)) & 0x3ffff)) * m_interp_kernel[t][phase ^ 0x7f];
 				}
 				const s32 sample = sum >> 11;
 				// 12-bit sample x 8-bit level -> 16 bits per voice
