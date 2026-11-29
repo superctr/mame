@@ -40486,6 +40486,9 @@ jd800
 @source:roland/roland_jd990.cpp
 jd990
 
+@source:roland/roland_jp8000.cpp
+jp8000
+
 @source:roland/roland_jv1080.cpp
 jv1080
 
