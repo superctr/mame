@@ -3840,6 +3840,23 @@ if opt_tool(CPUS, "ROLANDCSP") then
 end
 
 --------------------------------------------------
+-- Roland ESP (Toshiba TC170C140AF)
+--@src/devices/sound/roland_esp.h,CPUS["ROLANDESP"] = true
+--------------------------------------------------
+
+if CPUS["ROLANDESP"] then
+	files {
+		MAME_DIR .. "src/devices/sound/roland_esp.cpp",
+		MAME_DIR .. "src/devices/sound/roland_esp.h",
+	}
+end
+
+if opt_tool(CPUS, "ROLANDESP") then
+	table.insert(disasm_files , MAME_DIR .. "src/devices/sound/roland_espd.cpp")
+	table.insert(disasm_files , MAME_DIR .. "src/devices/sound/roland_espd.h")
+end
+
+--------------------------------------------------
 -- Roland XP PCM chip and effect DSP
 --@src/devices/sound/roland_xp.h,CPUS["ROLANDXP"] = true
 --------------------------------------------------
