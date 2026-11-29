@@ -1582,10 +1582,10 @@ macro jsr32 %opc %spreg
 	internal(1);
 	m_TMP1 = r32_r(7) - 2;
 	r32_w(7, m_TMP1);
-	write16(m_TMP1, m_NPC);
+	write16(m_TMP1, m_PC);
 	m_TMP1 = r32_r(7) - 2;
 	r32_w(7, m_TMP1);
-	write16(m_TMP1, (m_CCR << 8) | ((m_NPC >> 16) & 0xff));
+	write16(m_TMP1, (m_CCR << 8) | ((m_PC >> 16) & 0xff));
 	if(exr_in_stack()) {
 		m_TMP1 = r32_r(7) - 2;
 		r32_w(7, m_TMP1);
