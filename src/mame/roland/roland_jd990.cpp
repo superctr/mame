@@ -607,6 +607,7 @@ void roland_jd990_state::jd990(machine_config &config)
 	SOFTWARE_LIST(config, "exp_list").set_original("roland_srjv80");
 
 	ROLAND_SOPCM1_SLOT(config, m_card, 0).set_image_names("card", "card").set_open(0xffff);
+	m_card->sense_callback().set([this] (int state) { if (machine().phase() == machine_phase::RUNNING) m_maincpu->isp_raise(state ? 11 : 15); });
 	SOFTWARE_LIST(config, "card_list").set_original("roland_sopcm1");
 
 	midi_port_device &mdin(MIDI_PORT(config, "mdin", midiin_slot, "midiin"));
