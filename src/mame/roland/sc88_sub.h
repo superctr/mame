@@ -49,6 +49,8 @@ public:
 
 	// INTR pin: raised when a message is waiting in the IPC error registers
 	auto int_callback() { return m_int_cb.bind(); }
+	// whether the main CPU takes INTR yet: messages wait until it does
+	auto listening_callback() { return m_listening_cb.bind(); }
 	// switch matrix rows selected by the strobes on PB0-PB3
 	template <unsigned N> auto keys_callback() { return m_keys_cb[N].bind(); }
 	void set_strobes_active_low(bool low) { m_strobes_low = low; }
@@ -101,6 +103,7 @@ private:
 	void port_w(u8 data);
 
 	devcb_write_line m_int_cb;
+	devcb_read_line m_listening_cb;
 	devcb_read8::array<4> m_keys_cb;
 	devcb_write_line m_tx_cb;
 	devcb_write8 m_pb_cb;

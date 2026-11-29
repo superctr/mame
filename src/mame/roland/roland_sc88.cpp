@@ -978,6 +978,7 @@ void roland_sc88_state::sc88_base(machine_config &config)
 
 	SC88_SUB(config, m_subcpu, 20_MHz_XTAL / 2); // M38881M2, clocked from the H8's phi output
 	m_subcpu->int_callback().set_inputline(m_maincpu, 2); // IRQ2
+	m_subcpu->listening_callback().set([this] () { return BIT(m_maincpu->space(AS_PROGRAM).read_byte(0xff1d), 2); }); // IRQCR IRQ2E
 	m_subcpu->keys_callback<0>().set_ioport("KEY0");
 	m_subcpu->keys_callback<1>().set_ioport("KEY1");
 	m_subcpu->keys_callback<2>().set_ioport("KEY2");

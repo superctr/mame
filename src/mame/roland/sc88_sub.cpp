@@ -176,6 +176,7 @@ void sc88_sub_rx_device::rcv_complete()
 sc88_sub_device::sc88_sub_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
 	: device_t(mconfig, SC88_SUB, tag, owner, clock)
 	, m_int_cb(*this)
+	, m_listening_cb(*this, 1)
 	, m_keys_cb(*this, 0xff)
 	, m_tx_cb(*this)
 	, m_pb_cb(*this)
@@ -533,6 +534,11 @@ void sc88_sub_device::deliver()
 {
 	if (m_busy || m_queue.empty())
 		return;
+	if (!m_listening_cb())
+	{
+		m_deliver_timer->adjust(attotime::from_usec(100));
+		return;
+	}
 
 	message &m = m_queue.front();
 	const int src = (m.flags >> 4) & 3;
