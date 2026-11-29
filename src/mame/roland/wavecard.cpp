@@ -152,5 +152,20 @@ void roland_srx_slot_device::descramble_rom(u8 *rom, u32 size)
 
 roland_sopcm1_slot_device::roland_sopcm1_slot_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
 	: roland_wavecard_device(mconfig, ROLAND_SOPCM1_SLOT, tag, owner, clock, 0x100000, 0x200000, "PCM cards are 1 or 2 MB", SRJV80_LINES, 19, "pcmcard", "pcm")
+	, m_sense_cb(*this)
 {
+}
+
+std::pair<std::error_condition, std::string> roland_sopcm1_slot_device::call_load()
+{
+	auto result = roland_wavecard_device::call_load();
+	if (!result.first)
+		m_sense_cb(1);
+	return result;
+}
+
+void roland_sopcm1_slot_device::call_unload()
+{
+	roland_wavecard_device::call_unload();
+	m_sense_cb(0);
 }

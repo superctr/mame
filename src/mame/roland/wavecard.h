@@ -77,8 +77,18 @@ class roland_sopcm1_slot_device : public roland_wavecard_device
 public:
 	roland_sopcm1_slot_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock = 0);
 
+	// the sense line, as a card goes in or comes out
+	auto sense_callback() { return m_sense_cb.bind(); }
+
 protected:
 	virtual const char *image_interface() const noexcept override { return "sopcm1"; }
+	virtual bool is_reset_on_load() const noexcept override { return false; }
+
+	virtual std::pair<std::error_condition, std::string> call_load() override ATTR_COLD;
+	virtual void call_unload() override ATTR_COLD;
+
+private:
+	devcb_write_line m_sense_cb;
 };
 
 DECLARE_DEVICE_TYPE(ROLAND_SRJV80_SLOT, roland_srjv80_slot_device)
