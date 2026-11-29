@@ -25,7 +25,20 @@
     forty-odd pots through six 74HC4051 on AN2-AN7, selected by port 6;
     the bender on AN0, the modulation lever, pedal and battery on AN1.
 
+    Roland JP-8080 synthesizer module
+
+    Main board:
+    - IC7 HD6413002FP16, 16 MHz; IC62 LH28F800SU flash; IC11/IC13 TC551001 SRAM
+    - IC17-IC21 TC170C140AF-003 ESP in a ring: the external input and voice
+      modulator (or two more voices), three for eight voices, the effects;
+      each with an HM514800 delay memory; 67.7376 MHz, SYNC 88.2 kHz
+    - IC32 PCM3001 codec into IC17, IC36 uPD63200 DAC on IC21
+    - a SmartMedia slot
+
     TODO:
+    - JP-8080: the flash's boot block (000000-00ffff: the vectors, the C run-time
+      helpers and the serial handlers the program calls) is not dumped, so it
+      cannot start; its display, panel and card slot are not hooked up
     - the gate array is stood in for: key events at one fixed velocity
     - the DAC's place in the 24-bit word, so the level; the flash's programming
     - the ribbon, the LEDs and the LCD contrast have no layout
@@ -59,6 +72,7 @@ public:
 	jp8000_chain_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
 
 	template <typename T> void add_esp(T &&tag) { m_esp[m_count++].set_tag(std::forward<T>(tag)); }
+	void set_ring(bool ring) { m_ring = ring; }
 
 	void update() { m_stream->update(); }
 
@@ -70,6 +84,7 @@ private:
 	optional_device_array<roland_esp_device, 5> m_esp;
 	sound_stream *m_stream = nullptr;
 	u32 m_count = 0;
+	bool m_ring = false;
 };
 
 } // anonymous namespace
@@ -96,9 +111,9 @@ void jp8000_chain_device::sound_stream_update(sound_stream &stream)
 	{
 		m_esp[0]->ser_w(0x5f, s32(std::clamp(stream.get(0, sample) * 8388608.0f, -8388608.0f, 8388607.0f)));
 		m_esp[0]->ser_w(0x64, s32(std::clamp(stream.get(1, sample) * 8388608.0f, -8388608.0f, 8388607.0f)));
-		for (u32 n = m_count - 1; n; n--)
+		for (u32 n = m_ring ? 0 : 1; n < m_count; n++)
 			for (u32 word = 0; word < 0x60; word += 2)
-				m_esp[n]->ser_w(word, m_esp[n - 1]->ser_r(0x80 + word));
+				m_esp[n]->ser_w(word, m_esp[(n + m_count - 1) % m_count]->ser_r(0x80 + word));
 		for (u32 n = 0; n < m_count; n++)
 			m_esp[n]->run_frame();
 		stream.put_int_clamp(0, sample, m_esp[m_count - 1]->ser_r(0xe8), 0x800000);
@@ -126,6 +141,7 @@ public:
 	}
 
 	void jp8000(machine_config &config);
+	void jp8080(machine_config &config);
 
 	DECLARE_INPUT_CHANGED_MEMBER(key_changed);
 
@@ -137,6 +153,8 @@ private:
 	static constexpr u8 KEY_VELOCITY = 0xed;
 
 	void jp8000_map(address_map &map) ATTR_COLD;
+	void jp8080_map(address_map &map) ATTR_COLD;
+	void common(machine_config &config, int chips, u32 frame) ATTR_COLD;
 	void lcd_palette(palette_device &palette) const;
 	HD44780_PIXEL_UPDATE(lcd_pixel_update);
 
@@ -155,13 +173,13 @@ private:
 	required_device<h83002_device> m_maincpu;
 	optional_device_array<roland_esp_device, 5> m_esp;
 	required_device<jp8000_chain_device> m_chain;
-	required_device<hd44780_device> m_lcd;
-	required_ioport_array<12> m_switches;
+	optional_device<hd44780_device> m_lcd;
+	optional_ioport_array<12> m_switches;
 	optional_ioport_array<48> m_pots;
 	optional_ioport_array<4> m_controllers;
-	required_ioport m_bender;
-	required_ioport m_pedal;
-	required_ioport_array<2> m_keys;
+	optional_ioport m_bender;
+	optional_ioport m_pedal;
+	optional_ioport_array<2> m_keys;
 	output_finder<12, 8> m_leds;
 
 	emu_timer *m_key_timer = nullptr;
@@ -274,7 +292,7 @@ int roland_jp8000_state::scan_row() const
 u8 roland_jp8000_state::portb_r()
 {
 	const int row = scan_row();
-	return row < 0 ? 0xff : ~m_switches[row]->read();
+	return row < 0 ? 0xff : ~m_switches[row].read_safe(0);
 }
 
 void roland_jp8000_state::portb_w(u8 data)
@@ -294,7 +312,7 @@ void roland_jp8000_state::porta_w(u8 data)
 template <int Channel> u16 roland_jp8000_state::adc_r()
 {
 	if (Channel == 0)
-		return m_bender->read() * 1023 / 100;
+		return m_bender.read_safe(50) * 1023 / 100;
 	if (Channel == 1)
 		return m_controllers[m_mux & 3].read_safe(0) * 1023 / 100;
 	unsigned pot = (Channel - 2) * 8 + (m_mux & 7);
@@ -311,6 +329,13 @@ void roland_jp8000_state::jp8000_map(address_map &map)
 	map(0x600000, 0x600003).rw(FUNC(roland_jp8000_state::key_r), FUNC(roland_jp8000_state::key_w));
 	map(0x600004, 0x600004).w(m_lcd, FUNC(hd44780_device::control_w));
 	map(0x600005, 0x600005).w(m_lcd, FUNC(hd44780_device::data_w));
+}
+
+void roland_jp8000_state::jp8080_map(address_map &map)
+{
+	map(0x000000, 0x0fffff).rom().region("program", 0);
+	map(0x200000, 0x23ffff).ram().share("nvram");
+	map(0x400000, 0x413fff).rw(FUNC(roland_jp8000_state::esp_r), FUNC(roland_jp8000_state::esp_w));
 }
 
 void roland_jp8000_state::lcd_palette(palette_device &palette) const
@@ -587,12 +612,46 @@ static INPUT_PORTS_START(jp8000)
 	PORT_BIT(0x00010000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C6") PORT_CHANGED_MEMBER(DEVICE_SELF, FUNC(roland_jp8000_state::key_changed), 0)
 INPUT_PORTS_END
 
-void roland_jp8000_state::jp8000(machine_config &config)
+static INPUT_PORTS_START(jp8080)
+INPUT_PORTS_END
+
+void roland_jp8000_state::common(machine_config &config, int chips, u32 frame)
 {
 	H83002(config, m_maincpu, 16_MHz_XTAL);
+
+	NVRAM(config, "nvram", nvram_device::DEFAULT_ALL_0);
+
+	SPEAKER(config, "speaker", 2).front();
+
+	JP8000_CHAIN(config, m_chain, 0);
+	for (int n = 0; n < chips; n++)
+	{
+		ROLAND_ESP(config, m_esp[n], 67.7376_MHz_XTAL);
+		m_esp[n]->set_frame_clocks(frame);
+		m_esp[n]->set_external_sync(true);
+		m_chain->add_esp(m_esp[n]);
+	}
+	m_chain->add_route(0, "speaker", 1.0, 0);
+	m_chain->add_route(1, "speaker", 1.0, 1);
+
+	midi_port_device &mdin(MIDI_PORT(config, "mdin", midiin_slot, "midiin"));
+	mdin.rxd_handler().set(m_maincpu, FUNC(h83002_device::sci_rx_w<0>));
+
+	midi_port_device &mdout(MIDI_PORT(config, "mdout", midiout_slot, "midiout"));
+	m_maincpu->write_sci_tx<0>().set(mdout, FUNC(midi_port_device::write_txd));
+}
+
+void roland_jp8000_state::jp8000(machine_config &config)
+{
+	common(config, 4, 384);
+	m_esp[0]->set_eram_size(0x20000);
+	m_esp[1]->set_eram_size(0);
+	m_esp[2]->set_eram_size(0);
+	m_esp[3]->set_eram_size(0x40000);
+
 	m_maincpu->set_addrmap(AS_PROGRAM, &roland_jp8000_state::jp8000_map);
 	m_maincpu->write_port6().set([this] (u8 data) { m_mux = data & 7; });
-	m_maincpu->read_port9().set([this] () { return 0xf7 | (m_pedal->read() << 3); });
+	m_maincpu->read_port9().set([this] () { return 0xf7 | (m_pedal.read_safe(1) << 3); });
 	m_maincpu->write_porta().set(FUNC(roland_jp8000_state::porta_w));
 	m_maincpu->read_portb().set(FUNC(roland_jp8000_state::portb_r));
 	m_maincpu->write_portb().set(FUNC(roland_jp8000_state::portb_w));
@@ -604,8 +663,6 @@ void roland_jp8000_state::jp8000(machine_config &config)
 	m_maincpu->read_adc<5>().set(FUNC(roland_jp8000_state::adc_r<5>));
 	m_maincpu->read_adc<6>().set(FUNC(roland_jp8000_state::adc_r<6>));
 	m_maincpu->read_adc<7>().set(FUNC(roland_jp8000_state::adc_r<7>));
-
-	NVRAM(config, "nvram", nvram_device::DEFAULT_ALL_0);
 
 	screen_device &screen(SCREEN(config, "screen"));
 	screen.set_lcd();
@@ -620,26 +677,21 @@ void roland_jp8000_state::jp8000(machine_config &config)
 	HD44780(config, m_lcd, 270'000);
 	m_lcd->set_lcd_size(2, 16);
 	m_lcd->set_pixel_update_cb(FUNC(roland_jp8000_state::lcd_pixel_update));
+}
 
-	SPEAKER(config, "speaker", 2).front();
+void roland_jp8000_state::jp8080(machine_config &config)
+{
+	common(config, 5, 768);
+	for (int n = 0; n < 5; n++)
+		m_esp[n]->set_eram_size(0x40000);
+	m_chain->set_ring(true);
 
-	JP8000_CHAIN(config, m_chain, 0);
-	for (int n = 0; n < 4; n++)
-	{
-		ROLAND_ESP(config, m_esp[n], 67.7376_MHz_XTAL);
-		m_esp[n]->set_frame_clocks(384);
-		m_esp[n]->set_external_sync(true);
-		m_esp[n]->set_eram_size(n == 0 ? 0x20000 : n == 3 ? 0x40000 : 0);
-		m_chain->add_esp(m_esp[n]);
-	}
-	m_chain->add_route(0, "speaker", 1.0, 0);
-	m_chain->add_route(1, "speaker", 1.0, 1);
+	m_maincpu->set_addrmap(AS_PROGRAM, &roland_jp8000_state::jp8080_map);
 
-	midi_port_device &mdin(MIDI_PORT(config, "mdin", midiin_slot, "midiin"));
-	mdin.rxd_handler().set(m_maincpu, FUNC(h83002_device::sci_rx_w<0>));
-
-	midi_port_device &mdout(MIDI_PORT(config, "mdout", midiout_slot, "midiout"));
-	m_maincpu->write_sci_tx<0>().set(mdout, FUNC(midi_port_device::write_txd));
+	auto &input(MICROPHONE(config, "input", 2));
+	input.front();
+	input.add_route(0, m_chain, 1.0, 0);
+	input.add_route(1, m_chain, 1.0, 1);
 }
 
 ROM_START(jp8000)
@@ -647,7 +699,14 @@ ROM_START(jp8000)
 	ROM_LOAD("jp-8000_1_0_5.ic2", 0x00000, 0x80000, CRC(a30ec332) SHA1(492c98abdeef078afd0f6a5e00fd5d4a858a8242))
 ROM_END
 
+ROM_START(jp8080)
+	ROM_REGION16_BE(0x100000, "program", ROMREGION_ERASEFF)
+	ROM_LOAD("boot.ic62", 0x000000, 0x010000, NO_DUMP)
+	ROM_LOAD("jp-8080_1_0_4.ic62", 0x010000, 0x0e0000, CRC(5aa44797) SHA1(172062f105f8b2b81770c60fa7a0272d5628eb44))
+ROM_END
+
 } // anonymous namespace
 
 
 SYST(1996, jp8000, 0, 0, jp8000, jp8000, roland_jp8000_state, empty_init, "Roland", "JP-8000", MACHINE_NOT_WORKING)
+SYST(1998, jp8080, 0, 0, jp8080, jp8080, roland_jp8000_state, empty_init, "Roland", "JP-8080", MACHINE_NOT_WORKING | MACHINE_NO_SOUND)
