@@ -67,7 +67,7 @@ private:
 		u32 m_loop_end = 0;
 
 		u16 m_pitch = 0;
-		u8 m_pitch_unk = 0;
+		u8 m_kernel = 0;
 
 		u16 m_output_sel = 0;
 		u8 m_stereo[2] = {0, 0};
@@ -83,6 +83,7 @@ private:
 		s16 m_filter_out[3] = {0, 0, 0};
 	};
 
+	s32 interpolate(const voice_t &v);
 	void update_env(u32 &val, u32 dest, u16 rate);
 
 	required_device<clock_device> m_sample_clock;

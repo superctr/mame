@@ -10,8 +10,7 @@
     TODO:
     - verify volume and filter envelope behavior (ENV_SHIFT is basically a complete guess, and volume
       is probably not entirely linear)
-    - sample interpolation: 6-point sinc interpolation using one of four coefficient tables in ROM
-      (more info: https://www.kvraudio.com/forum/viewtopic.php?t=628777)
+    - verify which samples the interpolation taps read and how the hardware rounds
 ***************************************************************************/
 
 #include "emu.h"
@@ -54,7 +53,7 @@ void l6009_device::device_start()
 	save_item(STRUCT_MEMBER(m_voices, m_loop_frac));
 	save_item(STRUCT_MEMBER(m_voices, m_loop_end));
 	save_item(STRUCT_MEMBER(m_voices, m_pitch));
-	save_item(STRUCT_MEMBER(m_voices, m_pitch_unk));
+	save_item(STRUCT_MEMBER(m_voices, m_kernel));
 
 	save_item(STRUCT_MEMBER(m_voices, m_output_sel));
 	save_item(STRUCT_MEMBER(m_voices, m_stereo));
@@ -102,8 +101,7 @@ void l6009_device::sound_stream_update(sound_stream &stream)
 
 		for (voice_t &v : m_voices)
 		{
-			// TODO: interpolation
-			s32 sample = (s16)m_ram.read_word(v.m_addr);
+			s32 sample = interpolate(v);
 
 			v.m_addr_frac += v.m_pitch;
 			v.m_addr += (v.m_addr_frac >> 12);
@@ -150,6 +148,27 @@ void l6009_device::sound_stream_update(sound_stream &stream)
 }
 
 /**************************************************************************/
+s32 l6009_device::interpolate(const voice_t &v)
+{
+	u32 phase = v.m_addr_frac >> 1;
+	u32 addr = v.m_addr - 2;
+	if (phase)
+		phase--;
+	else
+	{
+		phase = 0x7ff;
+		addr--;
+	}
+
+	const u32 coef = (v.m_kernel << 14) | phase;
+	s32 sample = 0;
+	for (int i = 0; i < 6; i++)
+		sample += (s16)m_ram.read_word((addr + i) & 0xffffff) * (s16)m_rom.read_word(coef | (i << 11));
+
+	return sample >> 15;
+}
+
+/**************************************************************************/
 void l6009_device::update_env(u32 &val, u32 dest, u16 rate)
 {
 	if (val < dest)
@@ -188,7 +207,7 @@ u16 l6009_device::itp_r(offs_t offset)
 		break;
 
 	case 2: // pitch
-		val = voice.m_pitch | (voice.m_pitch_unk << 16);
+		val = voice.m_pitch | (voice.m_kernel << 16);
 		break;
 
 	case 3: // loop endpoint (high bits only)
@@ -291,7 +310,7 @@ void l6009_device::itp_w(offs_t offset, u16 data)
 
 	case 2: // pitch
 		voice.m_pitch = val;
-		voice.m_pitch_unk = val >> 16; // probably interpolation table selection
+		voice.m_kernel = val >> 16;
 		break;
 
 	case 3: // loop endpoint (upper bits only and inverted for some reason)
