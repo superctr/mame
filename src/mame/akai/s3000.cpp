@@ -48,8 +48,7 @@
     TODOs:
         - Split the data entry knob into a device so we can share it across the
           various Akai drivers (basically a single-axis quadmouse.cpp)
-        - Recording: the digital input, the ADC path of the S2000 and the
-          banked boards.
+        - Recording: the digital input.
         - S3200XL: its own panel layout; the DFL's filter and audio links; the EB16 (DFX).
 
     HOWTOs (move to wiki when driver is promoted):
@@ -160,6 +159,7 @@ public:
 		, m_id_magic(0)
 		, m_adc_timer(nullptr)
 		, m_adcs(0)
+		, m_adc_dma(0)
 		, m_adc_latch(0)
 		, m_adc_word{ 0, 0 }
 		, m_adc_phase(0)
@@ -222,6 +222,7 @@ protected:
 
 	uint8_t ts_r();
 
+	void line_input(machine_config &config);
 	void adcs_w(uint8_t data);
 	uint16_t adc_dma_r();
 	void adc_dack_w(int state);
@@ -238,6 +239,7 @@ protected:
 
 	emu_timer *m_adc_timer;
 	uint8_t m_adcs;
+	uint8_t m_adc_dma;
 	uint16_t m_adc_latch;
 	uint16_t m_adc_word[2];
 	uint8_t m_adc_phase;
@@ -278,6 +280,7 @@ void s3000_state::machine_start()
 	if (m_adc[0].found())
 	{
 		save_item(NAME(m_adcs));
+		save_item(NAME(m_adc_dma));
 		save_item(NAME(m_adc_latch));
 		save_item(NAME(m_adc_word));
 		save_item(NAME(m_adc_phase));
@@ -303,8 +306,8 @@ void s3000_banked_state::machine_reset()
 
 /*
     Bit 0: Either analog/digital input select or digital input enable
-    Bit 1: Left channel input DMA enable
-    Bit 2: Right channel input DMA enable
+    Bit 1: Right channel input DMA enable
+    Bit 2: Left channel input DMA enable
     Bit 3: Input control strobe or reset
     Bit 4: Select RAM or ROM at 0xc0000-0xfffff
     Bits 5-7: Unknown
@@ -312,6 +315,7 @@ void s3000_banked_state::machine_reset()
 void s3000_banked_state::control_port_w(uint8_t data)
 {
 	m_upper_bank.select(BIT(data, 4));
+	m_adc_dma = BIT(data, 2) | (BIT(data, 1) << 1);
 }
 
 void s3000_state::s2000_map(address_map &map)
@@ -355,6 +359,7 @@ void s3000_state::s2000_io_map(address_map &map)
 	map(0x0080, 0x008f).m(m_dsp, FUNC(l7a1045_sound_device::map));
 	map(0x00a0, 0x00a5).nopw(); // quiet writes to the effects DSP
 	map(0x00c0, 0x00c7).rw(m_wadcs, FUNC(i8255_device::read), FUNC(i8255_device::write)).umask16(0x00ff);
+	map(0x00c0, 0x00c0).w(FUNC(s3000_state::adcs_w));
 }
 
 // 0 = SPCCS (SCSI)
@@ -570,6 +575,7 @@ TIMER_DEVICE_CALLBACK_MEMBER(s3000_state::dial_timer_tick)
 void s3000_state::adcs_w(uint8_t data)
 {
 	m_adcs = data;
+	m_adc_dma = BIT(data, 3) | (BIT(data, 4) << 1);
 }
 
 TIMER_CALLBACK_MEMBER(s3000_state::adc_word_tick)
@@ -586,7 +592,7 @@ TIMER_CALLBACK_MEMBER(s3000_state::adc_word_tick)
 		m_adc_word[1] = m_adc[1]->read();
 	}
 
-	if (BIT(m_adcs, 3 + channel))
+	if (BIT(m_adc_dma, channel))
 	{
 		m_adc_latch = m_adc_word[channel];
 		m_maincpu->dreq_w<2>(ASSERT_LINE);
@@ -777,6 +783,24 @@ void s3000_state::base(machine_config &config)
 	TIMER(config, "dialtimer").configure_periodic(FUNC(s3000_state::dial_timer_tick), attotime::from_hz(60.0));
 }
 
+void s3000_state::line_input(machine_config &config)
+{
+	ADC16(config, m_adc[0], 33.8688_MHz_XTAL / 768);
+	ADC16(config, m_adc[1], 33.8688_MHz_XTAL / 768);
+
+	auto &input_mixer(MIXER(config, "input"));
+	input_mixer.add_route(0, m_adc[0], 1.0);
+	input_mixer.add_route(1, m_adc[1], 1.0);
+
+	auto &linein(CASSETTE(config, "linein"));
+	linein.set_default_state(CASSETTE_STOPPED | CASSETTE_MOTOR_ENABLED | CASSETTE_SPEAKER_ENABLED);
+	linein.add_route(0, input_mixer, 1.0, 0);
+	linein.add_route(0, input_mixer, 1.0, 1);
+
+	m_maincpu->in_io16r_cb<2>().set(FUNC(s3000_state::adc_dma_r));
+	m_maincpu->out_dack_cb<2>().set(FUNC(s3000_state::adc_dack_w));
+}
+
 void s3000_state::s2000(machine_config &config)
 {
 	base(config);
@@ -802,6 +826,8 @@ void s3000_state::s2000(machine_config &config)
 
 	I8255(config, m_wadcs);
 
+	line_input(config);
+
 	config.set_default_layout(layout_s2000);
 
 	SOFTWARE_LIST(config, "flop_s2000").set_original("s2000_flop");
@@ -819,20 +845,7 @@ void s3000_state::s3000xl(machine_config &config)
 
 	I8255(config, m_wadcs);
 
-	ADC16(config, m_adc[0], 33.8688_MHz_XTAL / 768);
-	ADC16(config, m_adc[1], 33.8688_MHz_XTAL / 768);
-
-	auto &input_mixer(MIXER(config, "input"));
-	input_mixer.add_route(0, m_adc[0], 1.0);
-	input_mixer.add_route(1, m_adc[1], 1.0);
-
-	auto &linein(CASSETTE(config, "linein"));
-	linein.set_default_state(CASSETTE_STOPPED | CASSETTE_MOTOR_ENABLED | CASSETTE_SPEAKER_ENABLED);
-	linein.add_route(0, input_mixer, 1.0, 0);
-	linein.add_route(0, input_mixer, 1.0, 1);
-
-	m_maincpu->in_io16r_cb<2>().set(FUNC(s3000_state::adc_dma_r));
-	m_maincpu->out_dack_cb<2>().set(FUNC(s3000_state::adc_dack_w));
+	line_input(config);
 
 	config.set_default_layout(layout_s3000xl);
 }
@@ -857,6 +870,9 @@ void s3000_banked_state::s3000(machine_config &config)
 	base(config);
 	m_maincpu->set_addrmap(AS_PROGRAM, &s3000_banked_state::s3000_map);
 	m_maincpu->set_addrmap(AS_IO, &s3000_banked_state::s3000_io_map);
+
+	line_input(config);
+
 	config.set_default_layout(layout_s3000);
 }
 
@@ -865,6 +881,8 @@ void s3000_banked_state::cd3000i(machine_config &config)
 	base(config);
 	m_maincpu->set_addrmap(AS_PROGRAM, &s3000_banked_state::s3000_map);
 	m_maincpu->set_addrmap(AS_IO, &s3000_banked_state::cd3000i_io_map);
+
+	line_input(config);
 
 	config.set_default_layout(layout_cd3000i);
 }
