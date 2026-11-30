@@ -2169,6 +2169,18 @@ if SOUNDS["FZ_PCM"] then
 end
 
 ---------------------------------------------------
+-- Akai ADR6021
+--@src/devices/sound/adr6021.h,SOUNDS["ADR6021"] = true
+---------------------------------------------------
+
+if SOUNDS["ADR6021"] then
+	files {
+		MAME_DIR .. "src/devices/sound/adr6021.cpp",
+		MAME_DIR .. "src/devices/sound/adr6021.h",
+	}
+end
+
+---------------------------------------------------
 -- Akai L6009
 --@src/devices/sound/l6009.h,SOUNDS["L6009"] = true
 ---------------------------------------------------
