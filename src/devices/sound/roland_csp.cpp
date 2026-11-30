@@ -13,6 +13,7 @@
  * TODO:
  * - sample budget, jump timing, the accB jump conditions, bit 18
  * - SC channel order, configuration bits, physical external-memory transfers
+ * - whether the mute (0x80b bit 7) ramps, the program while the host rewrites it in a load
  */
 
 #include "emu.h"
@@ -94,6 +95,7 @@ void roland_csp_device::device_start()
 	save_item(NAME(m_gate_negative));
 	save_item(NAME(m_configuration));
 	save_item(NAME(m_enable));
+	save_item(NAME(m_load_written));
 	save_item(NAME(m_host_read));
 	save_item(NAME(m_fetch));
 	save_item(NAME(m_pc));
@@ -119,6 +121,7 @@ void roland_csp_device::device_reset()
 	m_gate_age = 0;
 	m_gate_negative = false;
 	m_configuration = m_enable = m_host_read = 0;
+	m_load_written = false;
 	m_pc = m_slot = m_icount = 0;
 	m_fetch[0] = 1;
 	m_fetch[1] = 2;
@@ -163,7 +166,9 @@ void roland_csp_device::host_w(offs_t offset, u8 data)
 	if (offset < 0x800)
 	{
 		const u32 shift = BIT(offset, 0) ? 0 : 8;
+		const u16 before = m_coefficients[offset >> 1];
 		coefficient_w(offset >> 1, u16(data) << shift, 0xff << shift);
+		m_load_written |= BIT(m_configuration, 0) && m_coefficients[offset >> 1] != before;
 	}
 	else if (offset >= 0x805 && offset <= 0x807)
 	{
@@ -175,7 +180,9 @@ void roland_csp_device::host_w(offs_t offset, u8 data)
 	else if (offset >= 0x1000 && offset < 0x2000 && (offset & 3))
 	{
 		const u32 shift = (3 - (offset & 3)) * 8;
+		const u32 before = m_program[(offset - 0x1000) >> 2];
 		program_w((offset - 0x1000) >> 2, u64(data) << shift, u64(0xff) << shift);
+		m_load_written |= BIT(m_configuration, 0) && m_program[(offset - 0x1000) >> 2] != before;
 	}
 	else if (offset >= 0x2000 && offset < 0x2800)
 		m_host_read = m_coefficients[(offset - 0x2000) >> 1];
@@ -366,7 +373,7 @@ void roland_csp_device::execute_run()
 {
 	while (m_icount > 0)
 	{
-		if (m_halted || BIT(m_configuration, 0))
+		if (m_halted)
 		{
 			m_icount = 0;
 			return;
@@ -379,8 +386,11 @@ void roland_csp_device::execute_run()
 
 void roland_csp_device::run_once(u32 slots)
 {
+	const bool written = std::exchange(m_load_written, false);
+	if (BIT(m_configuration, 8) || (BIT(m_configuration, 0) && written))
+		return;
 	m_halted = false;
-	for (u32 n = 0; !BIT(m_configuration, 0) && n < std::min(slots, PROGRAM_SIZE); n++)
+	for (u32 n = 0; n < std::min(slots, PROGRAM_SIZE); n++)
 	{
 		m_icount = 1;
 		execute_run();

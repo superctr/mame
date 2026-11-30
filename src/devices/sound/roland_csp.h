@@ -20,8 +20,8 @@ public:
 
 	u8 host_r(offs_t offset);
 	void host_w(offs_t offset, u8 data);
-	void ser_w(u32 channel, s32 sample) { m_serial_in[channel & 31] = narrow(sample); }
-	s32 ser_r(u32 channel) const { return m_serial_out[channel & 31]; }
+	void ser_w(u32 channel, s32 sample) { m_serial_in[channel & 31] = BIT(m_enable, 7) ? 0 : narrow(sample); }
+	s32 ser_r(u32 channel) const { return BIT(m_enable, 7) ? 0 : m_serial_out[channel & 31]; }
 	void sc_w(u32 channel, s32 sample) { if (channel < 24) m_parallel_in[channel] = narrow(sample); }
 	void set_eram_size(u32 words) { m_eram_mask = (words - 1) & (ERAM_SIZE - 1); }
 	void set_delay_slots(u32 slots) { m_delay_slots = std::min<u32>(slots, 2); }
@@ -90,6 +90,7 @@ protected:
 	bool m_gate_negative;
 	u32 m_configuration;
 	u8 m_enable;
+	bool m_load_written;
 	u32 m_host_read;
 	u8 m_delay_slots;
 	u16 m_fetch[2];
