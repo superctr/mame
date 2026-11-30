@@ -284,14 +284,12 @@ void l7a1045_sound_device::device_start()
 	save_item(STRUCT_MEMBER(m_voice, history_count));
 	save_item(STRUCT_MEMBER(m_voice, l_volume));
 	save_item(STRUCT_MEMBER(m_voice, r_volume));
-	save_item(STRUCT_MEMBER(m_voice, env_volume));
+	save_item(STRUCT_MEMBER(m_voice, env_level));
 	save_item(STRUCT_MEMBER(m_voice, env_target));
 	save_item(STRUCT_MEMBER(m_voice, env_step));
-	save_item(STRUCT_MEMBER(m_voice, env_pos));
-	save_item(STRUCT_MEMBER(m_voice, flt_freq));
+	save_item(STRUCT_MEMBER(m_voice, flt_level));
 	save_item(STRUCT_MEMBER(m_voice, flt_target));
 	save_item(STRUCT_MEMBER(m_voice, flt_step));
-	save_item(STRUCT_MEMBER(m_voice, flt_pos));
 	save_item(STRUCT_MEMBER(m_voice, flt_resonance));
 	save_item(STRUCT_MEMBER(m_voice, b));
 	save_item(STRUCT_MEMBER(m_voice, l));
@@ -438,37 +436,26 @@ void l7a1045_sound_device::sound_stream_update(sound_stream &stream)
 				const int32_t sample = interpolated_sample(*vptr, start + pos, frac);
 				frac += step;
 
-				// volume envelope processing
-				vptr->env_pos += vptr->env_step;
-				const int steps = ((uint32_t)vptr->env_pos / 0x100);
-				if (steps > 0)
 				{
-					if (vptr->env_volume < vptr->env_target)
+					const uint32_t target = uint32_t(vptr->env_target) << 16;
+					const uint32_t rate = std::abs(int32_t(vptr->env_step));
+					if (vptr->env_step > 0 && vptr->env_level < target)
+						vptr->env_level = std::min<uint64_t>(target, uint64_t(vptr->env_level) + ((uint64_t(rate) * rate) << 2));
+					else if (vptr->env_step < 0 && vptr->env_level > target)
 					{
-						vptr->env_volume += std::min(steps, (vptr->env_target - vptr->env_volume));
-					}
-					else if (vptr->env_volume > vptr->env_target)
-					{
-						vptr->env_volume -= std::min(steps, (vptr->env_volume - vptr->env_target));
+						const uint32_t step = (uint64_t(rate) * (vptr->env_level >> 16)) >> 4;
+						vptr->env_level = (vptr->env_level - target > step) ? (vptr->env_level - step) : target;
 					}
 				}
-				vptr->env_pos &= 0xff;
 
-				// filter envelope processing
-				vptr->flt_pos += vptr->flt_step;
-				const int flt_steps = ((uint32_t)vptr->flt_pos / 0x100);
-				if (flt_steps > 0)
 				{
-					if (vptr->flt_freq < vptr->flt_target)
-					{
-						vptr->flt_freq += std::min(flt_steps, (vptr->flt_target - vptr->flt_freq));
-					}
-					else if (vptr->flt_freq > vptr->flt_target)
-					{
-						vptr->flt_freq -= std::min(flt_steps, (vptr->flt_freq - vptr->flt_target));
-					}
+					const uint32_t target = uint32_t(vptr->flt_target) << 16;
+					const uint32_t step = (uint64_t(std::abs(int32_t(vptr->flt_step))) * (vptr->flt_level >> 16)) >> 3;
+					if (vptr->flt_step > 0 && vptr->flt_level > target)
+						vptr->flt_level = (vptr->flt_level - target > step) ? (vptr->flt_level - step) : target;
+					else if (vptr->flt_step < 0 && vptr->flt_level < target)
+						vptr->flt_level = std::min<uint64_t>(target, uint64_t(vptr->flt_level) + step);
 				}
-				vptr->flt_pos &= 0xff;
 
 				// low pass filter processing using a chamberlin configuration
 				// q is 0..1 where 1 is normal and 0 is self-resonating
@@ -481,12 +468,14 @@ void l7a1045_sound_device::sound_stream_update(sound_stream &stream)
 				// (fwiw, if you want notch it's H' + L)
 
 				const int64_t h = int64_t(sample) - vptr->l - vptr->b + ((int64_t(vptr->flt_resonance) * vptr->b) >> 4);
-				vptr->b += (vptr->flt_freq * h) >> 15;
-				vptr->l += (int64_t(vptr->flt_freq) * vptr->b) >> 15;
+				const int32_t flt_freq = vptr->flt_level >> 16;
+				vptr->b += (flt_freq * h) >> 15;
+				vptr->l += (int64_t(flt_freq) * vptr->b) >> 15;
 
 				const int32_t fout = vptr->l;
-				const int64_t left = (fout * (uint64_t(vptr->l_volume) * uint64_t(vptr->env_volume))) >> 24;
-				const int64_t right = (fout * (uint64_t(vptr->r_volume) * uint64_t(vptr->env_volume))) >> 24;
+				const uint64_t env_volume = vptr->env_level >> 16;
+				const int64_t left = (fout * (uint64_t(vptr->l_volume) * env_volume)) >> 24;
+				const int64_t right = (fout * (uint64_t(vptr->r_volume) * env_volume)) >> 24;
 				stream.add_int(0, j, left, 32768);
 				stream.add_int(1, j, right, 32768);
 
@@ -495,7 +484,7 @@ void l7a1045_sound_device::sound_stream_update(sound_stream &stream)
 					const int dest = vptr->send_dest & 0xf;
 					if (dest != 0xf)
 					{
-						const int64_t send = (fout * (uint64_t(vptr->send_level) * uint64_t(vptr->env_volume))) >> 24;
+						const int64_t send = (fout * (uint64_t(vptr->send_level) * env_volume)) >> 24;
 						stream.add_int(2 + channel_remap[dest], j, send, 32768);
 					}
 				}
@@ -561,14 +550,14 @@ uint16_t l7a1045_sound_device::voiceregs_r(offs_t offset)
 
 	case L6028_Volume_Env:
 		m_regs[L6028_Volume_Env][m_cur_channel] &= 0xffff'0000'ffff;
-		m_regs[L6028_Volume_Env][m_cur_channel] |= (uint64_t(vptr->env_volume) << 16);
-		LOGMASKED(LOG_READBACK_VOL, "ch %d read env vol %x => %012llx (%s)\n", m_cur_channel, vptr->env_volume, m_regs[L6028_Volume_Env][m_cur_channel], machine().describe_context());
+		m_regs[L6028_Volume_Env][m_cur_channel] |= uint64_t(vptr->env_level >> 17) << 16;
+		LOGMASKED(LOG_READBACK_VOL, "ch %d read env vol %x => %012llx (%s)\n", m_cur_channel, vptr->env_level >> 17, m_regs[L6028_Volume_Env][m_cur_channel], machine().describe_context());
 		break;
 
 	case L6028_Filter_Env:
 		m_regs[L6028_Filter_Env][m_cur_channel] &= 0xffff'0000'ffff;
-		m_regs[L6028_Filter_Env][m_cur_channel] |= (uint64_t(vptr->flt_freq) << 16);
-		LOGMASKED(LOG_READBACK_FILTER, "ch %d read filter cutoff %x => %012llx\n", m_cur_channel, vptr->flt_freq, m_regs[L6028_Filter_Env][m_cur_channel]);
+		m_regs[L6028_Filter_Env][m_cur_channel] |= uint64_t(vptr->flt_level >> 17) << 16;
+		LOGMASKED(LOG_READBACK_FILTER, "ch %d read filter cutoff %x => %012llx\n", m_cur_channel, vptr->flt_level >> 17, m_regs[L6028_Filter_Env][m_cur_channel]);
 		break;
 	}
 
@@ -598,9 +587,7 @@ void l7a1045_sound_device::voiceregs_w(offs_t offset, uint16_t data)
 			vptr->pos = 0;
 			vptr->frac = 0;
 			vptr->history_count = 0;
-			vptr->env_pos = 0;
 			// clear the filter state too
-			vptr->flt_pos = 0;
 			vptr->l = vptr->b = 0;
 
 			if (offset == 2)
@@ -627,8 +614,7 @@ void l7a1045_sound_device::voiceregs_w(offs_t offset, uint16_t data)
 
 		// starting envelope volume
 		case L6028_Volume_Env:
-			vptr->env_volume = (m_regs[L6028_Volume_Env][m_cur_channel] & 0xffff'0000) >> 16;
-			vptr->env_pos = 0;
+			vptr->env_level = (m_regs[L6028_Volume_Env][m_cur_channel] & 0xffff'0000) << 1;
 
 			// MPC3000 writes timed 0 to offset 0 to silence
 			if (offset == 0 && data == 0)
@@ -645,10 +631,7 @@ void l7a1045_sound_device::voiceregs_w(offs_t offset, uint16_t data)
 
 		// reg 5 = starting lowpass cutoff frequency
 		case L6028_Filter_Env:
-			if (vptr->flt_pos == 0)
-			{
-				vptr->flt_freq = (m_regs[L6028_Filter_Env][m_cur_channel] & 0xffff'0000) >> 16;
-			}
+			vptr->flt_level = (m_regs[L6028_Filter_Env][m_cur_channel] & 0xffff'0000) << 1;
 			break;
 
 		// reg 6 = lowpass cutoff target, resonance, and step rate
@@ -720,9 +703,7 @@ void l7a1045_sound_device::control_w(uint16_t data)
 		vptr->frac = 0;
 		vptr->pos = 0;
 		vptr->history_count = 0;
-		vptr->flt_pos = 0;
 		vptr->l = vptr->b = 0;
-		vptr->env_pos = 0;
 		m_key |= 1 << m_cur_channel;
 
 		recalc_loop_start(vptr);

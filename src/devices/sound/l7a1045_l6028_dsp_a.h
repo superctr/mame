@@ -65,14 +65,12 @@ private:
 		uint8_t history_count = 0;
 		uint16_t l_volume = 0;
 		uint16_t r_volume = 0;
-		uint16_t env_volume = 0;
+		uint32_t env_level = 0; // 16.16
 		uint16_t env_target = 0;
-		uint16_t env_step = 0;
-		uint32_t env_pos = 0;
-		uint16_t flt_freq = 0;
+		int16_t env_step = 0;
+		uint32_t flt_level = 0; // 16.16
 		uint16_t flt_target = 0;
-		uint16_t flt_step = 0;
-		uint32_t flt_pos = 0;
+		int16_t flt_step = 0;
 		uint8_t flt_resonance = 0;
 		int32_t b = 0, l = 0; // filter state
 		uint8_t send_dest = 0;
