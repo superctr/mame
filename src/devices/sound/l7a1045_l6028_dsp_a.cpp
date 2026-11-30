@@ -44,7 +44,8 @@
         k = key on the selected voice and every voice whose register 0
             was written since the last key on
         d = DMA start
-        w, s = the DMA moves (w + 1) * (s + 1) words a sample, at voice 0's pitch
+        w, s = the DMA moves (w + 1) * (s + 1) words a sample; the DMA voice's
+               address steps by its pitch, keeping the first word at each address
         p = with s, voices 0 and 16 take alternate words (stereo recording)
         V53 writes 0x004f here to cause a DMA request,
         which will then send the key on command to this register.
@@ -244,6 +245,8 @@ l7a1045_sound_device::l7a1045_sound_device(const machine_config &mconfig, const 
 	  m_key(0),
 	  m_armed(0),
 	  m_dma_word(0),
+	  m_dma_latch(0),
+	  m_dma_latched(false),
 	  m_control(0),
 	  m_dma_timer(nullptr),
 	  m_cur_channel(0),
@@ -307,6 +310,8 @@ void l7a1045_sound_device::device_start()
 	save_item(NAME(m_key));
 	save_item(NAME(m_armed));
 	save_item(NAME(m_dma_word));
+	save_item(NAME(m_dma_latch));
+	save_item(NAME(m_dma_latched));
 	save_item(NAME(m_control));
 	save_item(NAME(m_cur_channel));
 	save_item(NAME(m_cur_register));
@@ -317,6 +322,7 @@ void l7a1045_sound_device::device_reset()
 {
 	m_key = 0;
 	m_armed = 0;
+	m_dma_latched = false;
 	for (auto &voice : m_voice)
 	{
 		voice.history_count = 0;
@@ -715,7 +721,20 @@ void l7a1045_sound_device::control_w(uint16_t data)
 
 	LOGMASKED(LOG_REGISTERS, "%s: %04x to control (ch %d)\n", tag(), data, m_cur_channel);
 
+	const bool dma_started = !BIT(m_control, CONTROL_DMA_START) && BIT(data, CONTROL_DMA_START);
 	m_control = data;
+
+	if (dma_started)
+	{
+		for (int i = 0; i < NUM_VOICES; i++)
+		{
+			if (BIT(dma_voices(), i))
+			{
+				m_voice[i].pos = 0;
+				m_voice[i].frac = 0;
+			}
+		}
+	}
 
 	if (BIT(data, CONTROL_KEY_ON))
 	{
@@ -747,12 +766,12 @@ void l7a1045_sound_device::control_w(uint16_t data)
 	{
 		m_dma_word = 0;
 		const uint32_t words = ((m_control & 7) + 1) * (BIT(m_control, CONTROL_STEREO) ? 2 : 1);
-		const uint32_t step = std::max<uint32_t>(m_voice[0].step, 1);
-		const auto time = attotime::from_ticks(uint64_t(768) * 0x1000 / step / words, clock());
+		const auto time = attotime::from_ticks(768 / words, clock());
 		m_dma_timer->adjust(time, 0, time);
 	}
 	else
 	{
+		m_dma_latched = false;
 		m_dma_timer->adjust(attotime::never);
 	}
 }
@@ -780,7 +799,9 @@ l7a1045_sound_device::l7a1045_voice &l7a1045_sound_device::dma_voice()
 
 void l7a1045_sound_device::dma_advance(l7a1045_voice &voice)
 {
-	voice.pos++;
+	voice.frac += voice.step;
+	voice.pos += voice.frac >> 12;
+	voice.frac &= 0x0fff;
 	voice.history_count = 0;
 
 	const uint32_t length = voice.end - voice.start;
@@ -813,28 +834,41 @@ uint16_t l7a1045_sound_device::dma_r16_cb()
 
 void l7a1045_sound_device::dma_w16_cb(uint16_t data)
 {
+	m_dma_latch = data;
+	m_dma_latched = true;
+
+	m_drq_handler(CLEAR_LINE);
+}
+
+void l7a1045_sound_device::dma_commit()
+{
 	m_stream->update();
 
 	l7a1045_voice &voice = dma_voice();
 	const offs_t byteoffs = (voice.start << 1) + (voice.pos << 1);
 
-	m_drq_handler(CLEAR_LINE);
-
-	if (voice.sample_type == 1)
+	if (voice.frac < voice.step)
 	{
-		m_rom_cache.write_word(byteoffs, data);
-		LOGMASKED(LOG_DMA, "%s DMA ROM write %04x to %08x\n", tag(), data, byteoffs);
-	}
-	else
-	{
-		m_cache.write_word(byteoffs, data);
-		LOGMASKED(LOG_DMA, "%s DMA RAM write %04x to %08x\n", tag(), data, byteoffs);
+		if (voice.sample_type == 1)
+		{
+			m_rom_cache.write_word(byteoffs, m_dma_latch);
+			LOGMASKED(LOG_DMA, "%s DMA ROM write %04x to %08x\n", tag(), m_dma_latch, byteoffs);
+		}
+		else
+		{
+			m_cache.write_word(byteoffs, m_dma_latch);
+			LOGMASKED(LOG_DMA, "%s DMA RAM write %04x to %08x\n", tag(), m_dma_latch, byteoffs);
+		}
 	}
 
 	dma_advance(voice);
+	m_dma_latched = false;
 }
 
 TIMER_CALLBACK_MEMBER(l7a1045_sound_device::dma_timer_callback)
 {
+	if (m_dma_latched)
+		dma_commit();
+
 	m_drq_handler(ASSERT_LINE);
 }
