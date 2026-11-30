@@ -82,6 +82,8 @@ private:
 	sound_stream    *m_stream;
 	l7a1045_voice   m_voice[NUM_VOICES];
 	uint32_t        m_key;
+	uint32_t        m_armed;
+	uint8_t         m_dma_word;
 	uint16_t        m_control;
 	emu_timer       *m_dma_timer;
 
@@ -103,7 +105,10 @@ private:
 	void control_w(uint16_t data);
 	void atomic_w(uint16_t data);
 
-	void recalc_loop_start(l7a1045_voice *vptr);
+	void recalc_loop_start(int channel);
+	void dma_advance(l7a1045_voice &voice);
+	uint32_t dma_voices() const;
+	l7a1045_voice &dma_voice();
 	static void advance_history(l7a1045_voice &voice, uint32_t address, uint32_t count);
 	int32_t read_sample(uint8_t sample_type, uint32_t address);
 	int32_t interpolated_sample(const l7a1045_voice &voice, uint32_t address, uint32_t frac);

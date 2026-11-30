@@ -40,8 +40,12 @@
     3  xxxx xxxx xxxx xxxx
         Currently selected voice register contents (see below)
 
-    4  ---- ---k -??? ????
-        k = key on the selected voice if a 1 is written
+    4  ---- ---k -?dp swww
+        k = key on the selected voice and every voice whose register 0
+            was written since the last key on
+        d = DMA start
+        w, s = the DMA moves (w + 1) * (s + 1) words a sample, at voice 0's pitch
+        p = with s, voices 0 and 16 take alternate words (stereo recording)
         V53 writes 0x004f here to cause a DMA request,
         which will then send the key on command to this register.
 
@@ -79,9 +83,9 @@
 
     If the flags field of register 1 is 0, register 2 is encoded like this:
     2  ----------------   mmmmmmmmmmmmmmmm   bbbbbbbbbbbbbbbb
-        b = loop length.  Loop start = sample end - loop length.
+        b = loop length, signed.  Loop start = sample end - loop length.
         m = 2's complement negative of the loop length multiplier, in the same
-            4.12 fixed point format as the sample rate.
+            signed 4.12 fixed point format as the sample rate.
             A multiplier of 0x1000 means b is exactly the loop length, whereas
             a multiplier of 0x0800 means b is double the loop length so you must
             divide it by 2 to get the actual loop length.
@@ -175,6 +179,8 @@ enum
 	L6028_Mixer_Params
 };
 
+static constexpr int CONTROL_STEREO         = 3;
+static constexpr int CONTROL_PAIR           = 4;
 static constexpr int CONTROL_DMA_START      = 6;
 static constexpr int CONTROL_KEY_ON         = 8;
 
@@ -236,6 +242,8 @@ l7a1045_sound_device::l7a1045_sound_device(const machine_config &mconfig, const 
 	  m_drq_handler(*this),
 	  m_stream(nullptr),
 	  m_key(0),
+	  m_armed(0),
+	  m_dma_word(0),
 	  m_control(0),
 	  m_dma_timer(nullptr),
 	  m_cur_channel(0),
@@ -297,6 +305,9 @@ void l7a1045_sound_device::device_start()
 	save_item(STRUCT_MEMBER(m_voice, send_level));
 	save_item(STRUCT_MEMBER(m_voice, sample_type));
 	save_item(NAME(m_key));
+	save_item(NAME(m_armed));
+	save_item(NAME(m_dma_word));
+	save_item(NAME(m_control));
 	save_item(NAME(m_cur_channel));
 	save_item(NAME(m_cur_register));
 	save_item(NAME(m_regs));
@@ -305,6 +316,7 @@ void l7a1045_sound_device::device_start()
 void l7a1045_sound_device::device_reset()
 {
 	m_key = 0;
+	m_armed = 0;
 	for (auto &voice : m_voice)
 	{
 		voice.history_count = 0;
@@ -394,9 +406,10 @@ int32_t l7a1045_sound_device::interpolated_sample(const l7a1045_voice &voice, ui
 
 void l7a1045_sound_device::sound_stream_update(sound_stream &stream)
 {
+	const uint32_t playing = m_key & ~dma_voices();
 	for (int i = 0; i < NUM_VOICES; i++)
 	{
-		if (m_key & (1 << i))
+		if (BIT(playing, i))
 		{
 			l7a1045_voice *vptr = &m_voice[i];
 
@@ -590,6 +603,7 @@ void l7a1045_sound_device::voiceregs_w(offs_t offset, uint16_t data)
 		case L6028_Start:
 			vptr->start = (m_regs[L6028_Start][m_cur_channel] >> 12) & 0x00ff'ffff;
 			vptr->sample_type = (m_regs[L6028_Start][m_cur_channel] >> 36) & 0xf;
+			m_armed |= 1 << m_cur_channel;
 
 			// clear the pos on start writes (required for DMA tests on MPC3000, and HNG64 likes to leave voices keyed on and just write new parameters)
 			vptr->pos = 0;
@@ -611,13 +625,13 @@ void l7a1045_sound_device::voiceregs_w(offs_t offset, uint16_t data)
 			vptr->step = m_regs[1][m_cur_channel] & 0xffff;
 			if (offset == 2)
 			{
-				recalc_loop_start(vptr);
+				recalc_loop_start(m_cur_channel);
 			}
 			break;
 
 		// loop start
 		case L6028_Loop_Start:
-			recalc_loop_start(vptr);
+			recalc_loop_start(m_cur_channel);
 			break;
 
 		// starting envelope volume
@@ -659,14 +673,15 @@ void l7a1045_sound_device::voiceregs_w(offs_t offset, uint16_t data)
 	}
 }
 
-void l7a1045_sound_device::recalc_loop_start(l7a1045_voice *vptr)
+void l7a1045_sound_device::recalc_loop_start(int channel)
 {
-	if (BIT(m_regs[L6028_End][m_cur_channel], 8 + 32))
+	l7a1045_voice *vptr = &m_voice[channel];
+	if (BIT(m_regs[L6028_End][channel], 8 + 32))
 	{
 		const uint32_t length = vptr->end - vptr->start;
 
-		vptr->loop_start = (m_regs[L6028_Loop_Start][m_cur_channel] & 0xffff'f000) >> 12;
-		vptr->loop_start |= (m_regs[L6028_Loop_Start][m_cur_channel] & 0x000f) << 20;
+		vptr->loop_start = (m_regs[L6028_Loop_Start][channel] & 0xffff'f000) >> 12;
+		vptr->loop_start |= (m_regs[L6028_Loop_Start][channel] & 0x000f) << 20;
 
 		vptr->loop_start = vptr->end - vptr->loop_start;
 		if (vptr->loop_start > length)
@@ -676,9 +691,9 @@ void l7a1045_sound_device::recalc_loop_start(l7a1045_voice *vptr)
 	}
 	else
 	{
-		const uint32_t multiplier = (((m_regs[L6028_Loop_Start][m_cur_channel] & 0xffff'0000) >> 16) ^ 0xffff) + 1;
-		const uint32_t base = m_regs[L6028_Loop_Start][m_cur_channel] & 0xffff;
-		vptr->loop_start = (base * multiplier) >> 12;
+		const int32_t multiplier = -int32_t(int16_t(m_regs[L6028_Loop_Start][channel] >> 16));
+		const int32_t base = int16_t(m_regs[L6028_Loop_Start][channel]);
+		vptr->loop_start = uint32_t(std::max(base * multiplier, 0)) >> 12;
 	}
 }
 
@@ -686,11 +701,9 @@ uint16_t l7a1045_sound_device::control_r()
 {
 	return m_control;
 }
-// bit 0 = set for wave DMA transfers
-// bit 1 = set for wave DMA transfers
-// bit 2 = set for wave DMA transfers
-// bit 3 = set for stereo recording and wave DMA transfers
-// bit 4 = set for stereo recording
+// bits 0-2 = DMA words a sample, less one
+// bit 3 = doubles the DMA words a sample
+// bit 4 = with bit 3, voices 0 and 16 take alternate DMA words
 // bit 5 = DMA direction (0 = write, 1 = read)
 // bit 6 = DMA start
 // bit 7 = set when DMA complete?
@@ -706,15 +719,23 @@ void l7a1045_sound_device::control_w(uint16_t data)
 
 	if (BIT(data, CONTROL_KEY_ON))
 	{
+		const uint32_t started = m_armed | (1 << m_cur_channel);
+		m_armed = 0;
+		for (int i = 0; i < NUM_VOICES; i++)
+		{
+			if (BIT(started, i))
+			{
+				l7a1045_voice &voice = m_voice[i];
+				voice.frac = 0;
+				voice.pos = 0;
+				voice.history_count = 0;
+				voice.l = voice.b = 0;
+				recalc_loop_start(i);
+			}
+		}
+		m_key |= started;
+
 		l7a1045_voice* const vptr = &m_voice[m_cur_channel];
-
-		vptr->frac = 0;
-		vptr->pos = 0;
-		vptr->history_count = 0;
-		vptr->l = vptr->b = 0;
-		m_key |= 1 << m_cur_channel;
-
-		recalc_loop_start(vptr);
 
 		LOGMASKED(LOG_KEYON, "ch %d key on start %08x end %08x loop %08x mixer %016llx\n", m_cur_channel, vptr->start, vptr->end, vptr->loop_start, m_regs[L6028_Mixer_Params][m_cur_channel]);
 		LOGMASKED(LOG_KEYON, "      raw 0 %012llx 1 %012llx 2 %012llx\n", m_regs[0][m_cur_channel], m_regs[1][m_cur_channel], m_regs[2][m_cur_channel]);
@@ -724,8 +745,10 @@ void l7a1045_sound_device::control_w(uint16_t data)
 
 	if (BIT(m_control, CONTROL_DMA_START))
 	{
-		// 8x the sample period
-		const auto time = attotime::from_ticks(64, clock());
+		m_dma_word = 0;
+		const uint32_t words = ((m_control & 7) + 1) * (BIT(m_control, CONTROL_STEREO) ? 2 : 1);
+		const uint32_t step = std::max<uint32_t>(m_voice[0].step, 1);
+		const auto time = attotime::from_ticks(uint64_t(768) * 0x1000 / step / words, clock());
 		m_dma_timer->adjust(time, 0, time);
 	}
 	else
@@ -740,16 +763,45 @@ void l7a1045_sound_device::atomic_w(uint16_t data)
 	m_regs[m_cur_register][m_cur_channel] = 0;
 }
 
+uint32_t l7a1045_sound_device::dma_voices() const
+{
+	if (!BIT(m_control, CONTROL_DMA_START))
+		return 0;
+	return (BIT(m_control, CONTROL_PAIR) && BIT(m_control, CONTROL_STEREO)) ? 0x0001'0001 : 0x0000'0001;
+}
+
+l7a1045_sound_device::l7a1045_voice &l7a1045_sound_device::dma_voice()
+{
+	const bool stereo = BIT(m_control, CONTROL_PAIR) && BIT(m_control, CONTROL_STEREO);
+	l7a1045_voice &voice = m_voice[(stereo && BIT(m_dma_word, 0)) ? 16 : 0];
+	m_dma_word++;
+	return voice;
+}
+
+void l7a1045_sound_device::dma_advance(l7a1045_voice &voice)
+{
+	voice.pos++;
+	voice.history_count = 0;
+
+	const uint32_t length = voice.end - voice.start;
+	if ((voice.end > voice.start) && (voice.pos >= length))
+	{
+		voice.pos = (voice.loop_start && (voice.loop_start <= length)) ? (length - voice.loop_start) : 0;
+	}
+}
+
 uint16_t l7a1045_sound_device::dma_r16_cb()
 {
-	const offs_t byteoffs = (m_voice[0].start << 1) + (m_voice[0].pos << 1);
+	m_stream->update();
+
+	l7a1045_voice &voice = dma_voice();
+	const offs_t byteoffs = (voice.start << 1) + (voice.pos << 1);
 
 	m_drq_handler(CLEAR_LINE);
 
-	m_voice[0].pos++;
 	// DMA shares voice 0's cursor, but obviously is not interpolated
-	m_voice[0].history_count = 0;
-	if (m_voice[0].sample_type == 1)
+	dma_advance(voice);
+	if (voice.sample_type == 1)
 	{
 		LOGMASKED(LOG_DMA, "%s DMA read ROM @ %08x\n", tag(), byteoffs);
 		return m_rom_cache.read_word(byteoffs);
@@ -761,11 +813,14 @@ uint16_t l7a1045_sound_device::dma_r16_cb()
 
 void l7a1045_sound_device::dma_w16_cb(uint16_t data)
 {
-	const offs_t byteoffs = (m_voice[0].start << 1) + (m_voice[0].pos << 1);
+	m_stream->update();
+
+	l7a1045_voice &voice = dma_voice();
+	const offs_t byteoffs = (voice.start << 1) + (voice.pos << 1);
 
 	m_drq_handler(CLEAR_LINE);
 
-	if (m_voice[0].sample_type == 1)
+	if (voice.sample_type == 1)
 	{
 		m_rom_cache.write_word(byteoffs, data);
 		LOGMASKED(LOG_DMA, "%s DMA ROM write %04x to %08x\n", tag(), data, byteoffs);
@@ -776,8 +831,7 @@ void l7a1045_sound_device::dma_w16_cb(uint16_t data)
 		LOGMASKED(LOG_DMA, "%s DMA RAM write %04x to %08x\n", tag(), data, byteoffs);
 	}
 
-	m_voice[0].pos++;
-	m_voice[0].history_count = 0;
+	dma_advance(voice);
 }
 
 TIMER_CALLBACK_MEMBER(l7a1045_sound_device::dma_timer_callback)
