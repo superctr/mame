@@ -1746,6 +1746,7 @@ void upd765_family_device::command_end(floppy_info &fi, bool data_completion)
 {
 	LOGDONE("command done (%s) - %s\n", data_completion ? "data" : "seek", results());
 	fi.main_state = fi.sub_state = IDLE;
+	xfer_in_progress = false;
 	irq = true;
 	if(!data_completion) {
 		fi.st0_filled = true;
@@ -2095,7 +2096,6 @@ void upd765_family_device::read_data_continue(floppy_info &fi)
 
 		case SECTOR_READ: {
 			LOGSTATE("SECTOR_READ\n");
-			xfer_in_progress = false;
 			if(st2 & ST2_MD) {
 				fi.st0 |= ST0_FAIL;
 				fi.sub_state = COMMAND_DONE;
@@ -2275,7 +2275,6 @@ void upd765_family_device::write_data_continue(floppy_info &fi)
 		case SECTOR_WRITTEN: {
 			LOGSTATE("SECTOR_WRITTEN\n");
 			bool done = tc_done;
-			xfer_in_progress = false;
 			if(command[4] == command[6]) {
 				if(command[0] & 0x80) {
 					command[3] = command[3] ^ 1;
@@ -2467,7 +2466,6 @@ void upd765_family_device::read_track_continue(floppy_info &fi)
 
 		case SECTOR_READ: {
 			LOGSTATE("SECTOR_READ\n");
-			xfer_in_progress = false;
 			if(st2 & ST2_MD) {
 				fi.st0 |= ST0_FAIL;
 				fi.sub_state = COMMAND_DONE;
