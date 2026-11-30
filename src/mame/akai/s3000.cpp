@@ -48,7 +48,8 @@
     TODOs:
         - Split the data entry knob into a device so we can share it across the
           various Akai drivers (basically a single-axis quadmouse.cpp)
-        - Recording.
+        - Recording: the digital input, the ADC path of the S2000 and the
+          banked boards.
         - S3200XL: its own panel layout; the DFL's filter and audio links; the EB16 (DFX).
 
     HOWTOs (move to wiki when driver is promoted):
@@ -89,6 +90,7 @@
 #include "bus/midi/midi.h"
 #include "bus/nscsi/devices.h"
 #include "cpu/nec/v5x.h"
+#include "imagedev/cassette.h"
 #include "imagedev/floppy.h"
 #include "machine/74259.h"
 #include "machine/i8255.h"
@@ -97,8 +99,10 @@
 #include "machine/output_latch.h"
 #include "machine/pit8253.h"
 #include "machine/upd765.h"
+#include "sound/adc.h"
 #include "sound/l6029.h"
 #include "sound/l7a1045_l6028_dsp_a.h"
+#include "sound/mixer.h"
 #include "video/hd44780.h"
 #include "video/hd61830.h"
 
@@ -145,6 +149,7 @@ public:
 		, m_floppy_led(*this, "drive_led")
 		, m_klcs(*this, "klcs")
 		, m_wadcs(*this, "wadcs")
+		, m_adc(*this, "adc%u", 0)
 		, m_ledlatch(*this, "ledlatch")
 		, m_keys(*this, "C%u", 0)
 		, m_dataentry(*this, "DATAENTRY")
@@ -153,6 +158,11 @@ public:
 		, m_count_dial(0)
 		, m_quadrature_phase(0)
 		, m_id_magic(0)
+		, m_adc_timer(nullptr)
+		, m_adcs(0)
+		, m_adc_latch(0)
+		, m_adc_word{ 0, 0 }
+		, m_adc_phase(0)
 	{ }
 
 	void base(machine_config & config);
@@ -174,6 +184,7 @@ protected:
 	output_finder<> m_floppy_led;
 	required_device<i8255_device> m_klcs;
 	optional_device<i8255_device> m_wadcs;
+	optional_device_array<adc16_device, 2> m_adc;
 	required_device<output_latch_device> m_ledlatch;
 	required_ioport_array<8> m_keys;
 	required_ioport m_dataentry;
@@ -211,6 +222,11 @@ protected:
 
 	uint8_t ts_r();
 
+	void adcs_w(uint8_t data);
+	uint16_t adc_dma_r();
+	void adc_dack_w(int state);
+	TIMER_CALLBACK_MEMBER(adc_word_tick);
+
 	HD44780_PIXEL_UPDATE(lcd_pixel_update);
 
 	TIMER_DEVICE_CALLBACK_MEMBER(dial_timer_tick);
@@ -219,6 +235,12 @@ protected:
 	int m_last_dial, m_count_dial, m_quadrature_phase;
 
 	uint8_t m_id_magic;
+
+	emu_timer *m_adc_timer;
+	uint8_t m_adcs;
+	uint16_t m_adc_latch;
+	uint16_t m_adc_word[2];
+	uint8_t m_adc_phase;
 };
 
 class s3000_banked_state: public s3000_state
@@ -252,6 +274,18 @@ void s3000_state::machine_start()
 	save_item(NAME(m_quadrature_phase));
 
 	m_floppy->get_device()->setup_led_cb(floppy_image_device::led_cb(&s3000_state::floppy_led_cb, this));
+
+	if (m_adc[0].found())
+	{
+		save_item(NAME(m_adcs));
+		save_item(NAME(m_adc_latch));
+		save_item(NAME(m_adc_word));
+		save_item(NAME(m_adc_phase));
+
+		const attotime period = attotime::from_ticks(384, 33.8688_MHz_XTAL);
+		m_adc_timer = timer_alloc(FUNC(s3000_state::adc_word_tick), this);
+		m_adc_timer->adjust(period, 0, period);
+	}
 }
 void s3000_state::machine_reset()
 {
@@ -368,6 +402,7 @@ void s3000_state::s3000xl_io_map(address_map &map)
 	map(0x0080, 0x008f).m(m_dsp, FUNC(l7a1045_sound_device::map));
 	map(0x00a0, 0x00a5).nopw(); // quiet writes to the effects DSP
 	map(0x00c0, 0x00c7).rw(m_wadcs, FUNC(i8255_device::read), FUNC(i8255_device::write)).umask16(0x00ff);
+	map(0x00c0, 0x00c0).w(FUNC(s3000_state::adcs_w));
 }
 
 // stock wave memory is 4x HM514400 1Mx4 = 2 MiB
@@ -527,6 +562,46 @@ TIMER_DEVICE_CALLBACK_MEMBER(s3000_state::dial_timer_tick)
 		m_count_dial += diff;
 		m_last_dial = new_dial;
 	}
+}
+
+// IC26 HC273 at ADCS
+// bit 3 = LDMA, bit 4 = RDMA: left/right A/D words requested on DMA channel 2
+// bit 6 = 22/44
+void s3000_state::adcs_w(uint8_t data)
+{
+	m_adcs = data;
+}
+
+TIMER_CALLBACK_MEMBER(s3000_state::adc_word_tick)
+{
+	const int channel = m_adc_phase & 1;
+	m_adc_phase = (m_adc_phase + 1) & 3;
+
+	if (BIT(m_adcs, 6) && (m_adc_phase & 2))
+		return;
+
+	if (!channel)
+	{
+		m_adc_word[0] = m_adc[0]->read();
+		m_adc_word[1] = m_adc[1]->read();
+	}
+
+	if (BIT(m_adcs, 3 + channel))
+	{
+		m_adc_latch = m_adc_word[channel];
+		m_maincpu->dreq_w<2>(ASSERT_LINE);
+	}
+}
+
+uint16_t s3000_state::adc_dma_r()
+{
+	return m_adc_latch;
+}
+
+void s3000_state::adc_dack_w(int state)
+{
+	if (!state)
+		m_maincpu->dreq_w<2>(CLEAR_LINE);
 }
 
 uint8_t s3000_state::ts_r()
@@ -743,6 +818,21 @@ void s3000_state::s3000xl(machine_config &config)
 	m_fdc->set_ts_line_connected(false);    // actually connected to DSKCHG (!)
 
 	I8255(config, m_wadcs);
+
+	ADC16(config, m_adc[0], 33.8688_MHz_XTAL / 768);
+	ADC16(config, m_adc[1], 33.8688_MHz_XTAL / 768);
+
+	auto &input_mixer(MIXER(config, "input"));
+	input_mixer.add_route(0, m_adc[0], 1.0);
+	input_mixer.add_route(1, m_adc[1], 1.0);
+
+	auto &linein(CASSETTE(config, "linein"));
+	linein.set_default_state(CASSETTE_STOPPED | CASSETTE_MOTOR_ENABLED | CASSETTE_SPEAKER_ENABLED);
+	linein.add_route(0, input_mixer, 1.0, 0);
+	linein.add_route(0, input_mixer, 1.0, 1);
+
+	m_maincpu->in_io16r_cb<2>().set(FUNC(s3000_state::adc_dma_r));
+	m_maincpu->out_dack_cb<2>().set(FUNC(s3000_state::adc_dack_w));
 
 	config.set_default_layout(layout_s3000xl);
 }
