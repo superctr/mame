@@ -601,6 +601,9 @@ s3200xl
 cd3000i
 cd3000xl
 
+@source:akai/s5000.cpp
+s5000
+
 @source:akai/s900.cpp
 s900
 s950
