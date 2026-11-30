@@ -308,7 +308,7 @@ offs_t dsp56000_disassembler::disassemble(std::ostream &stream, offs_t pc, data_
 		case 0x8:
 		case 0x9:
 			{
-				u16 const pp = 0xffc0 | ((op >> 8) & 63);
+				u16 const pp = 0xffc0 | (op & 63);
 
 				if (BIT(op, 7))
 				{
@@ -333,7 +333,7 @@ offs_t dsp56000_disassembler::disassemble(std::ostream &stream, offs_t pc, data_
 				{
 					// move peripheral data (P reference)
 					unsigned const MMMRRR = (op >> 8) & 63;
-					char const S = BIT(op, 6) ? 'y' : 'x';
+					char const S = BIT(op, 16) ? 'y' : 'x';
 
 					if (BIT(op, 15))
 						util::stream_format(stream, "%-16sp:%s,%c:<<$%x", "movep", ea(MMMRRR, ew), S, pp);
