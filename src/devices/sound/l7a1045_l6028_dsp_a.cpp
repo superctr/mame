@@ -95,9 +95,10 @@
         v = volume envelope starting value (16 bit unsigned)
 
     4  ----------------   vvvvvvvvvvvvvvvv   rrrrrrrrrrrrrrrr
-        v = volume envelope target value
-        r = volume envelope rate in 8.8 fixed point (0x100 = change the
-            volume by 1 sample per sample)
+        v = volume envelope target value; bit 15 set selects a linear step
+            of r/8 a sample (MPC3000), clear a rise of r*r/2^14 a sample and
+            a fall of level*r/2^20 a sample (S3000)
+        r = volume envelope rate, signed (positive rises)
 
     5  ----------------   cccccccccccccccc   ----------------
         c = lowpass filter cutoff frequency (16 bit, 0xffff = the Nyquist frequency)
@@ -105,17 +106,16 @@
     6  ----------------   ccccccccccccRRRR   rrrrrrrrrrrrrrrr]
         c = filter cutoff frequency target bits 15-4
         R = filter resonance (4 bits, 0 = 1.0, 0xf = 0.0)
-        r = filter cutoff frequency envelope rate in 8.8 fixed point
+        r = filter cutoff glide rate, signed (positive rises), cutoff*r/2^19 a sample
 
-    7  ----------------   vvvvvvvveeeedddd   llllllllrrrrrrrr left/right volume
-        e = delay effect parameters, unknown encoding
+    7  ----------------   vvvvvvvvvvvvdddd   llllllllrrrrrrrr left/right volume
         d = routing destination
             0xf means "send to delay effect"
             0-7 sends to one of the individual outputs as follows:
             5, 1, 4, 0, 7, 3, 6, 2 maps to outputs 0-7 in order.
         l = left volume (8 bit, 0-255)
         r = right volume (8 bit, 0-255)
-        v = destination send volume (8 bit, 0-255)
+        v = destination send volume (signed 12 bit, written negative)
 
     8  ----------------   ----------------   ---------------- (written as an atomic update)
 
@@ -437,9 +437,17 @@ void l7a1045_sound_device::sound_stream_update(sound_stream &stream)
 				frac += step;
 
 				{
-					const uint32_t target = uint32_t(vptr->env_target) << 16;
+					const uint32_t target = uint32_t(vptr->env_target & 0x7fff) << 16;
 					const uint32_t rate = std::abs(int32_t(vptr->env_step));
-					if (vptr->env_step > 0 && vptr->env_level < target)
+					if (BIT(vptr->env_target, 15))
+					{
+						const uint32_t step = rate << 13;
+						if (vptr->env_level < target)
+							vptr->env_level = (target - vptr->env_level > step) ? (vptr->env_level + step) : target;
+						else
+							vptr->env_level = (vptr->env_level - target > step) ? (vptr->env_level - step) : target;
+					}
+					else if (vptr->env_step > 0 && vptr->env_level < target)
 						vptr->env_level = std::min<uint64_t>(target, uint64_t(vptr->env_level) + ((uint64_t(rate) * rate) << 2));
 					else if (vptr->env_step < 0 && vptr->env_level > target)
 					{
@@ -451,9 +459,9 @@ void l7a1045_sound_device::sound_stream_update(sound_stream &stream)
 				{
 					const uint32_t target = uint32_t(vptr->flt_target) << 16;
 					const uint32_t step = (uint64_t(std::abs(int32_t(vptr->flt_step))) * (vptr->flt_level >> 16)) >> 3;
-					if (vptr->flt_step > 0 && vptr->flt_level > target)
+					if (vptr->flt_step < 0 && vptr->flt_level > target)
 						vptr->flt_level = (vptr->flt_level - target > step) ? (vptr->flt_level - step) : target;
-					else if (vptr->flt_step < 0 && vptr->flt_level < target)
+					else if (vptr->flt_step > 0 && vptr->flt_level < target)
 						vptr->flt_level = std::min<uint64_t>(target, uint64_t(vptr->flt_level) + step);
 				}
 
@@ -484,7 +492,7 @@ void l7a1045_sound_device::sound_stream_update(sound_stream &stream)
 					const int dest = vptr->send_dest & 0xf;
 					if (dest != 0xf)
 					{
-						const int64_t send = (fout * (uint64_t(vptr->send_level) * env_volume)) >> 24;
+						const int64_t send = (fout * (uint64_t(vptr->send_level) * env_volume)) >> 27;
 						stream.add_int(2 + channel_remap[dest], j, send, 32768);
 					}
 				}
@@ -645,8 +653,8 @@ void l7a1045_sound_device::voiceregs_w(offs_t offset, uint16_t data)
 		case L6028_Mixer_Params:
 			vptr->r_volume = (m_regs[L6028_Mixer_Params][m_cur_channel] & 0xff);
 			vptr->l_volume = (m_regs[L6028_Mixer_Params][m_cur_channel] >> 8) & 0xff;
-			vptr->send_dest = (m_regs[L6028_Mixer_Params][m_cur_channel] >> 16) & 0xff;
-			vptr->send_level = (m_regs[L6028_Mixer_Params][m_cur_channel] >> 24) & 0xff;
+			vptr->send_dest = (m_regs[L6028_Mixer_Params][m_cur_channel] >> 16) & 0xf;
+			vptr->send_level = std::abs(util::sext(m_regs[L6028_Mixer_Params][m_cur_channel] >> 20, 12));
 			break;
 	}
 }

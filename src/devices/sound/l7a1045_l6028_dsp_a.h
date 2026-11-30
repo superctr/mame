@@ -74,7 +74,7 @@ private:
 		uint8_t flt_resonance = 0;
 		int32_t b = 0, l = 0; // filter state
 		uint8_t send_dest = 0;
-		uint8_t send_level = 0;
+		uint16_t send_level = 0;
 		uint8_t sample_type = 0; // 0 = 16-bit, 1 = 12-bit non-linear
 	};
 
