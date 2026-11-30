@@ -14,8 +14,7 @@
     - make sure SCSI hard disks work (currently only tested with CDs)
     - S1000KB support (same ROMs as S1000 plus extra key scan MCU, probably uPD7811 like X7000)
     - S1100EX support? (expander version of S1100, connects over both MIDI and SCSI)
-    - S1100 effects: the DSP56001 runs the OS's programs, but its audio isn't connected
-      (effect send in at Y:FFFC, returns out at Y:FFF8-FFFF to the ADR6021, gain codes on A0-A1)
+    - S1100 effects: the CPU latch at Y:FFF8; the FEMIX mixing ratio
     - S1100 DSP board PAL functions (odd addresses at 7800, IRQB)
 ***************************************************************************/
 
@@ -34,6 +33,7 @@
 #include "machine/ram.h"
 #include "machine/upd765.h"
 #include "sound/adc.h"
+#include "sound/adr6021.h"
 #include "sound/l6009.h"
 #include "sound/mixer.h"
 #include "video/hd61830.h"
@@ -137,6 +137,7 @@ public:
 	s1100_state(const machine_config &mconfig, device_type type, const char *tag)
 		: s1000_state(mconfig, type, tag)
 		, m_dsp(*this, "dsp")
+		, m_adr(*this, "adr")
 	{}
 
 	void s1100(machine_config &config) ATTR_COLD;
@@ -154,14 +155,14 @@ protected:
 	void dsp_host_w(offs_t offset, u8 data);
 	void dsp_sample_clock_w(int state);
 	u16 dsp_portc_r();
+	void dsp_portc_w(offs_t offset, u16 data, u16 mem_mask);
 	u32 dsp_io_r(offs_t offset);
 	void dsp_io_w(offs_t offset, u32 data);
 
 	required_device<dsp56001_device> m_dsp;
+	required_device<adr6021_device> m_adr;
 
 	u8 m_dsp_tick;
-	s16 m_dsp_out[2];
-	u8 m_dsp_gain[2];
 };
 
 
@@ -231,13 +232,13 @@ void s1100_state::io_map(address_map &map)
 /**************************************************************************/
 void s1100_state::dsp_x_map(address_map &map)
 {
-	map(0x8000, 0xffff).ram();
+	map(0x0000, 0x7fff).ram();
 }
 
 /**************************************************************************/
 void s1100_state::dsp_y_map(address_map &map)
 {
-	map(0x0000, 0x7fff).ram();
+	map(0x8000, 0xfff7).ram();
 	map(0xfff8, 0xffff).rw(FUNC(s1100_state::dsp_io_r), FUNC(s1100_state::dsp_io_w));
 }
 
@@ -411,11 +412,22 @@ void s1100_state::s1100(machine_config &config)
 	m_dsp->set_addrmap(dsp56001_device::AS_X, &s1100_state::dsp_x_map);
 	m_dsp->set_addrmap(dsp56001_device::AS_Y, &s1100_state::dsp_y_map);
 	m_dsp->portc_r().set(FUNC(s1100_state::dsp_portc_r));
+	m_dsp->portc_w().set(FUNC(s1100_state::dsp_portc_w));
+
+	ADR6021(config, m_adr, 33.8688_MHz_XTAL);
+	m_l6009->reset_routes();
+	for (int i = 0; i < l6009_device::OUT_COUNT; i++)
+		m_l6009->add_route(i, m_adr, 1.0, i);
+	for (int i = 0; i < 8; i++)
+		m_adr->add_route(adr6021_device::OUT_MONO + i, "mono", 1.0, i);
+	m_adr->add_route(adr6021_device::OUT_STEREO_L, "stereo", 1.0, 0);
+	m_adr->add_route(adr6021_device::OUT_STEREO_R, "stereo", 1.0, 1);
+	m_adr->add_route(adr6021_device::OUT_EFFECT, "fx", 1.0);
 
 	m_l6009->sample_clock_cb().append(FUNC(s1100_state::dsp_sample_clock_w));
 
 	m_hc259->q_out_cb<5>().set(FUNC(s1100_state::disk_rate_w));
-	m_hc259->q_out_cb<6>().set_nop(); // TODO: DSP output routing
+	m_hc259->q_out_cb<6>().set(m_adr, FUNC(adr6021_device::femix_w)).invert();
 
 	UPD72069(config.replace(), m_fdc, 32_MHz_XTAL);
 	m_fdc->set_select_lines_connected(false);
@@ -429,12 +441,8 @@ void s1100_state::machine_start()
 	s1000_state::machine_start();
 
 	m_dsp_tick = 0;
-	m_dsp_out[0] = m_dsp_out[1] = 0;
-	m_dsp_gain[0] = m_dsp_gain[1] = 0;
 
 	save_item(NAME(m_dsp_tick));
-	save_item(NAME(m_dsp_out));
-	save_item(NAME(m_dsp_gain));
 }
 
 /**************************************************************************/
@@ -470,24 +478,31 @@ void s1100_state::dsp_sample_clock_w(int state)
 /**************************************************************************/
 u16 s1100_state::dsp_portc_r()
 {
-	return m_dsp_tick << 5;
+	const u8 code = m_adr->send_code_r();
+	return (m_dsp_tick << 5) | (BIT(code, 1) << 4) | (BIT(code, 0) << 3);
+}
+
+/**************************************************************************/
+void s1100_state::dsp_portc_w(offs_t offset, u16 data, u16 mem_mask)
+{
+	m_adr->ext_enable_w(BIT(mem_mask, 8) && !BIT(data, 8));
 }
 
 /**************************************************************************/
 u32 s1100_state::dsp_io_r(offs_t offset)
 {
-	// TODO: the effect send from the ADR6021 (Y:FFFC) and the CPU latch (Y:FFF8)
-	if (!machine().side_effects_disabled() && BIT(offset, 2))
+	// TODO: the CPU latch (Y:FFF8)
+	if (!BIT(offset, 2))
+		return 0;
+	if (!machine().side_effects_disabled())
 		m_dsp_tick = 0;
-	return 0;
+	return u32(m_adr->send_word_r()) << 8;
 }
 
 /**************************************************************************/
 void s1100_state::dsp_io_w(offs_t offset, u32 data)
 {
-	// TODO: the effect return goes to the ADR6021's FEMIX, not modelled
-	m_dsp_out[BIT(offset, 2)] = data >> 8;
-	m_dsp_gain[BIT(offset, 2)] = offset & 3;
+	m_adr->ext_w(BIT(offset, 2), data >> 8, offset & 3);
 }
 
 /**************************************************************************/
