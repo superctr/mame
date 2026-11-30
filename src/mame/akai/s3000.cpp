@@ -49,7 +49,7 @@
         - Split the data entry knob into a device so we can share it across the
           various Akai drivers (basically a single-axis quadmouse.cpp)
         - Recording.
-        - S3200XL: its own panel layout; the stock IB304F (DFL) and EB16 (DFX).
+        - S3200XL: its own panel layout; the DFL's filter and audio links; the EB16 (DFX).
 
     HOWTOs (move to wiki when driver is promoted):
         - Creating a bootable hard disk for the S2000:
@@ -97,6 +97,7 @@
 #include "machine/output_latch.h"
 #include "machine/pit8253.h"
 #include "machine/upd765.h"
+#include "sound/l6029.h"
 #include "sound/l7a1045_l6028_dsp_a.h"
 #include "video/hd44780.h"
 #include "video/hd61830.h"
@@ -137,6 +138,7 @@ public:
 		, m_lcdc(*this, "lcdc")
 		, m_s2klcd(*this, "s2klcd")
 		, m_dsp(*this, "dsp")
+		, m_dfl(*this, "dfl")
 		, m_mdout(*this, "mdout")
 		, m_fdc(*this, "fdc")
 		, m_floppy(*this, "fdc:0")
@@ -157,6 +159,7 @@ public:
 	void s2000(machine_config &config);
 	void s3000xl(machine_config &config);
 	void cd3000xl(machine_config &config);
+	void s3200xl(machine_config &config);
 
 protected:
 	required_device<v53a_device> m_maincpu;
@@ -164,6 +167,7 @@ protected:
 	optional_device<hd61830_device> m_lcdc;
 	optional_device<hd44780_device> m_s2klcd;
 	required_device<l7a1045_sound_device> m_dsp;
+	optional_device<l6029_device> m_dfl;
 	required_device<midi_port_device> m_mdout;
 	required_device<upd72069_device> m_fdc;
 	required_device<floppy_connector> m_floppy;
@@ -183,6 +187,7 @@ protected:
 	void s3000xl_map(address_map &map) ATTR_COLD;
 	void s2000_io_map(address_map &map) ATTR_COLD;
 	void s3000xl_io_map(address_map &map) ATTR_COLD;
+	void s3200xl_io_map(address_map &map) ATTR_COLD;
 	void dsp_map(address_map &map) ATTR_COLD;
 	void dsp_rom_map(address_map &map) ATTR_COLD;
 
@@ -344,6 +349,12 @@ void s3000_banked_state::cd3000i_io_map(address_map &map)
 {
 	s3000_io_map(map);
 	map(0x0060, 0x0067).rw(FUNC(s3000_banked_state::cd_id_r), FUNC(s3000_banked_state::id_w)).umask16(0x00ff);
+}
+
+void s3000_state::s3200xl_io_map(address_map &map)
+{
+	s3000xl_io_map(map);
+	map(0x00e0, 0x00ef).rw(m_dfl, FUNC(l6029_device::read), FUNC(l6029_device::write));
 }
 
 void s3000_state::s3000xl_io_map(address_map &map)
@@ -736,6 +747,14 @@ void s3000_state::s3000xl(machine_config &config)
 	config.set_default_layout(layout_s3000xl);
 }
 
+void s3000_state::s3200xl(machine_config &config)
+{
+	s3000xl(config);
+	m_maincpu->set_addrmap(AS_IO, &s3000_state::s3200xl_io_map);
+
+	L6029(config, m_dfl, 33.8688_MHz_XTAL);
+}
+
 void s3000_state::cd3000xl(machine_config &config)
 {
 	s3000xl(config);
@@ -1060,5 +1079,5 @@ SYST( 1993, s2000,    0, 0, s2000,    s2000,    s3000_state, empty_init, "Akai",
 SYST( 1993, s3000,    0, 0, s3000,    s3000,    s3000_banked_state, empty_init, "Akai", "S3000", MACHINE_NOT_WORKING )
 SYST( 1993, cd3000i,  0, 0, cd3000i,  s3000,    s3000_banked_state, empty_init, "Akai", "CD3000i", MACHINE_NOT_WORKING)
 SYST( 1994, s3000xl,  0, 0, s3000xl,  s3000xl,  s3000_state, empty_init, "Akai", "S3000XL", MACHINE_NOT_WORKING)
-SYST( 1995, s3200xl,  s3000xl, 0, s3000xl, s3000xl, s3000_state, empty_init, "Akai", "S3200XL", MACHINE_NOT_WORKING)
+SYST( 1995, s3200xl,  s3000xl, 0, s3200xl, s3000xl, s3000_state, empty_init, "Akai", "S3200XL", MACHINE_NOT_WORKING)
 SYST( 1994, cd3000xl, 0, 0, cd3000xl, cd3000xl, s3000_state, empty_init, "Akai", "CD3000XL", MACHINE_NOT_WORKING)
