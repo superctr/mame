@@ -1,0 +1,302 @@
+<?xml version="1.0"?>
+<!--
+license:CC0-1.0
+copyright-holders:superctr
+-->
+<mamelayout version="2">
+	<element name="led">
+		<rect state="0"><color red="0.2" green="0.05" blue="0.02" /></rect>
+		<rect state="1"><color red="1.0" green="0.25" blue="0.1" /></rect>
+	</element>
+	<element name="t0"><text string="0.0"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t1"><text string="0.1"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t2"><text string="0.2"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t3"><text string="0.3"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t4"><text string="0.4"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t5"><text string="0.5"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t6"><text string="0.6"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t7"><text string="0.7"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t8"><text string="1.0"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t9"><text string="1.1"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t10"><text string="1.2"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t11"><text string="1.3"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t12"><text string="1.4"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t13"><text string="1.5"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t14"><text string="1.6"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t15"><text string="1.7"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t16"><text string="2.0"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t17"><text string="2.1"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t18"><text string="2.2"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t19"><text string="2.3"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t20"><text string="2.4"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t21"><text string="2.5"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t22"><text string="2.6"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t23"><text string="2.7"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t24"><text string="3.0"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t25"><text string="3.1"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t26"><text string="3.2"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t27"><text string="3.3"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t28"><text string="3.4"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t29"><text string="3.5"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t30"><text string="3.6"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t31"><text string="3.7"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t32"><text string="4.0"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t33"><text string="4.1"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t34"><text string="4.2"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t35"><text string="4.3"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t36"><text string="4.4"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t37"><text string="4.5"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t38"><text string="4.6"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t39"><text string="4.7"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t40"><text string="5.0"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t41"><text string="5.1"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t42"><text string="5.2"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t43"><text string="5.3"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t44"><text string="5.4"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t45"><text string="5.5"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t46"><text string="5.6"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t47"><text string="5.7"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t48"><text string="6.0"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t49"><text string="6.1"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t50"><text string="6.2"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t51"><text string="6.3"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t52"><text string="6.4"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t53"><text string="6.5"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t54"><text string="6.6"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t55"><text string="6.7"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t56"><text string="7.0"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t57"><text string="7.1"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t58"><text string="7.2"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t59"><text string="7.3"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t60"><text string="7.4"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t61"><text string="7.5"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t62"><text string="7.6"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t63"><text string="7.7"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t64"><text string="8.0"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t65"><text string="8.1"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t66"><text string="8.2"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t67"><text string="8.3"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t68"><text string="8.4"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t69"><text string="8.5"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t70"><text string="8.6"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t71"><text string="8.7"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t72"><text string="9.0"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t73"><text string="9.1"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t74"><text string="9.2"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t75"><text string="9.3"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t76"><text string="9.4"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t77"><text string="9.5"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t78"><text string="9.6"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t79"><text string="9.7"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t80"><text string="10.0"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t81"><text string="10.1"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t82"><text string="10.2"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t83"><text string="10.3"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t84"><text string="10.4"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t85"><text string="10.5"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t86"><text string="10.6"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t87"><text string="10.7"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t88"><text string="11.0"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t89"><text string="11.1"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t90"><text string="11.2"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t91"><text string="11.3"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t92"><text string="11.4"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t93"><text string="11.5"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t94"><text string="11.6"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<element name="t95"><text string="11.7"><color red="0.8" green="0.8" blue="0.8" /></text></element>
+	<view name="Internal Layout">
+		<screen index="0"><bounds x="264" y="0" width="192" height="36" /></screen>
+		<element name="led0.0" ref="led"><bounds x="0" y="48" width="8" height="8" /></element>
+		<element ref="t0"><bounds x="10" y="48" width="78" height="8" /></element>
+		<element name="led0.1" ref="led"><bounds x="90" y="48" width="8" height="8" /></element>
+		<element ref="t1"><bounds x="100" y="48" width="78" height="8" /></element>
+		<element name="led0.2" ref="led"><bounds x="180" y="48" width="8" height="8" /></element>
+		<element ref="t2"><bounds x="190" y="48" width="78" height="8" /></element>
+		<element name="led0.3" ref="led"><bounds x="270" y="48" width="8" height="8" /></element>
+		<element ref="t3"><bounds x="280" y="48" width="78" height="8" /></element>
+		<element name="led0.4" ref="led"><bounds x="360" y="48" width="8" height="8" /></element>
+		<element ref="t4"><bounds x="370" y="48" width="78" height="8" /></element>
+		<element name="led0.5" ref="led"><bounds x="450" y="48" width="8" height="8" /></element>
+		<element ref="t5"><bounds x="460" y="48" width="78" height="8" /></element>
+		<element name="led0.6" ref="led"><bounds x="540" y="48" width="8" height="8" /></element>
+		<element ref="t6"><bounds x="550" y="48" width="78" height="8" /></element>
+		<element name="led0.7" ref="led"><bounds x="630" y="48" width="8" height="8" /></element>
+		<element ref="t7"><bounds x="640" y="48" width="78" height="8" /></element>
+		<element name="led1.0" ref="led"><bounds x="0" y="70" width="8" height="8" /></element>
+		<element ref="t8"><bounds x="10" y="70" width="78" height="8" /></element>
+		<element name="led1.1" ref="led"><bounds x="90" y="70" width="8" height="8" /></element>
+		<element ref="t9"><bounds x="100" y="70" width="78" height="8" /></element>
+		<element name="led1.2" ref="led"><bounds x="180" y="70" width="8" height="8" /></element>
+		<element ref="t10"><bounds x="190" y="70" width="78" height="8" /></element>
+		<element name="led1.3" ref="led"><bounds x="270" y="70" width="8" height="8" /></element>
+		<element ref="t11"><bounds x="280" y="70" width="78" height="8" /></element>
+		<element name="led1.4" ref="led"><bounds x="360" y="70" width="8" height="8" /></element>
+		<element ref="t12"><bounds x="370" y="70" width="78" height="8" /></element>
+		<element name="led1.5" ref="led"><bounds x="450" y="70" width="8" height="8" /></element>
+		<element ref="t13"><bounds x="460" y="70" width="78" height="8" /></element>
+		<element name="led1.6" ref="led"><bounds x="540" y="70" width="8" height="8" /></element>
+		<element ref="t14"><bounds x="550" y="70" width="78" height="8" /></element>
+		<element name="led1.7" ref="led"><bounds x="630" y="70" width="8" height="8" /></element>
+		<element ref="t15"><bounds x="640" y="70" width="78" height="8" /></element>
+		<element name="led2.0" ref="led"><bounds x="0" y="92" width="8" height="8" /></element>
+		<element ref="t16"><bounds x="10" y="92" width="78" height="8" /></element>
+		<element name="led2.1" ref="led"><bounds x="90" y="92" width="8" height="8" /></element>
+		<element ref="t17"><bounds x="100" y="92" width="78" height="8" /></element>
+		<element name="led2.2" ref="led"><bounds x="180" y="92" width="8" height="8" /></element>
+		<element ref="t18"><bounds x="190" y="92" width="78" height="8" /></element>
+		<element name="led2.3" ref="led"><bounds x="270" y="92" width="8" height="8" /></element>
+		<element ref="t19"><bounds x="280" y="92" width="78" height="8" /></element>
+		<element name="led2.4" ref="led"><bounds x="360" y="92" width="8" height="8" /></element>
+		<element ref="t20"><bounds x="370" y="92" width="78" height="8" /></element>
+		<element name="led2.5" ref="led"><bounds x="450" y="92" width="8" height="8" /></element>
+		<element ref="t21"><bounds x="460" y="92" width="78" height="8" /></element>
+		<element name="led2.6" ref="led"><bounds x="540" y="92" width="8" height="8" /></element>
+		<element ref="t22"><bounds x="550" y="92" width="78" height="8" /></element>
+		<element name="led2.7" ref="led"><bounds x="630" y="92" width="8" height="8" /></element>
+		<element ref="t23"><bounds x="640" y="92" width="78" height="8" /></element>
+		<element name="led3.0" ref="led"><bounds x="0" y="114" width="8" height="8" /></element>
+		<element ref="t24"><bounds x="10" y="114" width="78" height="8" /></element>
+		<element name="led3.1" ref="led"><bounds x="90" y="114" width="8" height="8" /></element>
+		<element ref="t25"><bounds x="100" y="114" width="78" height="8" /></element>
+		<element name="led3.2" ref="led"><bounds x="180" y="114" width="8" height="8" /></element>
+		<element ref="t26"><bounds x="190" y="114" width="78" height="8" /></element>
+		<element name="led3.3" ref="led"><bounds x="270" y="114" width="8" height="8" /></element>
+		<element ref="t27"><bounds x="280" y="114" width="78" height="8" /></element>
+		<element name="led3.4" ref="led"><bounds x="360" y="114" width="8" height="8" /></element>
+		<element ref="t28"><bounds x="370" y="114" width="78" height="8" /></element>
+		<element name="led3.5" ref="led"><bounds x="450" y="114" width="8" height="8" /></element>
+		<element ref="t29"><bounds x="460" y="114" width="78" height="8" /></element>
+		<element name="led3.6" ref="led"><bounds x="540" y="114" width="8" height="8" /></element>
+		<element ref="t30"><bounds x="550" y="114" width="78" height="8" /></element>
+		<element name="led3.7" ref="led"><bounds x="630" y="114" width="8" height="8" /></element>
+		<element ref="t31"><bounds x="640" y="114" width="78" height="8" /></element>
+		<element name="led4.0" ref="led"><bounds x="0" y="136" width="8" height="8" /></element>
+		<element ref="t32"><bounds x="10" y="136" width="78" height="8" /></element>
+		<element name="led4.1" ref="led"><bounds x="90" y="136" width="8" height="8" /></element>
+		<element ref="t33"><bounds x="100" y="136" width="78" height="8" /></element>
+		<element name="led4.2" ref="led"><bounds x="180" y="136" width="8" height="8" /></element>
+		<element ref="t34"><bounds x="190" y="136" width="78" height="8" /></element>
+		<element name="led4.3" ref="led"><bounds x="270" y="136" width="8" height="8" /></element>
+		<element ref="t35"><bounds x="280" y="136" width="78" height="8" /></element>
+		<element name="led4.4" ref="led"><bounds x="360" y="136" width="8" height="8" /></element>
+		<element ref="t36"><bounds x="370" y="136" width="78" height="8" /></element>
+		<element name="led4.5" ref="led"><bounds x="450" y="136" width="8" height="8" /></element>
+		<element ref="t37"><bounds x="460" y="136" width="78" height="8" /></element>
+		<element name="led4.6" ref="led"><bounds x="540" y="136" width="8" height="8" /></element>
+		<element ref="t38"><bounds x="550" y="136" width="78" height="8" /></element>
+		<element name="led4.7" ref="led"><bounds x="630" y="136" width="8" height="8" /></element>
+		<element ref="t39"><bounds x="640" y="136" width="78" height="8" /></element>
+		<element name="led5.0" ref="led"><bounds x="0" y="158" width="8" height="8" /></element>
+		<element ref="t40"><bounds x="10" y="158" width="78" height="8" /></element>
+		<element name="led5.1" ref="led"><bounds x="90" y="158" width="8" height="8" /></element>
+		<element ref="t41"><bounds x="100" y="158" width="78" height="8" /></element>
+		<element name="led5.2" ref="led"><bounds x="180" y="158" width="8" height="8" /></element>
+		<element ref="t42"><bounds x="190" y="158" width="78" height="8" /></element>
+		<element name="led5.3" ref="led"><bounds x="270" y="158" width="8" height="8" /></element>
+		<element ref="t43"><bounds x="280" y="158" width="78" height="8" /></element>
+		<element name="led5.4" ref="led"><bounds x="360" y="158" width="8" height="8" /></element>
+		<element ref="t44"><bounds x="370" y="158" width="78" height="8" /></element>
+		<element name="led5.5" ref="led"><bounds x="450" y="158" width="8" height="8" /></element>
+		<element ref="t45"><bounds x="460" y="158" width="78" height="8" /></element>
+		<element name="led5.6" ref="led"><bounds x="540" y="158" width="8" height="8" /></element>
+		<element ref="t46"><bounds x="550" y="158" width="78" height="8" /></element>
+		<element name="led5.7" ref="led"><bounds x="630" y="158" width="8" height="8" /></element>
+		<element ref="t47"><bounds x="640" y="158" width="78" height="8" /></element>
+		<element name="led6.0" ref="led"><bounds x="0" y="180" width="8" height="8" /></element>
+		<element ref="t48"><bounds x="10" y="180" width="78" height="8" /></element>
+		<element name="led6.1" ref="led"><bounds x="90" y="180" width="8" height="8" /></element>
+		<element ref="t49"><bounds x="100" y="180" width="78" height="8" /></element>
+		<element name="led6.2" ref="led"><bounds x="180" y="180" width="8" height="8" /></element>
+		<element ref="t50"><bounds x="190" y="180" width="78" height="8" /></element>
+		<element name="led6.3" ref="led"><bounds x="270" y="180" width="8" height="8" /></element>
+		<element ref="t51"><bounds x="280" y="180" width="78" height="8" /></element>
+		<element name="led6.4" ref="led"><bounds x="360" y="180" width="8" height="8" /></element>
+		<element ref="t52"><bounds x="370" y="180" width="78" height="8" /></element>
+		<element name="led6.5" ref="led"><bounds x="450" y="180" width="8" height="8" /></element>
+		<element ref="t53"><bounds x="460" y="180" width="78" height="8" /></element>
+		<element name="led6.6" ref="led"><bounds x="540" y="180" width="8" height="8" /></element>
+		<element ref="t54"><bounds x="550" y="180" width="78" height="8" /></element>
+		<element name="led6.7" ref="led"><bounds x="630" y="180" width="8" height="8" /></element>
+		<element ref="t55"><bounds x="640" y="180" width="78" height="8" /></element>
+		<element name="led7.0" ref="led"><bounds x="0" y="202" width="8" height="8" /></element>
+		<element ref="t56"><bounds x="10" y="202" width="78" height="8" /></element>
+		<element name="led7.1" ref="led"><bounds x="90" y="202" width="8" height="8" /></element>
+		<element ref="t57"><bounds x="100" y="202" width="78" height="8" /></element>
+		<element name="led7.2" ref="led"><bounds x="180" y="202" width="8" height="8" /></element>
+		<element ref="t58"><bounds x="190" y="202" width="78" height="8" /></element>
+		<element name="led7.3" ref="led"><bounds x="270" y="202" width="8" height="8" /></element>
+		<element ref="t59"><bounds x="280" y="202" width="78" height="8" /></element>
+		<element name="led7.4" ref="led"><bounds x="360" y="202" width="8" height="8" /></element>
+		<element ref="t60"><bounds x="370" y="202" width="78" height="8" /></element>
+		<element name="led7.5" ref="led"><bounds x="450" y="202" width="8" height="8" /></element>
+		<element ref="t61"><bounds x="460" y="202" width="78" height="8" /></element>
+		<element name="led7.6" ref="led"><bounds x="540" y="202" width="8" height="8" /></element>
+		<element ref="t62"><bounds x="550" y="202" width="78" height="8" /></element>
+		<element name="led7.7" ref="led"><bounds x="630" y="202" width="8" height="8" /></element>
+		<element ref="t63"><bounds x="640" y="202" width="78" height="8" /></element>
+		<element name="led8.0" ref="led"><bounds x="0" y="224" width="8" height="8" /></element>
+		<element ref="t64"><bounds x="10" y="224" width="78" height="8" /></element>
+		<element name="led8.1" ref="led"><bounds x="90" y="224" width="8" height="8" /></element>
+		<element ref="t65"><bounds x="100" y="224" width="78" height="8" /></element>
+		<element name="led8.2" ref="led"><bounds x="180" y="224" width="8" height="8" /></element>
+		<element ref="t66"><bounds x="190" y="224" width="78" height="8" /></element>
+		<element name="led8.3" ref="led"><bounds x="270" y="224" width="8" height="8" /></element>
+		<element ref="t67"><bounds x="280" y="224" width="78" height="8" /></element>
+		<element name="led8.4" ref="led"><bounds x="360" y="224" width="8" height="8" /></element>
+		<element ref="t68"><bounds x="370" y="224" width="78" height="8" /></element>
+		<element name="led8.5" ref="led"><bounds x="450" y="224" width="8" height="8" /></element>
+		<element ref="t69"><bounds x="460" y="224" width="78" height="8" /></element>
+		<element name="led8.6" ref="led"><bounds x="540" y="224" width="8" height="8" /></element>
+		<element ref="t70"><bounds x="550" y="224" width="78" height="8" /></element>
+		<element name="led8.7" ref="led"><bounds x="630" y="224" width="8" height="8" /></element>
+		<element ref="t71"><bounds x="640" y="224" width="78" height="8" /></element>
+		<element name="led9.0" ref="led"><bounds x="0" y="246" width="8" height="8" /></element>
+		<element ref="t72"><bounds x="10" y="246" width="78" height="8" /></element>
+		<element name="led9.1" ref="led"><bounds x="90" y="246" width="8" height="8" /></element>
+		<element ref="t73"><bounds x="100" y="246" width="78" height="8" /></element>
+		<element name="led9.2" ref="led"><bounds x="180" y="246" width="8" height="8" /></element>
+		<element ref="t74"><bounds x="190" y="246" width="78" height="8" /></element>
+		<element name="led9.3" ref="led"><bounds x="270" y="246" width="8" height="8" /></element>
+		<element ref="t75"><bounds x="280" y="246" width="78" height="8" /></element>
+		<element name="led9.4" ref="led"><bounds x="360" y="246" width="8" height="8" /></element>
+		<element ref="t76"><bounds x="370" y="246" width="78" height="8" /></element>
+		<element name="led9.5" ref="led"><bounds x="450" y="246" width="8" height="8" /></element>
+		<element ref="t77"><bounds x="460" y="246" width="78" height="8" /></element>
+		<element name="led9.6" ref="led"><bounds x="540" y="246" width="8" height="8" /></element>
+		<element ref="t78"><bounds x="550" y="246" width="78" height="8" /></element>
+		<element name="led9.7" ref="led"><bounds x="630" y="246" width="8" height="8" /></element>
+		<element ref="t79"><bounds x="640" y="246" width="78" height="8" /></element>
+		<element name="led10.0" ref="led"><bounds x="0" y="268" width="8" height="8" /></element>
+		<element ref="t80"><bounds x="10" y="268" width="78" height="8" /></element>
+		<element name="led10.1" ref="led"><bounds x="90" y="268" width="8" height="8" /></element>
+		<element ref="t81"><bounds x="100" y="268" width="78" height="8" /></element>
+		<element name="led10.2" ref="led"><bounds x="180" y="268" width="8" height="8" /></element>
+		<element ref="t82"><bounds x="190" y="268" width="78" height="8" /></element>
+		<element name="led10.3" ref="led"><bounds x="270" y="268" width="8" height="8" /></element>
+		<element ref="t83"><bounds x="280" y="268" width="78" height="8" /></element>
+		<element name="led10.4" ref="led"><bounds x="360" y="268" width="8" height="8" /></element>
+		<element ref="t84"><bounds x="370" y="268" width="78" height="8" /></element>
+		<element name="led10.5" ref="led"><bounds x="450" y="268" width="8" height="8" /></element>
+		<element ref="t85"><bounds x="460" y="268" width="78" height="8" /></element>
+		<element name="led10.6" ref="led"><bounds x="540" y="268" width="8" height="8" /></element>
+		<element ref="t86"><bounds x="550" y="268" width="78" height="8" /></element>
+		<element name="led10.7" ref="led"><bounds x="630" y="268" width="8" height="8" /></element>
+		<element ref="t87"><bounds x="640" y="268" width="78" height="8" /></element>
+		<element name="led11.0" ref="led"><bounds x="0" y="290" width="8" height="8" /></element>
+		<element ref="t88"><bounds x="10" y="290" width="78" height="8" /></element>
+		<element name="led11.1" ref="led"><bounds x="90" y="290" width="8" height="8" /></element>
+		<element ref="t89"><bounds x="100" y="290" width="78" height="8" /></element>
+		<element name="led11.2" ref="led"><bounds x="180" y="290" width="8" height="8" /></element>
+		<element ref="t90"><bounds x="190" y="290" width="78" height="8" /></element>
+		<element name="led11.3" ref="led"><bounds x="270" y="290" width="8" height="8" /></element>
+		<element ref="t91"><bounds x="280" y="290" width="78" height="8" /></element>
+		<element name="led11.4" ref="led"><bounds x="360" y="290" width="8" height="8" /></element>
+		<element ref="t92"><bounds x="370" y="290" width="78" height="8" /></element>
+		<element name="led11.5" ref="led"><bounds x="450" y="290" width="8" height="8" /></element>
+		<element ref="t93"><bounds x="460" y="290" width="78" height="8" /></element>
+		<element name="led11.6" ref="led"><bounds x="540" y="290" width="8" height="8" /></element>
+		<element ref="t94"><bounds x="550" y="290" width="78" height="8" /></element>
+		<element name="led11.7" ref="led"><bounds x="630" y="290" width="8" height="8" /></element>
+		<element ref="t95"><bounds x="640" y="290" width="78" height="8" /></element>
+	</view>
+</mamelayout>

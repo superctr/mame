@@ -28,20 +28,39 @@
     Roland JP-8080 synthesizer module
 
     Main board:
-    - IC7 HD6413002FP16, 16 MHz; IC62 LH28F800SU flash; IC11/IC13 TC551001 SRAM
+    - IC7 HD6413002FP16, 16 MHz; IC62 LH28F800SUT flash, 512K x 16 (written
+      only by the updater in its boot block); IC11/IC13 TC551001 SRAM, battery
     - IC17-IC21 TC170C140AF-003 ESP in a ring: the external input and voice
       modulator (or two more voices), three for eight voices, the effects;
       each with an HM514800 delay memory; 67.7376 MHz, SYNC 88.2 kHz
-    - IC32 PCM3001 codec into IC17, IC36 uPD63200 DAC on IC21
-    - a SmartMedia slot
+    - IC32 PCM3001 codec at 44.1 kHz on IC17, its inputs gated to one channel
+      a frame, its left output to AN0; IC36 uPD63200 DAC on IC21
+    - IC40-IC42 SmartMedia port (5 V, 2 or 4 MB); IC3/IC4 the LCD's port
+    - REMOTE KBD IN on SCI1
+
+    000000-0fffff  flash
+    200000-23ffff  SRAM
+    2c0001         read: the five ESPs' DINT0, the card's write protect
+    2c0003         write: flash VPP and write protect
+    400000-413fff  ESPs, 4000 each, on D15-D8
+    414000         card control: ALE, CLE, direction, chip enable
+    418000         card data
+    41c004-41c005  LCD instruction and data, write only
+
+    Panel: sixteen scan steps on port A, eight rows of switches and LEDs and
+    eight more of LEDs, columns on port B; 41 sliders and knobs through six
+    74HC4051 on AN2-AN7.
+
+    The uPD63200 takes eighteen bits, right justified against the word clock;
+    both machines clamp at 24 bits and multiply by 0.25 before the output
+    words, so the eighteen bits are read as 21-4.
 
     TODO:
-    - JP-8080: the flash's boot block (000000-00ffff: the vectors, the C run-time
-      helpers and the serial handlers the program calls) is not dumped, so it
-      cannot start; its display, panel and card slot are not hooked up
-    - the gate array is stood in for: key events at one fixed velocity
-    - the DAC's place in the 24-bit word, so the level; the flash's programming
-    - the ribbon, the LEDs and the LCD contrast have no layout
+    - JP-8000: the gate array is stood in for: key events at one fixed velocity;
+      the ribbon and the LCD contrast
+    - JP-8080: the codec's place in the ESP's serial words and which word is
+      which input; MIC SELECT; pot inputs of IC8 read off a small drawing
+    - the flash's programming, for the updaters
 
 ****************************************************************************/
 
@@ -50,12 +69,16 @@
 #include "bus/midi/midi.h"
 #include "cpu/h8/h83002.h"
 #include "machine/nvram.h"
+#include "machine/smartmed.h"
 #include "sound/roland_esp.h"
 #include "video/hd44780.h"
 
 #include "emupal.h"
 #include "screen.h"
 #include "speaker.h"
+
+#include "roland_jp8000.lh"
+#include "roland_jp8080.lh"
 
 #define LOG_ESP   (1U << 1)
 #define LOG_KEY   (1U << 2)
@@ -75,6 +98,7 @@ public:
 	void set_ring(bool ring) { m_ring = ring; }
 
 	void update() { m_stream->update(); }
+	s32 codec_r() { m_stream->update(); return std::clamp(m_esp[0]->ser_r(0xe8) >> 4, -0x8000, 0x7fff); }
 
 protected:
 	virtual void device_start() override ATTR_COLD;
@@ -85,6 +109,7 @@ private:
 	sound_stream *m_stream = nullptr;
 	u32 m_count = 0;
 	bool m_ring = false;
+	u8 m_phase = 0;
 };
 
 } // anonymous namespace
@@ -102,22 +127,28 @@ jp8000_chain_device::jp8000_chain_device(const machine_config &mconfig, const ch
 
 void jp8000_chain_device::device_start()
 {
-	m_stream = stream_alloc(2, 2, 88'200);
+	m_stream = stream_alloc(m_ring ? 2 : 0, 2, 88'200);
+	save_item(NAME(m_phase));
 }
 
 void jp8000_chain_device::sound_stream_update(sound_stream &stream)
 {
 	for (int sample = 0; sample < stream.samples(); sample++)
 	{
-		m_esp[0]->ser_w(0x5f, s32(std::clamp(stream.get(0, sample) * 8388608.0f, -8388608.0f, 8388607.0f)));
-		m_esp[0]->ser_w(0x64, s32(std::clamp(stream.get(1, sample) * 8388608.0f, -8388608.0f, 8388607.0f)));
+		if (m_ring)
+		{
+			const s32 in = s32(std::clamp(stream.get(m_phase, sample) * 32768.0f, -32768.0f, 32767.0f)) << 8;
+			m_esp[0]->ser_w(0x5f, m_phase ? 0 : in);
+			m_esp[0]->ser_w(0x64, m_phase ? in : 0);
+			m_phase ^= 1;
+		}
 		for (u32 n = m_ring ? 0 : 1; n < m_count; n++)
 			for (u32 word = 0; word < 0x60; word += 2)
 				m_esp[n]->ser_w(word, m_esp[(n + m_count - 1) % m_count]->ser_r(0x80 + word));
 		for (u32 n = 0; n < m_count; n++)
 			m_esp[n]->run_frame();
-		stream.put_int_clamp(0, sample, m_esp[m_count - 1]->ser_r(0xe8), 0x800000);
-		stream.put_int_clamp(1, sample, m_esp[m_count - 1]->ser_r(0xec), 0x800000);
+		stream.put_int_clamp(0, sample, m_esp[m_count - 1]->ser_r(0xe8) >> 4, 0x20000);
+		stream.put_int_clamp(1, sample, m_esp[m_count - 1]->ser_r(0xec) >> 4, 0x20000);
 	}
 }
 
@@ -130,6 +161,7 @@ public:
 		, m_esp(*this, "esp%u", 0U)
 		, m_chain(*this, "chain")
 		, m_lcd(*this, "lcd")
+		, m_card(*this, "card")
 		, m_switches(*this, "SW%u", 0U)
 		, m_pots(*this, "VR%u", 0U)
 		, m_controllers(*this, "AN1.%u", 0U)
@@ -155,6 +187,7 @@ private:
 	void jp8000_map(address_map &map) ATTR_COLD;
 	void jp8080_map(address_map &map) ATTR_COLD;
 	void common(machine_config &config, int chips, u32 frame) ATTR_COLD;
+	void lcd(machine_config &config) ATTR_COLD;
 	void lcd_palette(palette_device &palette) const;
 	HD44780_PIXEL_UPDATE(lcd_pixel_update);
 
@@ -165,6 +198,13 @@ private:
 	void key_irq_update();
 	TIMER_CALLBACK_MEMBER(key_irq_next);
 	u8 portb_r();
+	u8 port8_r();
+	u8 sense_r();
+	void flash_control_w(u8 data);
+	u8 card_r();
+	void card_w(u8 data);
+	void card_control_w(u8 data);
+	TIMER_CALLBACK_MEMBER(card_poll);
 	void porta_w(u8 data);
 	void portb_w(u8 data);
 	int scan_row() const;
@@ -174,18 +214,24 @@ private:
 	optional_device_array<roland_esp_device, 5> m_esp;
 	required_device<jp8000_chain_device> m_chain;
 	optional_device<hd44780_device> m_lcd;
-	optional_ioport_array<12> m_switches;
+	optional_device<smartmedia_image_device> m_card;
+	optional_ioport_array<16> m_switches;
 	optional_ioport_array<48> m_pots;
 	optional_ioport_array<4> m_controllers;
 	optional_ioport m_bender;
 	optional_ioport m_pedal;
 	optional_ioport_array<2> m_keys;
-	output_finder<12, 8> m_leds;
+	output_finder<16, 8> m_leds;
 
 	emu_timer *m_key_timer = nullptr;
 	u8 m_porta = 0;
 	u8 m_portb = 0;
 	u8 m_mux = 0;
+	u8 m_led_latch = 0;
+	u8 m_flash_control = 0;
+	u8 m_card_control = 0;
+	u8 m_dint0 = 0;
+	emu_timer *m_card_timer = nullptr;
 	u8 m_key_reg[4] = { };
 	u8 m_key_queue[64] = { };
 	u8 m_key_head = 0;
@@ -196,9 +242,18 @@ private:
 void roland_jp8000_state::machine_start()
 {
 	m_key_timer = timer_alloc(FUNC(roland_jp8000_state::key_irq_next), this);
+	if (m_card)
+	{
+		m_card_timer = timer_alloc(FUNC(roland_jp8000_state::card_poll), this);
+		m_card_timer->adjust(attotime::zero, 0, attotime::from_msec(1));
+	}
 	save_item(NAME(m_porta));
 	save_item(NAME(m_portb));
 	save_item(NAME(m_mux));
+	save_item(NAME(m_led_latch));
+	save_item(NAME(m_flash_control));
+	save_item(NAME(m_card_control));
+	save_item(NAME(m_dint0));
 	save_item(NAME(m_key_reg));
 	save_item(NAME(m_key_queue));
 	save_item(NAME(m_key_head));
@@ -282,6 +337,8 @@ INPUT_CHANGED_MEMBER(roland_jp8000_state::key_changed)
 
 int roland_jp8000_state::scan_row() const
 {
+	if (m_card)
+		return BIT(m_porta, 3) ? (m_porta & 7) : BIT(m_porta, 4) ? 8 + (m_porta & 7) : -1;
 	if (BIT(m_porta, 3))
 		return m_porta & 3;
 	if (BIT(m_porta, 4))
@@ -302,15 +359,77 @@ void roland_jp8000_state::portb_w(u8 data)
 
 void roland_jp8000_state::porta_w(u8 data)
 {
-	const int row = scan_row();
-	if (BIT(data, 5) && !BIT(m_porta, 5) && row >= 0)
-		for (unsigned bit = 0; bit < 8; bit++)
-			m_leds[row][bit] = BIT(m_portb, bit);
+	if (BIT(data, 5) && !BIT(m_porta, 5))
+		m_led_latch = m_portb;
 	m_porta = data;
+	const int row = scan_row();
+	if (row >= 0)
+		for (unsigned bit = 0; bit < 8; bit++)
+			m_leds[row][bit] = BIT(m_led_latch, bit);
+}
+
+u8 roland_jp8000_state::port8_r()
+{
+	return 0xfc | (m_card->is_busy() ? 0 : 1) | (m_card->is_present() ? 2 : 0);
+}
+
+u8 roland_jp8000_state::sense_r()
+{
+	if (!machine().side_effects_disabled())
+		m_chain->update();
+	return 0xc0 | (m_card->is_present() && !m_card->is_protected() ? 0x20 : 0) | m_dint0;
+}
+
+void roland_jp8000_state::flash_control_w(u8 data)
+{
+	m_flash_control = data & 3;
+}
+
+u8 roland_jp8000_state::card_r()
+{
+	return (BIT(m_card_control, 4) && m_card->is_present()) ? m_card->data_r() : 0;
+}
+
+void roland_jp8000_state::card_w(u8 data)
+{
+	if (!BIT(m_card_control, 4) || !m_card->is_present())
+		return;
+	if (BIT(m_card_control, 2))
+		m_card->command_w(data);
+	else if (BIT(m_card_control, 1))
+		m_card->address_w(data);
+	else
+		m_card->data_w(data);
+}
+
+void roland_jp8000_state::card_control_w(u8 data)
+{
+	m_card_control = m_card->is_present() ? data & 0x1e : 0;
+}
+
+TIMER_CALLBACK_MEMBER(roland_jp8000_state::card_poll)
+{
+	const bool present = m_card->is_present();
+	if (!present)
+		m_card_control = 0;
+	m_maincpu->set_input_line(0, (present && m_card->is_busy()) ? ASSERT_LINE : CLEAR_LINE);
+	m_maincpu->set_input_line(1, present ? CLEAR_LINE : ASSERT_LINE);
 }
 
 template <int Channel> u16 roland_jp8000_state::adc_r()
 {
+	if (m_card)
+	{
+		if (Channel == 0)
+			return 512 + (m_chain->codec_r() >> 6);
+		if (Channel == 1)
+			return m_controllers[3].read_safe(0) * 1023 / 100;
+		static constexpr u8 INPUTS[6][8] = {
+				{ 0, 1, 2, 3, 4, 5, 6, 7 }, { 0, 1, 2, 3, 4, 5, 7, 7 }, { 0, 1, 2, 3, 4, 5, 6, 7 },
+				{ 2, 2, 2, 4, 4, 7, 7, 7 }, { 0, 1, 2, 3, 4, 5, 6, 7 }, { 0, 1, 2, 3, 4, 5, 7, 7 } };
+		const unsigned channel = std::max(Channel, 2) - 2;
+		return m_pots[channel * 8 + INPUTS[channel][m_mux & 7]].read_safe(0) * 1023 / 100;
+	}
 	if (Channel == 0)
 		return m_bender.read_safe(50) * 1023 / 100;
 	if (Channel == 1)
@@ -334,8 +453,14 @@ void roland_jp8000_state::jp8000_map(address_map &map)
 void roland_jp8000_state::jp8080_map(address_map &map)
 {
 	map(0x000000, 0x0fffff).rom().region("program", 0);
-	map(0x200000, 0x23ffff).ram().share("nvram");
+	map(0x200000, 0x23ffff).mirror(0x040000).ram().share("nvram");
+	map(0x2c0001, 0x2c0001).mirror(0x03fffc).r(FUNC(roland_jp8000_state::sense_r));
+	map(0x2c0003, 0x2c0003).mirror(0x03fffc).w(FUNC(roland_jp8000_state::flash_control_w));
 	map(0x400000, 0x413fff).rw(FUNC(roland_jp8000_state::esp_r), FUNC(roland_jp8000_state::esp_w));
+	map(0x414000, 0x414000).mirror(0x003fff).w(FUNC(roland_jp8000_state::card_control_w));
+	map(0x418000, 0x418000).mirror(0x003fff).rw(FUNC(roland_jp8000_state::card_r), FUNC(roland_jp8000_state::card_w));
+	map(0x41c004, 0x41c004).mirror(0x003ffa).w(m_lcd, FUNC(hd44780_device::control_w));
+	map(0x41c005, 0x41c005).mirror(0x003ffa).w(m_lcd, FUNC(hd44780_device::data_w));
 }
 
 void roland_jp8000_state::lcd_palette(palette_device &palette) const
@@ -613,6 +738,206 @@ static INPUT_PORTS_START(jp8000)
 INPUT_PORTS_END
 
 static INPUT_PORTS_START(jp8080)
+	PORT_START("SW0")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Voice Modulator On")
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Voice Modulator Send")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Front/Rear")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Ext")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Osc 2 Waveform")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Filter -12dB/-24dB")
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Filter Type")
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Amp Pan")
+
+	PORT_START("SW1")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("LFO 1 Waveform")
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Osc 1 Waveform")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Ring Modulation")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Osc 2 Sync")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("LFO 2 Select")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Portamento")
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Octave Down")
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Octave Up")
+
+	PORT_START("SW2")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Mono")
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Legato")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Unison")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Aftertouch")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Velocity")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Velocity Assign")
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Preview")
+
+	PORT_START("SW3")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Performance/Patch")
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Group Down")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Group Up")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Lower")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Upper")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Key Mode")
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("LFO 1 & Envelope Destination")
+
+	PORT_START("SW4")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Bank 1")
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Bank 2")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Bank 3")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Bank 4")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Bank 5")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Bank 6")
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Bank 7")
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Bank 8")
+
+	PORT_START("SW5")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Number 1")
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Number 2")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Number 3")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Number 4")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Number 5")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Number 6")
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Number 7")
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Number 8")
+
+	PORT_START("SW6")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Dec")
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Inc")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Edit")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Write")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Shift")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Exit")
+
+	PORT_START("SW7")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Arpeggio On")
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Arpeggio Hold")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Arpeggio Mode")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Motion Control 1")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Motion Control 2")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Rec")
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Arpeggio Range")
+
+	PORT_START("AN1.3")
+	PORT_ADJUSTER(60, "Battery Voltage")
+
+	PORT_START("VR0")
+	PORT_ADJUSTER(50, "Treble")
+
+	PORT_START("VR1")
+	PORT_ADJUSTER(50, "Bass")
+
+	PORT_START("VR2")
+	PORT_ADJUSTER(50, "Delay Time")
+
+	PORT_START("VR3")
+	PORT_ADJUSTER(50, "Multi-FX Level")
+
+	PORT_START("VR4")
+	PORT_ADJUSTER(50, "Delay Level")
+
+	PORT_START("VR5")
+	PORT_ADJUSTER(50, "Delay Feedback")
+
+	PORT_START("VR6")
+	PORT_ADJUSTER(50, "Voice Modulator Control 2")
+
+	PORT_START("VR7")
+	PORT_ADJUSTER(50, "Voice Modulator Control 1")
+
+	PORT_START("VR8")
+	PORT_ADJUSTER(50, "LFO 1 Fade")
+
+	PORT_START("VR9")
+	PORT_ADJUSTER(50, "LFO 1 Rate")
+
+	PORT_START("VR10")
+	PORT_ADJUSTER(50, "Osc 1 Control 2")
+
+	PORT_START("VR11")
+	PORT_ADJUSTER(50, "Osc 1 Control 1")
+
+	PORT_START("VR12")
+	PORT_ADJUSTER(50, "LFO 2 Depth")
+
+	PORT_START("VR13")
+	PORT_ADJUSTER(50, "LFO 2 Rate")
+
+	PORT_START("VR15")
+	PORT_ADJUSTER(50, "Portamento Time")
+
+	PORT_START("VR16")
+	PORT_ADJUSTER(50, "Osc 2 Fine/Wide")
+
+	PORT_START("VR17")
+	PORT_ADJUSTER(50, "Osc 2 Range")
+
+	PORT_START("VR18")
+	PORT_ADJUSTER(50, "Osc 2 Control 2")
+
+	PORT_START("VR19")
+	PORT_ADJUSTER(50, "Osc 2 Control 1")
+
+	PORT_START("VR20")
+	PORT_ADJUSTER(50, "Filter Resonance")
+
+	PORT_START("VR21")
+	PORT_ADJUSTER(50, "Filter Cutoff")
+
+	PORT_START("VR22")
+	PORT_ADJUSTER(50, "Filter LFO 1 Depth")
+
+	PORT_START("VR23")
+	PORT_ADJUSTER(50, "Filter Key Follow")
+
+	PORT_START("VR26")
+	PORT_ADJUSTER(50, "Osc Balance")
+
+	PORT_START("VR28")
+	PORT_ADJUSTER(50, "Cross Modulation Depth")
+
+	PORT_START("VR31")
+	PORT_ADJUSTER(50, "Osc LFO 1 Depth")
+
+	PORT_START("VR32")
+	PORT_ADJUSTER(50, "Pitch Envelope Attack")
+
+	PORT_START("VR33")
+	PORT_ADJUSTER(50, "Pitch Envelope Depth")
+
+	PORT_START("VR34")
+	PORT_ADJUSTER(50, "Filter Envelope Depth")
+
+	PORT_START("VR35")
+	PORT_ADJUSTER(50, "Pitch Envelope Decay")
+
+	PORT_START("VR36")
+	PORT_ADJUSTER(50, "Filter Envelope Decay")
+
+	PORT_START("VR37")
+	PORT_ADJUSTER(50, "Filter Envelope Attack")
+
+	PORT_START("VR38")
+	PORT_ADJUSTER(50, "Filter Envelope Release")
+
+	PORT_START("VR39")
+	PORT_ADJUSTER(50, "Filter Envelope Sustain")
+
+	PORT_START("VR40")
+	PORT_ADJUSTER(50, "Amp Level")
+
+	PORT_START("VR41")
+	PORT_ADJUSTER(50, "Amp LFO 1 Depth")
+
+	PORT_START("VR42")
+	PORT_ADJUSTER(50, "Amp Envelope Decay")
+
+	PORT_START("VR43")
+	PORT_ADJUSTER(50, "Amp Envelope Attack")
+
+	PORT_START("VR44")
+	PORT_ADJUSTER(50, "Amp Envelope Release")
+
+	PORT_START("VR45")
+	PORT_ADJUSTER(50, "Amp Envelope Sustain")
+
+	PORT_START("VR47")
+	PORT_ADJUSTER(50, "Tempo")
 INPUT_PORTS_END
 
 void roland_jp8000_state::common(machine_config &config, int chips, u32 frame)
@@ -664,6 +989,12 @@ void roland_jp8000_state::jp8000(machine_config &config)
 	m_maincpu->read_adc<6>().set(FUNC(roland_jp8000_state::adc_r<6>));
 	m_maincpu->read_adc<7>().set(FUNC(roland_jp8000_state::adc_r<7>));
 
+	lcd(config);
+	config.set_default_layout(layout_roland_jp8000);
+}
+
+void roland_jp8000_state::lcd(machine_config &config)
+{
 	screen_device &screen(SCREEN(config, "screen"));
 	screen.set_lcd();
 	screen.set_refresh_hz(60);
@@ -683,10 +1014,39 @@ void roland_jp8000_state::jp8080(machine_config &config)
 {
 	common(config, 5, 768);
 	for (int n = 0; n < 5; n++)
+	{
 		m_esp[n]->set_eram_size(0x40000);
+		m_esp[n]->set_rotation_clock(740);
+	}
 	m_chain->set_ring(true);
 
 	m_maincpu->set_addrmap(AS_PROGRAM, &roland_jp8000_state::jp8080_map);
+	m_maincpu->read_port8().set(FUNC(roland_jp8000_state::port8_r));
+	m_maincpu->read_adc<0>().set(FUNC(roland_jp8000_state::adc_r<0>));
+	m_maincpu->read_adc<1>().set(FUNC(roland_jp8000_state::adc_r<1>));
+	m_maincpu->read_adc<2>().set(FUNC(roland_jp8000_state::adc_r<2>));
+	m_maincpu->read_adc<3>().set(FUNC(roland_jp8000_state::adc_r<3>));
+	m_maincpu->read_adc<4>().set(FUNC(roland_jp8000_state::adc_r<4>));
+	m_maincpu->read_adc<5>().set(FUNC(roland_jp8000_state::adc_r<5>));
+	m_maincpu->read_adc<6>().set(FUNC(roland_jp8000_state::adc_r<6>));
+	m_maincpu->read_adc<7>().set(FUNC(roland_jp8000_state::adc_r<7>));
+	m_maincpu->read_port9().set_constant(0xff);
+	m_maincpu->read_porta().set([this] () { return m_porta; });
+	m_maincpu->write_port6().set([this] (u8 data) { m_mux = data & 7; });
+	m_maincpu->write_porta().set(FUNC(roland_jp8000_state::porta_w));
+	m_maincpu->read_portb().set(FUNC(roland_jp8000_state::portb_r));
+	m_maincpu->write_portb().set(FUNC(roland_jp8000_state::portb_w));
+	for (int n = 0; n < 5; n++)
+		m_esp[n]->dint0_callback().set([this, n] (int state) { m_dint0 = (m_dint0 & ~(1 << n)) | (state << n); });
+	m_esp[0]->dint1_callback().set_inputline(m_maincpu, 4).invert();
+
+	lcd(config);
+	config.set_default_layout(layout_roland_jp8080);
+
+	SMARTMEDIA(config, m_card);
+
+	midi_port_device &remote(MIDI_PORT(config, "remote", midiin_slot, nullptr));
+	remote.rxd_handler().set(m_maincpu, FUNC(h83002_device::sci_rx_w<1>));
 
 	auto &input(MICROPHONE(config, "input", 2));
 	input.front();
@@ -700,13 +1060,12 @@ ROM_START(jp8000)
 ROM_END
 
 ROM_START(jp8080)
-	ROM_REGION16_BE(0x100000, "program", ROMREGION_ERASEFF)
-	ROM_LOAD("boot.ic62", 0x000000, 0x010000, NO_DUMP)
-	ROM_LOAD("jp-8080_1_0_4.ic62", 0x010000, 0x0e0000, CRC(5aa44797) SHA1(172062f105f8b2b81770c60fa7a0272d5628eb44))
+	ROM_REGION16_BE(0x100000, "program", 0)
+	ROM_LOAD("jp-8080_1_0_4.ic62", 0x000000, 0x100000, CRC(3b185dc2) SHA1(9d09170bfcc0ea3390599b7061181637519c020d))
 ROM_END
 
 } // anonymous namespace
 
 
-SYST(1996, jp8000, 0, 0, jp8000, jp8000, roland_jp8000_state, empty_init, "Roland", "JP-8000", MACHINE_NOT_WORKING)
-SYST(1998, jp8080, 0, 0, jp8080, jp8080, roland_jp8000_state, empty_init, "Roland", "JP-8080", MACHINE_NOT_WORKING | MACHINE_NO_SOUND)
+SYST(1996, jp8000, 0, 0, jp8000, jp8000, roland_jp8000_state, empty_init, "Roland", "JP-8000", MACHINE_IMPERFECT_CONTROLS)
+SYST(1998, jp8080, 0, 0, jp8080, jp8080, roland_jp8000_state, empty_init, "Roland", "JP-8080", 0)
