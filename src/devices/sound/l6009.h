@@ -56,7 +56,8 @@ protected:
 
 private:
 	static constexpr unsigned CLOCKS_PER_SAMPLE = 768;
-	static constexpr unsigned ENV_SHIFT = 7; // TODO verify this for both vol and filter
+	static constexpr unsigned ENV_SHIFT = 16;
+	static constexpr unsigned ENV_RATE_SHIFT = 19;
 
 	struct voice_t
 	{

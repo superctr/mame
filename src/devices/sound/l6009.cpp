@@ -8,8 +8,9 @@
     running in tandem: ITP-L6009 (tone generator) and FLR-L6009 (filters and mixer).
 
     TODO:
-    - verify volume and filter envelope behavior (ENV_SHIFT is basically a complete guess, and volume
-      is probably not entirely linear)
+    - verify the envelopes against a recording: the one-pole law and time constant rest on the S3000's
+      and XV-5080's handling of S1000 programs' volume envelopes; the attack's shape and the filter
+      envelope sharing the law are unconfirmed
     - verify which samples the interpolation taps read and how the hardware rounds
 ***************************************************************************/
 
@@ -118,7 +119,6 @@ void l6009_device::sound_stream_update(sound_stream &stream)
 			update_env(v.m_volume, v.m_volume_set, v.m_volume_env);
 			update_env(v.m_filter, v.m_filter_set, v.m_filter_env);
 
-			// TODO: convert lin->log? (or does the FW do this scaling with levels already?)
 			sample = s32(sample * (v.m_volume >> ENV_SHIFT)) >> 15;
 
 			// -18dB filter with no resonance and only one settable coefficient
@@ -172,18 +172,9 @@ s32 l6009_device::interpolate(const voice_t &v)
 void l6009_device::update_env(u32 &val, u32 dest, u16 rate)
 {
 	if (val < dest)
-	{
-		val += rate;
-		if (val > dest)
-			val = dest;
-	}
+		val += (u64(dest - val) * rate) >> ENV_RATE_SHIFT;
 	else if (val > dest)
-	{
-		if (dest + rate > val)
-			val = dest;
-		else
-			val -= rate;
-	}
+		val -= (u64(val - dest) * rate) >> ENV_RATE_SHIFT;
 }
 
 /**************************************************************************/
