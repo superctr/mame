@@ -2181,6 +2181,18 @@ if SOUNDS["ADR6021"] then
 end
 
 ---------------------------------------------------
+-- Akai L6029 DFL
+--@src/devices/sound/l6029.h,SOUNDS["L6029"] = true
+---------------------------------------------------
+
+if SOUNDS["L6029"] then
+	files {
+		MAME_DIR .. "src/devices/sound/l6029.cpp",
+		MAME_DIR .. "src/devices/sound/l6029.h",
+	}
+end
+
+---------------------------------------------------
 -- Akai L6009
 --@src/devices/sound/l6009.h,SOUNDS["L6009"] = true
 ---------------------------------------------------
