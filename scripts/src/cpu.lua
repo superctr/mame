@@ -4555,7 +4555,7 @@ end
 --@src/devices/cpu/dsp563xx/dsp563xx.h,CPUS["DSP563XX"] = true
 --------------------------------------------------
 
-if CPUS["DSP563XX"] then
+if CPUS["DSP563XX"] or CPUS["DSP56000"] then
 	files {
 		MAME_DIR .. "src/devices/cpu/dsp563xx/dsp563xx-tables.cpp",
 		MAME_DIR .. "src/devices/cpu/dsp563xx/dsp563xx-interp.cpp",
@@ -4576,7 +4576,7 @@ if CPUS["DSP563XX"] then
 	}
 end
 
-if opt_tool(CPUS, "DSP563XX") then
+if opt_tool(CPUS, "DSP563XX") or opt_tool(CPUS, "DSP56000") then
 	table.insert(disasm_files , MAME_DIR .. "src/devices/cpu/dsp563xx/dsp563xxd-tables.cpp")
 	table.insert(disasm_files , MAME_DIR .. "src/devices/cpu/dsp563xx/dsp563xxd.cpp")
 	table.insert(disasm_files , MAME_DIR .. "src/devices/cpu/dsp563xx/dsp563xxd.h")
