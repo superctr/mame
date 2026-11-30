@@ -503,6 +503,8 @@ NormalRegs = ['a', 'a0', 'a1', 'a2', 'b', 'b0', 'b1', 'b2', 'x0', 'x1', 'y0', 'y
 ArrayRegs = ['r', 'n', 'm']
 IndirectRegs = ['(r)-n', '(r)+n', '(r)-', '(r)+', '(r)', '(r+n)', '-(r)']
 DasmFlags = ['over', 'cond', 'out']
+CoreFlags = ['no56000']
+No56000Regs = ['ep', 'vba', 'sc', 'sz', 'eom']
 
 class Slot:
     def __init__(self, name, func):
@@ -545,9 +547,12 @@ class Variant:
         self.cid = cid
         self.slots = {}
         self.has_ex = has_ex
+        self.no56000 = 'no56000' in inst.core_flags
 
     def add_slot(self, s, value):
         self.slots[s.name] = value
+        if value in No56000Regs:
+            self.no56000 = True
 
     def create_name(self, segs):
         self.name = ''
@@ -693,6 +698,8 @@ class Source:
                                     s += 'set_%s(%s)' % (slot, sub)
                         elif (slot == 'x0' or slot == 'x1' or slot == 'y0' or slot == 'y1') and e[2] == SlotChange.bus8:
                             s += 'set_%sf(%s)' % (slot, sub)
+                        elif slot == 'ssh' and not getattr(self, 'ssh_read', False):
+                            s += 'set_ssh_push(%s)' % sub
                         else:
                             s += 'set_%s(%s)' % (slot, sub)
                     elif slot in ArrayRegs:
@@ -725,6 +732,7 @@ class Source:
 
     def gen(self, f, slots, islots, idstr=''):
         regs24 = set()
+        self.ssh_read = False
         for slot, sinfo in self.slots.items():
             if sinfo[SlotMode.read]:
                 if slot in slots:
@@ -741,6 +749,9 @@ class Source:
                                 print('\t\tu32 %s = (u32)util::sext(get_%s(), 8);' % (slot, inst), file=f)
                             elif inst in ('x0', 'x1', 'y0', 'y1') and idstr == 'cmpu':
                                 print('\t\tu64 %s = (u64)util::sext(get_%s(), 24) << 24;' % (slot, inst), file=f)
+                            elif inst == 'ssh':
+                                print('\t\tu32 %s = get_ssh_pop();' % slot, file=f)
+                                self.ssh_read = True
                             else:
                                 print('\t\tu32 %s = get_%s();' % (slot, inst), file=f)
                             if inst in ('x0', 'x1', 'y0', 'y1'):
@@ -836,6 +847,7 @@ class Instruction:
     def parse_slots(self, head, pos):
         self.slots = {}
         self.flags = []
+        self.core_flags = []
         while pos != len(head):
             while pos != len(head) and head[pos] == ' ':
                 pos += 1
@@ -845,6 +857,9 @@ class Instruction:
             while pos != len(head) and head[pos] != ':' and head[pos] != '(' and head[pos] != ' ':
                 sname += head[pos]
                 pos += 1
+            if (pos == len(head) or head[pos] == ' ') and sname in CoreFlags:
+                self.core_flags.append(sname)
+                continue
             if pos == len(head) or head[pos] == ' ':
                 if sname not in DasmFlags:
                     print("Unknown dasm flag %s" % sname)
@@ -1124,7 +1139,7 @@ class ISA:
                     s += '0,'
             print(s, file=f)
 
-    def gen_ex_array(self, f, insts):
+    def gen_ex_array(self, f, insts, attr = 'has_ex'):
         s = '\t'
         total = 64*((len(insts) + 63) // 64)
         for i in range(0, total, 64):
@@ -1134,7 +1149,7 @@ class ISA:
             for j in range(64):
                 if i+j >= len(insts):
                     break
-                if (i+j) and insts[i+j].has_ex:
+                if (i+j) and getattr(insts[i+j], attr):
                     v |= 1 << j
             s += '0x%016x' % v
             if total > 64:
@@ -1253,6 +1268,18 @@ class ISA:
         print("", file=f)
         print("const u64 dsp563xx_device::t_npar_ex[%d] = {" % ((len(self.cnpars)+63)//64), file=f)
         self.gen_ex_array(f, self.cnpars)
+        print("};", file=f)
+        print("", file=f)
+        print("const u64 dsp563xx_device::t_ipar_no56000[%d] = {" % ((len(self.cipars)+63)//64), file=f)
+        self.gen_ex_array(f, self.cipars, 'no56000')
+        print("};", file=f)
+        print("", file=f)
+        print("const u64 dsp563xx_device::t_move_no56000[%d] = {" % ((len(self.cmoves)+63)//64), file=f)
+        self.gen_ex_array(f, self.cmoves, 'no56000')
+        print("};", file=f)
+        print("", file=f)
+        print("const u64 dsp563xx_device::t_npar_no56000[%d] = {" % ((len(self.cnpars)+63)//64), file=f)
+        self.gen_ex_array(f, self.cnpars, 'no56000')
         print("};", file=f)
 
     def gen_interp(self, fname):

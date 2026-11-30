@@ -16,7 +16,9 @@ dsp563xx_device::dsp563xx_device(const machine_config &mconfig, device_type type
 	m_miso_callback(*this),
 	m_p_config("p", ENDIANNESS_LITTLE, 32, 24, -2, map_p),
 	m_x_config("x", ENDIANNESS_LITTLE, 32, 24, -2, map_x),
-	m_y_config("y", ENDIANNESS_LITTLE, 32, 24, -2, map_y)
+	m_y_config("y", ENDIANNESS_LITTLE, 32, 24, -2, map_y),
+	m_dsp56000(false),
+	m_amask(0xffffff)
 {
 }
 
@@ -168,58 +170,72 @@ void dsp563xx_device::unhandled(const char *inst)
 	logerror("Unhandled instruction %s\n", inst);
 }
 
+bool dsp563xx_device::execute_one()
+{
+	u32 opcode = m_p.read_dword(m_pc);
+	bool loop = (m_mr & MR_LF) && m_pc == m_la;
+	u16 kmove = t_move[opcode >> 8];
+	// 12-bit ALU space (0x200000-0x2000ff): ipar wins over move-nop
+	if (kmove && (opcode & 0xffff00) == 0x200000 && t_ipar[opcode & 0xff])
+		kmove = 0;
+	u16 knpar = kmove || opcode >= 0x100000 ? 0 : t_npar[opcode];
+	u16 kipar = knpar ? 0 : t_ipar[opcode & 0xff];
+	bool ex = BIT(t_move_ex[kmove >> 6], kmove & 0x3f) || BIT(t_npar_ex[knpar >> 6], knpar & 0x3f);
+	if(m_dsp56000 && ((!kmove && !knpar && (opcode & 0xffff00) != 0x200000) || (kmove && !kipar) ||
+					  BIT(t_move_no56000[kmove >> 6], kmove & 0x3f) ||
+					  BIT(t_npar_no56000[knpar >> 6], knpar & 0x3f) ||
+					  BIT(t_ipar_no56000[kipar >> 6], kipar & 0x3f))) {
+		m_npc = (m_pc + 1) & m_amask;
+		exec_illegal();
+		return false;
+	}
+	u32 exv;
+	if(ex) {
+		exv = m_p.read_dword((m_pc+1) & m_amask);
+		loop = loop || ((m_mr & MR_LF) && ((m_pc+1) & m_amask) == m_la);
+	} else
+		exv = 0;
+	if(m_rep) {
+		if(m_lc != 1)
+			m_lc = m_lc ? m_lc-1 : 0xffff;
+		else {
+			m_lc = m_temp_lc;
+			m_npc = (m_pc + (ex ? 2 : 1)) & m_amask;
+			m_rep = false;
+		}
+
+	} else {
+		m_npc = (m_pc + (ex ? 2 : 1)) & m_amask;
+		if(loop) {
+			if(m_lc != 1 || (m_emr & EMR_FV)) {
+				m_lc = m_lc ? m_lc-1 : 0xffff;
+				m_npc = get_ssh();
+			} else {
+				set_sr(get_ssl());
+				dec_sp();
+				set_la(get_ssh());
+				set_lc(get_ssl());
+				dec_sp();
+			}
+		}
+	}
+	m_skip = false;
+	if(kmove)
+		execute_pre_move(kmove, opcode, exv);
+	if(kipar && !m_skip)
+		execute_ipar(kipar);
+	if(kmove)
+		execute_post_move(kmove, opcode, exv);
+	if(knpar)
+		execute_npar(knpar, opcode, exv);
+	return ex;
+}
+
 void dsp563xx_device::execute_run()
 {
 	while(m_icount > 0) {
 		debugger_instruction_hook(m_pc);
-		u32 opcode = m_p.read_dword(m_pc);
-		bool loop = (m_mr & MR_LF) && m_pc == m_la;
-		u16 kmove = t_move[opcode >> 8];
-		// 12-bit ALU space (0x200000-0x2000ff): ipar wins over move-nop
-		if (kmove && (opcode & 0xffff00) == 0x200000 && t_ipar[opcode & 0xff])
-			kmove = 0;
-		u16 knpar = kmove || opcode >= 0x100000 ? 0 : t_npar[opcode];
-		u16 kipar = knpar ? 0 : t_ipar[opcode & 0xff];
-		bool ex = BIT(t_move_ex[kmove >> 6], kmove & 0x3f) || BIT(t_npar_ex[knpar >> 6], knpar & 0x3f);
-		u32 exv;
-		if(ex) {
-			exv = m_p.read_dword(m_pc+1);
-			loop = loop || ((m_mr & MR_LF) && m_pc+1 == m_la);
-		} else
-			exv = 0;
-		if(m_rep) {
-			if(m_lc != 1)
-				m_lc = m_lc ? m_lc-1 : 0xffff;
-			else {
-				m_lc = m_temp_lc;
-				m_npc = (m_pc + (ex ? 2 : 1)) & 0xffffff;
-				m_rep = false;
-			}
-
-		} else {
-			m_npc = (m_pc + (ex ? 2 : 1)) & 0xffffff;
-			if(loop) {
-				if(m_lc != 1 || (m_emr & EMR_FV)) {
-					m_lc = m_lc ? m_lc-1 : 0xffff;
-					m_npc = get_ssh();
-				} else {
-					set_sr(get_ssl());
-					dec_sp();
-					set_la(get_ssh());
-					set_lc(get_ssl());
-					dec_sp();
-				}
-			}
-		}
-		m_skip = false;
-		if(kmove)
-			execute_pre_move(kmove, opcode, exv);
-		if(kipar && !m_skip)
-			execute_ipar(kipar);
-		if(kmove)
-			execute_post_move(kmove, opcode, exv);
-		if(knpar)
-			execute_npar(knpar, opcode, exv);
+		execute_one();
 		m_icount --;
 		m_pc = m_npc;
 	}

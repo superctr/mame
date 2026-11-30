@@ -52,8 +52,8 @@ protected:
 		CCR_L = 0x40,
 		CCR_S = 0x80,
 
-		MR_S0 = 0x08,
-		MR_S1 = 0x10,
+		MR_S0 = 0x04,
+		MR_S1 = 0x08,
 		MR_SC = 0x20,
 		MR_DM = 0x40,
 		MR_LF = 0x80,
@@ -72,6 +72,10 @@ protected:
 	static const u64 t_move_ex[40];
 	static const u64 t_npar_ex[73];
 
+	static const u64 t_ipar_no56000[4];
+	static const u64 t_move_no56000[40];
+	static const u64 t_npar_no56000[73];
+
 	dsp563xx_device(const machine_config &mconfig, device_type type, const char *tag, device_t *owner, u32 clock,
 					address_map_constructor map_p, address_map_constructor map_x, address_map_constructor map_y);
 
@@ -89,12 +93,19 @@ protected:
 
 	virtual u32 get_reset_vector() const = 0;
 
+	bool execute_one();
 	void execute_ipar(u16 kipar);
 	void execute_pre_move(u16 kmove, u32 opcode, u32 exv);
 	void execute_post_move(u16 kmove, u32 opcode, u32 exv);
 	void execute_npar(u16 knpar, u32 opcode, u32 exv);
 
 	void unhandled(const char *inst);
+
+	virtual void exec_illegal() {}
+	virtual void exec_trap() {}
+	virtual void exec_wait() {}
+	virtual void exec_stop() {}
+	virtual void exec_reset() {}
 
 	void do_miso(int state);
 	void do_hreq(int state);
@@ -124,6 +135,8 @@ protected:
 	u8 m_ifcc_ccr; // saved CCR for ifcc (restored in post-move)
 	bool m_skip;
 	bool m_rep;
+	bool m_dsp56000;
+	u32 m_amask;
 	int m_icount;
 
 	inline void set_a(u64 v) { m_a = v & 0xffffffffffffff; }
@@ -155,18 +168,19 @@ protected:
 	inline void set_y1f(u8 v) { m_y1 = u32(v) << 16; }
 	inline void set_x(u64 v) { m_x1 = v >> 24; m_x0 = v & 0xffffff; }
 	inline void set_y(u64 v) { m_y1 = v >> 24; m_y0 = v & 0xffffff; }
-	inline void set_r(int index, u32 v) { m_r[index] = v & 0xffffff; }
-	inline void set_n(int index, u32 v) { m_n[index] = v & 0xffffff; }
-	inline void set_m(int index, u32 v) { m_m[index] = v & 0xffffff; }
+	inline void set_r(int index, u32 v) { m_r[index] = v & m_amask; }
+	inline void set_n(int index, u32 v) { m_n[index] = v & m_amask; }
+	inline void set_m(int index, u32 v) { m_m[index] = v & m_amask; }
 	inline void set_ep(u32 v) { m_ep = v; }
-	inline void set_la(u32 v) { m_la = v; }
-	inline void set_lc(u32 v) { m_lc = v & 0xffffff; }
+	inline void set_la(u32 v) { m_la = v & m_amask; }
+	inline void set_lc(u32 v) { m_lc = v & m_amask; }
 	inline void set_omr(u32 v) { m_omr = v; }
 	inline void set_sc(u32 v) { m_sc = v; }
 	inline void set_sp(u32 v) { m_sp = v; }
 	inline void set_sr(u32 v) { m_emr = (v >> 16) & 0xff; m_mr = (v >> 8) & 0xff; m_ccr = v; }
-	inline void set_ssh(u32 v) { m_stackh[m_sp] = v; }
-	inline void set_ssl(u32 v) { m_stackl[m_sp] = v; }
+	inline void set_ssh(u32 v) { m_stackh[m_sp & 15] = v; }
+	inline void set_ssl(u32 v) { m_stackl[m_sp & 15] = v; }
+	inline void set_ssh_push(u32 v) { inc_sp(); set_ssh(v); }
 	inline void set_sz(u32 v) { m_sz = v; }
 	inline void set_vba(u32 v) { m_vba = v; }
 	inline void set_ccr(u8 v) { m_ccr = v; }
@@ -208,8 +222,9 @@ protected:
 	inline u32 get_sc() const { return m_sc; }
 	inline u32 get_sp() const { return m_sp; }
 	inline u32 get_sr() const { return (m_emr << 16) | (m_mr << 8) | m_ccr; }
-	inline u32 get_ssh() const { return m_stackh[m_sp]; }
-	inline u32 get_ssl() const { return m_stackl[m_sp]; }
+	inline u32 get_ssh() const { return m_stackh[m_sp & 15]; }
+	inline u32 get_ssl() const { return m_stackl[m_sp & 15]; }
+	inline u32 get_ssh_pop() { u32 v = get_ssh(); dec_sp(); return v; }
 	inline u32 get_sz() const { return m_sz; }
 	inline u32 get_vba() const { return m_vba; }
 	inline u8 get_mr() const { return m_mr; }
@@ -238,6 +253,8 @@ protected:
 	inline void inc_sp() { m_sp++; }
 	inline void dec_sp() { m_sp--; }
 
+	inline bool do_zero_skips() const { return !m_dsp56000 && !(m_mr & MR_SC); }
+
 	inline s32 i3224(u32 v) const { return (s32)(v & 0x7fffff) - (v & 0x800000 ? 0x1000000 : 0); }
 
 	inline u32 calc_modulo_mask(u32 m) const {
@@ -265,35 +282,35 @@ protected:
 		u32 n = (add ? (u32)delta : (u32)(-delta)) & 0xffffff;
 
 		if(t == 0xffff) {
-			return (r + delta) & 0xffffff;
+			return (r + delta) & m_amask;
 		}
 		if(t == 0) {
 			// bit-reverse mode: operate in the bit-reversed domain
 			u32 br = bitreverse24(r);
 			u32 bn = bitreverse24(n);
 			u32 res = add ? br + bn : br - bn;
-			return bitreverse24(res & 0xffffff);
+			return bitreverse24(res & 0xffffff) & m_amask;
 		}
 		if(t <= 0x7fff) {
 			// modulo mode
 			u32 mask = calc_modulo_mask(mode);
 			u32 mod = mode + 1;
 			u32 lower = r & ~mask;
-			u32 upper = lower + mod;
+			u32 upper = lower + mod - 1;
 			r = (r + delta) & 0xffffff;
 			u32 mod2 = (n & mask) ? mod : 0;
 			if(i3224(r) < i3224(lower))
 				r = (r + mod2) & 0xffffff;
 			if(i3224(r) > i3224(upper))
 				r = (r - mod2) & 0xffffff;
-			return r;
+			return r & m_amask;
 		}
 		// multiple-wrap-around mode
 		u32 mask = t & 0x3fff;
 		u32 temp = r & mask;
 		u32 fixed = r ^ temp;
 		temp = (temp + (delta & 0xffffff)) & mask;
-		return (fixed | temp) & 0xffffff;
+		return (fixed | temp) & m_amask;
 	}
 
 	inline void add_r(int reg, s32 delta) { m_r[reg] = calc_add_r(reg, delta); }

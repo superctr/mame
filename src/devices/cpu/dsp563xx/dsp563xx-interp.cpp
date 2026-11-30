@@ -52350,7 +52350,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 	case 24: { // move x:(r+[o]),ssh
 		u32 r = get_r(BIT(opcode, 8, 3) & 7);
 		u32 o = exv;
-		set_ssh(m_x.read_dword(r + o));
+		set_ssh_push(m_x.read_dword(r + o));
 		break;
 		}
 	case 25: { // move x:(r+[o]),ssl
@@ -52506,7 +52506,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 	case 50: { // move y:(r+[o]),ssh
 		u32 r = get_r(BIT(opcode, 8, 3) & 7);
 		u32 o = exv;
-		set_ssh(m_y.read_dword(r + o));
+		set_ssh_push(m_y.read_dword(r + o));
 		break;
 		}
 	case 51: { // move y:(r+[o]),ssl
@@ -52684,7 +52684,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 	case 76: { // move ssh,x:(r+[o])
 		u32 r = get_r(BIT(opcode, 8, 3) & 7);
 		u32 o = exv;
-		u32 s = get_ssh();
+		u32 s = get_ssh_pop();
 		m_x.write_dword(r + o, s);
 		break;
 		}
@@ -52866,7 +52866,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 	case 102: { // move ssh,y:(r+[o])
 		u32 r = get_r(BIT(opcode, 8, 3) & 7);
 		u32 o = exv;
-		u32 s = get_ssh();
+		u32 s = get_ssh_pop();
 		m_y.write_dword(r + o, s);
 		break;
 		}
@@ -54620,7 +54620,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 314: { // bchg #[n],ssh
-		u32 d = get_ssh();
+		u32 d = get_ssh_pop();
 		u32 n = BIT(opcode, 0, 5);
 		u32 t = d;
 		u32 m = 1 << n;
@@ -55268,7 +55268,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 362: { // bclr #[n],ssh
-		u32 d = get_ssh();
+		u32 d = get_ssh_pop();
 		u32 n = BIT(opcode, 0, 5);
 		u32 t = d;
 		u32 m = 1 << n;
@@ -55711,7 +55711,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 413: { // brclr #[n],ssh,[x]
-		u32 s = get_ssh();
+		u32 s = get_ssh_pop();
 		u32 n = BIT(opcode, 0, 5);
 		u32 x = (m_pc+exv) & 0xffffff;
 		if(!BIT(s, n))
@@ -56327,7 +56327,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 477: { // brset #[n],ssh,[x]
-		u32 s = get_ssh();
+		u32 s = get_ssh_pop();
 		u32 n = BIT(opcode, 0, 5);
 		u32 x = (m_pc+exv) & 0xffffff;
 		if(BIT(s, n))
@@ -57439,7 +57439,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 573: { // bsclr #[n],ssh,[x]
-		u32 s = get_ssh();
+		u32 s = get_ssh_pop();
 		u32 n = BIT(opcode, 0, 5);
 		u32 x = (m_pc+exv) & 0xffffff;
 		if(!BIT(s, n)) {
@@ -58083,7 +58083,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 621: { // bset #[n],ssh
-		u32 d = get_ssh();
+		u32 d = get_ssh_pop();
 		u32 n = BIT(opcode, 0, 5);
 		u32 t = d;
 		u32 m = 1 << n;
@@ -58711,7 +58711,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 672: { // bsset #[n],ssh,[x]
-		u32 s = get_ssh();
+		u32 s = get_ssh_pop();
 		u32 n = BIT(opcode, 0, 5);
 		u32 x = (m_pc+exv) & 0xffffff;
 		if(BIT(s, n)) {
@@ -59311,7 +59311,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 720: { // btst #[n],ssh
-		u32 d = get_ssh();
+		u32 d = get_ssh_pop();
 		u32 n = BIT(opcode, 0, 5);
 		u32 t = d;
 		u32 m = 1 << n;
@@ -63700,7 +63700,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		add_r(ea_r, -m_n[ea_r]);
 		u32 expr = exv;
 		u32 lc = m_x.read_dword(ea) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -63721,7 +63721,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		add_r(ea_r, -m_n[ea_r]);
 		u32 expr = exv;
 		u32 lc = m_y.read_dword(ea) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -63742,7 +63742,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		add_r(ea_r, m_n[ea_r]);
 		u32 expr = exv;
 		u32 lc = m_x.read_dword(ea) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -63763,7 +63763,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		add_r(ea_r, m_n[ea_r]);
 		u32 expr = exv;
 		u32 lc = m_y.read_dword(ea) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -63784,7 +63784,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		add_r(ea_r, -1);
 		u32 expr = exv;
 		u32 lc = m_x.read_dword(ea) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -63805,7 +63805,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		add_r(ea_r, -1);
 		u32 expr = exv;
 		u32 lc = m_y.read_dword(ea) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -63826,7 +63826,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		add_r(ea_r, 1);
 		u32 expr = exv;
 		u32 lc = m_x.read_dword(ea) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -63847,7 +63847,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		add_r(ea_r, 1);
 		u32 expr = exv;
 		u32 lc = m_y.read_dword(ea) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -63867,7 +63867,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 ea = get_r(ea_r);
 		u32 expr = exv;
 		u32 lc = m_x.read_dword(ea) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -63887,7 +63887,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 ea = get_r(ea_r);
 		u32 expr = exv;
 		u32 lc = m_y.read_dword(ea) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -63907,7 +63907,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 ea = calc_add_r(ea_r, m_n[ea_r]);
 		u32 expr = exv;
 		u32 lc = m_x.read_dword(ea) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -63927,7 +63927,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 ea = calc_add_r(ea_r, m_n[ea_r]);
 		u32 expr = exv;
 		u32 lc = m_y.read_dword(ea) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -63948,7 +63948,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 ea = get_r(ea_r);
 		u32 expr = exv;
 		u32 lc = m_x.read_dword(ea) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -63969,7 +63969,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 ea = get_r(ea_r);
 		u32 expr = exv;
 		u32 lc = m_y.read_dword(ea) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -63988,7 +63988,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 aa = BIT(opcode, 8, 6);
 		u32 expr = exv;
 		u32 lc = m_x.read_dword(aa) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64007,7 +64007,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 aa = BIT(opcode, 8, 6);
 		u32 expr = exv;
 		u32 lc = m_y.read_dword(aa) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64025,7 +64025,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 	case 977: { // do #[i],[expr]
 		u32 i = bitswap<12>(opcode, 3, 2, 1, 0, 15, 14, 13, 12, 11, 10, 9, 8);
 		u32 expr = exv;
-		if(i == 0 && !(m_mr & MR_SC))
+		if(i == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64044,7 +64044,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_x0();
 		u32 expr = exv;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64063,7 +64063,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_x1();
 		u32 expr = exv;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64082,7 +64082,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_y0();
 		u32 expr = exv;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64101,7 +64101,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_y1();
 		u32 expr = exv;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64120,7 +64120,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_a0();
 		u32 expr = exv;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64139,7 +64139,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_b0();
 		u32 expr = exv;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64158,7 +64158,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = (u32)util::sext(get_a2(), 8);
 		u32 expr = exv;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64177,7 +64177,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = (u32)util::sext(get_b2(), 8);
 		u32 expr = exv;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64196,7 +64196,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_a1();
 		u32 expr = exv;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64215,7 +64215,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_b1();
 		u32 expr = exv;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64234,7 +64234,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s_h = get_ah();
 		u32 expr = exv;
 		u32 lc = s_h;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64253,7 +64253,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s_h = get_bh();
 		u32 expr = exv;
 		u32 lc = s_h;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64272,7 +64272,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_r(BIT(opcode, 8, 6) & 7);
 		u32 expr = exv;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64291,7 +64291,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_n(BIT(opcode, 8, 6) & 7);
 		u32 expr = exv;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64310,7 +64310,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_m(BIT(opcode, 8, 6) & 7);
 		u32 expr = exv;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64329,7 +64329,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_ep();
 		u32 expr = exv;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64348,7 +64348,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_vba();
 		u32 expr = exv;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64367,7 +64367,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_sc();
 		u32 expr = exv;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64386,7 +64386,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_sz();
 		u32 expr = exv;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64405,7 +64405,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_sr();
 		u32 expr = exv;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64424,7 +64424,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_omr();
 		u32 expr = exv;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64443,7 +64443,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_sp();
 		u32 expr = exv;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64462,7 +64462,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_ssl();
 		u32 expr = exv;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64481,7 +64481,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_la();
 		u32 expr = exv;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64500,7 +64500,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_lc();
 		u32 expr = exv;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64534,7 +64534,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		add_r(ea_r, -m_n[ea_r]);
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = m_x.read_dword(ea) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64555,7 +64555,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		add_r(ea_r, -m_n[ea_r]);
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = m_y.read_dword(ea) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64576,7 +64576,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		add_r(ea_r, m_n[ea_r]);
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = m_x.read_dword(ea) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64597,7 +64597,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		add_r(ea_r, m_n[ea_r]);
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = m_y.read_dword(ea) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64618,7 +64618,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		add_r(ea_r, -1);
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = m_x.read_dword(ea) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64639,7 +64639,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		add_r(ea_r, -1);
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = m_y.read_dword(ea) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64660,7 +64660,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		add_r(ea_r, 1);
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = m_x.read_dword(ea) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64681,7 +64681,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		add_r(ea_r, 1);
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = m_y.read_dword(ea) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64701,7 +64701,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 ea = get_r(ea_r);
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = m_x.read_dword(ea) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64721,7 +64721,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 ea = get_r(ea_r);
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = m_y.read_dword(ea) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64741,7 +64741,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 ea = calc_add_r(ea_r, m_n[ea_r]);
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = m_x.read_dword(ea) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64761,7 +64761,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 ea = calc_add_r(ea_r, m_n[ea_r]);
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = m_y.read_dword(ea) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64782,7 +64782,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 ea = get_r(ea_r);
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = m_x.read_dword(ea) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64803,7 +64803,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 ea = get_r(ea_r);
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = m_y.read_dword(ea) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64822,7 +64822,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 aa = BIT(opcode, 8, 6);
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = m_x.read_dword(aa) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64841,7 +64841,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 aa = BIT(opcode, 8, 6);
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = m_y.read_dword(aa) & 0xffffff;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64859,7 +64859,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 	case 1020: { // dor #[i],[expr]
 		u32 i = bitswap<12>(opcode, 3, 2, 1, 0, 15, 14, 13, 12, 11, 10, 9, 8);
 		u32 expr = (m_pc+exv) & 0xffffff;
-		if(i == 0 && !(m_mr & MR_SC))
+		if(i == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64878,7 +64878,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_x0();
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64897,7 +64897,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_x1();
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64916,7 +64916,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_y0();
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64935,7 +64935,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_y1();
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64954,7 +64954,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_a0();
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64973,7 +64973,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_b0();
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -64992,7 +64992,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = (u32)util::sext(get_a2(), 8);
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -65011,7 +65011,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = (u32)util::sext(get_b2(), 8);
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -65030,7 +65030,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_a1();
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -65049,7 +65049,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_b1();
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -65068,7 +65068,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s_h = get_ah();
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = s_h;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -65087,7 +65087,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s_h = get_bh();
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = s_h;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -65106,7 +65106,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_r(BIT(opcode, 8, 6) & 7);
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -65125,7 +65125,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_n(BIT(opcode, 8, 6) & 7);
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -65144,7 +65144,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_m(BIT(opcode, 8, 6) & 7);
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -65163,7 +65163,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_ep();
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -65182,7 +65182,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_vba();
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -65201,7 +65201,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_sc();
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -65220,7 +65220,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_sz();
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -65239,7 +65239,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_sr();
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -65258,7 +65258,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_omr();
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -65277,7 +65277,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_sp();
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -65296,7 +65296,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_ssl();
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -65315,7 +65315,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_la();
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -65334,7 +65334,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		u32 s = get_lc();
 		u32 expr = (m_pc+exv) & 0xffffff;
 		u32 lc = s;
-		if(lc == 0 && !(m_mr & MR_SC))
+		if(lc == 0 && do_zero_skips())
 		m_npc = expr + 1;
 		else {
 		inc_sp();
@@ -66313,7 +66313,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 1108: { // illegal
-		// TODO: ILLEGAL
+		exec_illegal();
 		break;
 		}
 	case 1109: { // inc a
@@ -69453,7 +69453,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 1381: { // jclr #[n],ssh,[x]
-		u32 s = get_ssh();
+		u32 s = get_ssh_pop();
 		u32 n = BIT(opcode, 0, 5);
 		u32 x = exv;
 		if(!BIT(s, n))
@@ -71846,7 +71846,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 1580: { // jsclr #[n],ssh,[x]
-		u32 s = get_ssh();
+		u32 s = get_ssh_pop();
 		u32 n = BIT(opcode, 0, 5);
 		u32 x = exv;
 		if(!BIT(s, n)) {
@@ -72254,7 +72254,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 1626: { // jset #[n],ssh,[x]
-		u32 s = get_ssh();
+		u32 s = get_ssh_pop();
 		u32 n = BIT(opcode, 0, 5);
 		u32 x = exv;
 		if(BIT(s, n))
@@ -72898,7 +72898,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 1681: { // jsset #[n],ssh,[x]
-		u32 s = get_ssh();
+		u32 s = get_ssh_pop();
 		u32 n = BIT(opcode, 0, 5);
 		u32 x = exv;
 		if(BIT(s, n)) {
@@ -76587,7 +76587,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
 		add_r(ea_r, -m_n[ea_r]);
-		set_ssh(m_x.read_dword(ea));
+		set_ssh_push(m_x.read_dword(ea));
 		break;
 		}
 	case 2012: { // movec x:(r)-n,ssl
@@ -76671,7 +76671,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
 		add_r(ea_r, -m_n[ea_r]);
-		set_ssh(m_y.read_dword(ea));
+		set_ssh_push(m_y.read_dword(ea));
 		break;
 		}
 	case 2024: { // movec y:(r)-n,ssl
@@ -76755,7 +76755,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
 		add_r(ea_r, m_n[ea_r]);
-		set_ssh(m_x.read_dword(ea));
+		set_ssh_push(m_x.read_dword(ea));
 		break;
 		}
 	case 2036: { // movec x:(r)+n,ssl
@@ -76839,7 +76839,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
 		add_r(ea_r, m_n[ea_r]);
-		set_ssh(m_y.read_dword(ea));
+		set_ssh_push(m_y.read_dword(ea));
 		break;
 		}
 	case 2048: { // movec y:(r)+n,ssl
@@ -76923,7 +76923,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
 		add_r(ea_r, -1);
-		set_ssh(m_x.read_dword(ea));
+		set_ssh_push(m_x.read_dword(ea));
 		break;
 		}
 	case 2060: { // movec x:(r)-,ssl
@@ -77007,7 +77007,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
 		add_r(ea_r, -1);
-		set_ssh(m_y.read_dword(ea));
+		set_ssh_push(m_y.read_dword(ea));
 		break;
 		}
 	case 2072: { // movec y:(r)-,ssl
@@ -77091,7 +77091,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
 		add_r(ea_r, 1);
-		set_ssh(m_x.read_dword(ea));
+		set_ssh_push(m_x.read_dword(ea));
 		break;
 		}
 	case 2084: { // movec x:(r)+,ssl
@@ -77175,7 +77175,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
 		add_r(ea_r, 1);
-		set_ssh(m_y.read_dword(ea));
+		set_ssh_push(m_y.read_dword(ea));
 		break;
 		}
 	case 2096: { // movec y:(r)+,ssl
@@ -77250,7 +77250,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 	case 2107: { // movec x:(r),ssh
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
-		set_ssh(m_x.read_dword(ea));
+		set_ssh_push(m_x.read_dword(ea));
 		break;
 		}
 	case 2108: { // movec x:(r),ssl
@@ -77322,7 +77322,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 	case 2119: { // movec y:(r),ssh
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
-		set_ssh(m_y.read_dword(ea));
+		set_ssh_push(m_y.read_dword(ea));
 		break;
 		}
 	case 2120: { // movec y:(r),ssl
@@ -77394,7 +77394,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 	case 2131: { // movec x:(r+n),ssh
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = calc_add_r(ea_r, m_n[ea_r]);
-		set_ssh(m_x.read_dword(ea));
+		set_ssh_push(m_x.read_dword(ea));
 		break;
 		}
 	case 2132: { // movec x:(r+n),ssl
@@ -77466,7 +77466,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 	case 2143: { // movec y:(r+n),ssh
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = calc_add_r(ea_r, m_n[ea_r]);
-		set_ssh(m_y.read_dword(ea));
+		set_ssh_push(m_y.read_dword(ea));
 		break;
 		}
 	case 2144: { // movec y:(r+n),ssl
@@ -77547,7 +77547,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		add_r(ea_r, -1);
 		u32 ea = get_r(ea_r);
-		set_ssh(m_x.read_dword(ea));
+		set_ssh_push(m_x.read_dword(ea));
 		break;
 		}
 	case 2156: { // movec x:-(r),ssl
@@ -77631,7 +77631,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		add_r(ea_r, -1);
 		u32 ea = get_r(ea_r);
-		set_ssh(m_y.read_dword(ea));
+		set_ssh_push(m_y.read_dword(ea));
 		break;
 		}
 	case 2168: { // movec y:-(r),ssl
@@ -77723,7 +77723,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
 		add_r(ea_r, -m_n[ea_r]);
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		m_x.write_dword(ea, s1);
 		break;
 		}
@@ -77819,7 +77819,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
 		add_r(ea_r, -m_n[ea_r]);
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		m_y.write_dword(ea, s1);
 		break;
 		}
@@ -77915,7 +77915,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
 		add_r(ea_r, m_n[ea_r]);
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		m_x.write_dword(ea, s1);
 		break;
 		}
@@ -78011,7 +78011,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
 		add_r(ea_r, m_n[ea_r]);
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		m_y.write_dword(ea, s1);
 		break;
 		}
@@ -78107,7 +78107,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
 		add_r(ea_r, -1);
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		m_x.write_dword(ea, s1);
 		break;
 		}
@@ -78203,7 +78203,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
 		add_r(ea_r, -1);
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		m_y.write_dword(ea, s1);
 		break;
 		}
@@ -78299,7 +78299,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
 		add_r(ea_r, 1);
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		m_x.write_dword(ea, s1);
 		break;
 		}
@@ -78395,7 +78395,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
 		add_r(ea_r, 1);
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		m_y.write_dword(ea, s1);
 		break;
 		}
@@ -78482,7 +78482,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 	case 2275: { // movec ssh,x:(r)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		m_x.write_dword(ea, s1);
 		break;
 		}
@@ -78566,7 +78566,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 	case 2287: { // movec ssh,y:(r)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		m_y.write_dword(ea, s1);
 		break;
 		}
@@ -78650,7 +78650,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 	case 2299: { // movec ssh,x:(r+n)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = calc_add_r(ea_r, m_n[ea_r]);
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		m_x.write_dword(ea, s1);
 		break;
 		}
@@ -78734,7 +78734,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 	case 2311: { // movec ssh,y:(r+n)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = calc_add_r(ea_r, m_n[ea_r]);
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		m_y.write_dword(ea, s1);
 		break;
 		}
@@ -78827,7 +78827,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		add_r(ea_r, -1);
 		u32 ea = get_r(ea_r);
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		m_x.write_dword(ea, s1);
 		break;
 		}
@@ -78923,7 +78923,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		add_r(ea_r, -1);
 		u32 ea = get_r(ea_r);
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		m_y.write_dword(ea, s1);
 		break;
 		}
@@ -78993,7 +78993,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2347: { // movec x:[abs],ssh
 		u32 abs = exv;
-		set_ssh(m_x.read_dword(abs));
+		set_ssh_push(m_x.read_dword(abs));
 		break;
 		}
 	case 2348: { // movec x:[abs],ssl
@@ -79053,7 +79053,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2359: { // movec y:[abs],ssh
 		u32 abs = exv;
-		set_ssh(m_y.read_dword(abs));
+		set_ssh_push(m_y.read_dword(abs));
 		break;
 		}
 	case 2360: { // movec y:[abs],ssl
@@ -79113,7 +79113,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2371: { // movec #[i],ssh
 		u32 i = exv;
-		set_ssh(i);
+		set_ssh_push(i);
 		break;
 		}
 	case 2372: { // movec #[i],ssl
@@ -79181,7 +79181,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2383: { // movec ssh,x:[abs]
 		u32 abs = exv;
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		m_x.write_dword(abs, s1);
 		break;
 		}
@@ -79253,7 +79253,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2395: { // movec ssh,y:[abs]
 		u32 abs = exv;
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		m_y.write_dword(abs, s1);
 		break;
 		}
@@ -79317,7 +79317,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2407: { // movec x:[aa],ssh
 		u32 aa = BIT(opcode, 8, 6);
-		set_ssh(m_x.read_dword(aa));
+		set_ssh_push(m_x.read_dword(aa));
 		break;
 		}
 	case 2408: { // movec x:[aa],ssl
@@ -79377,7 +79377,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2419: { // movec y:[aa],ssh
 		u32 aa = BIT(opcode, 8, 6);
-		set_ssh(m_y.read_dword(aa));
+		set_ssh_push(m_y.read_dword(aa));
 		break;
 		}
 	case 2420: { // movec y:[aa],ssl
@@ -79445,7 +79445,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2431: { // movec ssh,x:[aa]
 		u32 aa = BIT(opcode, 8, 6);
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		m_x.write_dword(aa, s1);
 		break;
 		}
@@ -79517,7 +79517,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2443: { // movec ssh,y:[aa]
 		u32 aa = BIT(opcode, 8, 6);
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		m_y.write_dword(aa, s1);
 		break;
 		}
@@ -79581,7 +79581,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2455: { // movec x0,ssh
 		u32 s2 = get_x0();
-		set_ssh(s2);
+		set_ssh_push(s2);
 		break;
 		}
 	case 2456: { // movec x0,ssl
@@ -79641,7 +79641,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2467: { // movec x1,ssh
 		u32 s2 = get_x1();
-		set_ssh(s2);
+		set_ssh_push(s2);
 		break;
 		}
 	case 2468: { // movec x1,ssl
@@ -79701,7 +79701,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2479: { // movec y0,ssh
 		u32 s2 = get_y0();
-		set_ssh(s2);
+		set_ssh_push(s2);
 		break;
 		}
 	case 2480: { // movec y0,ssl
@@ -79761,7 +79761,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2491: { // movec y1,ssh
 		u32 s2 = get_y1();
-		set_ssh(s2);
+		set_ssh_push(s2);
 		break;
 		}
 	case 2492: { // movec y1,ssl
@@ -79821,7 +79821,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2503: { // movec a0,ssh
 		u32 s2 = get_a0();
-		set_ssh(s2);
+		set_ssh_push(s2);
 		break;
 		}
 	case 2504: { // movec a0,ssl
@@ -79881,7 +79881,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2515: { // movec b0,ssh
 		u32 s2 = get_b0();
-		set_ssh(s2);
+		set_ssh_push(s2);
 		break;
 		}
 	case 2516: { // movec b0,ssl
@@ -79941,7 +79941,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2527: { // movec a2,ssh
 		u32 s2 = (u32)util::sext(get_a2(), 8);
-		set_ssh(s2);
+		set_ssh_push(s2);
 		break;
 		}
 	case 2528: { // movec a2,ssl
@@ -80001,7 +80001,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2539: { // movec b2,ssh
 		u32 s2 = (u32)util::sext(get_b2(), 8);
-		set_ssh(s2);
+		set_ssh_push(s2);
 		break;
 		}
 	case 2540: { // movec b2,ssl
@@ -80061,7 +80061,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2551: { // movec a1,ssh
 		u32 s2 = get_a1();
-		set_ssh(s2);
+		set_ssh_push(s2);
 		break;
 		}
 	case 2552: { // movec a1,ssl
@@ -80121,7 +80121,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2563: { // movec b1,ssh
 		u32 s2 = get_b1();
-		set_ssh(s2);
+		set_ssh_push(s2);
 		break;
 		}
 	case 2564: { // movec b1,ssl
@@ -80181,7 +80181,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2575: { // movec a,ssh
 		u32 s2_h = get_ah();
-		set_ssh(s2_h);
+		set_ssh_push(s2_h);
 		break;
 		}
 	case 2576: { // movec a,ssl
@@ -80241,7 +80241,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2587: { // movec b,ssh
 		u32 s2_h = get_bh();
-		set_ssh(s2_h);
+		set_ssh_push(s2_h);
 		break;
 		}
 	case 2588: { // movec b,ssl
@@ -80301,7 +80301,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2599: { // movec r,ssh
 		u32 s2 = get_r(BIT(opcode, 8, 6) & 7);
-		set_ssh(s2);
+		set_ssh_push(s2);
 		break;
 		}
 	case 2600: { // movec r,ssl
@@ -80361,7 +80361,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2611: { // movec n,ssh
 		u32 s2 = get_n(BIT(opcode, 8, 6) & 7);
-		set_ssh(s2);
+		set_ssh_push(s2);
 		break;
 		}
 	case 2612: { // movec n,ssl
@@ -80421,7 +80421,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2623: { // movec m,ssh
 		u32 s2 = get_m(BIT(opcode, 8, 6) & 7);
-		set_ssh(s2);
+		set_ssh_push(s2);
 		break;
 		}
 	case 2624: { // movec m,ssl
@@ -80481,7 +80481,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2635: { // movec ep,ssh
 		u32 s2 = get_ep();
-		set_ssh(s2);
+		set_ssh_push(s2);
 		break;
 		}
 	case 2636: { // movec ep,ssl
@@ -80541,7 +80541,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2647: { // movec vba,ssh
 		u32 s2 = get_vba();
-		set_ssh(s2);
+		set_ssh_push(s2);
 		break;
 		}
 	case 2648: { // movec vba,ssl
@@ -80601,7 +80601,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2659: { // movec sc,ssh
 		u32 s2 = get_sc();
-		set_ssh(s2);
+		set_ssh_push(s2);
 		break;
 		}
 	case 2660: { // movec sc,ssl
@@ -80661,7 +80661,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2671: { // movec sz,ssh
 		u32 s2 = get_sz();
-		set_ssh(s2);
+		set_ssh_push(s2);
 		break;
 		}
 	case 2672: { // movec sz,ssl
@@ -80721,7 +80721,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2683: { // movec sr,ssh
 		u32 s2 = get_sr();
-		set_ssh(s2);
+		set_ssh_push(s2);
 		break;
 		}
 	case 2684: { // movec sr,ssl
@@ -80781,7 +80781,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2695: { // movec omr,ssh
 		u32 s2 = get_omr();
-		set_ssh(s2);
+		set_ssh_push(s2);
 		break;
 		}
 	case 2696: { // movec omr,ssl
@@ -80841,7 +80841,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2707: { // movec sp,ssh
 		u32 s2 = get_sp();
-		set_ssh(s2);
+		set_ssh_push(s2);
 		break;
 		}
 	case 2708: { // movec sp,ssl
@@ -80860,62 +80860,62 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 2711: { // movec ssh,m
-		u32 s2 = get_ssh();
+		u32 s2 = get_ssh_pop();
 		set_m(BIT(opcode, 0, 5) & 7, s2);
 		break;
 		}
 	case 2712: { // movec ssh,ep
-		u32 s2 = get_ssh();
+		u32 s2 = get_ssh_pop();
 		set_ep(s2);
 		break;
 		}
 	case 2713: { // movec ssh,vba
-		u32 s2 = get_ssh();
+		u32 s2 = get_ssh_pop();
 		set_vba(s2);
 		break;
 		}
 	case 2714: { // movec ssh,sc
-		u32 s2 = get_ssh();
+		u32 s2 = get_ssh_pop();
 		set_sc(s2);
 		break;
 		}
 	case 2715: { // movec ssh,sz
-		u32 s2 = get_ssh();
+		u32 s2 = get_ssh_pop();
 		set_sz(s2);
 		break;
 		}
 	case 2716: { // movec ssh,sr
-		u32 s2 = get_ssh();
+		u32 s2 = get_ssh_pop();
 		set_sr(s2);
 		break;
 		}
 	case 2717: { // movec ssh,omr
-		u32 s2 = get_ssh();
+		u32 s2 = get_ssh_pop();
 		set_omr(s2);
 		break;
 		}
 	case 2718: { // movec ssh,sp
-		u32 s2 = get_ssh();
+		u32 s2 = get_ssh_pop();
 		set_sp(s2);
 		break;
 		}
 	case 2719: { // movec ssh,ssh
-		u32 s2 = get_ssh();
+		u32 s2 = get_ssh_pop();
 		set_ssh(s2);
 		break;
 		}
 	case 2720: { // movec ssh,ssl
-		u32 s2 = get_ssh();
+		u32 s2 = get_ssh_pop();
 		set_ssl(s2);
 		break;
 		}
 	case 2721: { // movec ssh,la
-		u32 s2 = get_ssh();
+		u32 s2 = get_ssh_pop();
 		set_la(s2);
 		break;
 		}
 	case 2722: { // movec ssh,lc
-		u32 s2 = get_ssh();
+		u32 s2 = get_ssh_pop();
 		set_lc(s2);
 		break;
 		}
@@ -80961,7 +80961,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2731: { // movec ssl,ssh
 		u32 s2 = get_ssl();
-		set_ssh(s2);
+		set_ssh_push(s2);
 		break;
 		}
 	case 2732: { // movec ssl,ssl
@@ -81021,7 +81021,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2743: { // movec la,ssh
 		u32 s2 = get_la();
-		set_ssh(s2);
+		set_ssh_push(s2);
 		break;
 		}
 	case 2744: { // movec la,ssl
@@ -81081,7 +81081,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 2755: { // movec lc,ssh
 		u32 s2 = get_lc();
-		set_ssh(s2);
+		set_ssh_push(s2);
 		break;
 		}
 	case 2756: { // movec lc,ssl
@@ -81140,7 +81140,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 2767: { // movec ssh,x0
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		set_x0(s1);
 		break;
 		}
@@ -81200,7 +81200,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 2779: { // movec ssh,x1
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		set_x1(s1);
 		break;
 		}
@@ -81260,7 +81260,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 2791: { // movec ssh,y0
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		set_y0(s1);
 		break;
 		}
@@ -81320,7 +81320,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 2803: { // movec ssh,y1
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		set_y1(s1);
 		break;
 		}
@@ -81380,7 +81380,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 2815: { // movec ssh,a0
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		set_a0(s1);
 		break;
 		}
@@ -81440,7 +81440,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 2827: { // movec ssh,b0
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		set_b0(s1);
 		break;
 		}
@@ -81500,7 +81500,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 2839: { // movec ssh,a2
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		set_a2(s1);
 		break;
 		}
@@ -81560,7 +81560,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 2851: { // movec ssh,b2
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		set_b2(s1);
 		break;
 		}
@@ -81620,7 +81620,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 2863: { // movec ssh,a1
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		set_a1(s1);
 		break;
 		}
@@ -81680,7 +81680,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 2875: { // movec ssh,b1
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		set_b1(s1);
 		break;
 		}
@@ -81740,7 +81740,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 2887: { // movec ssh,a
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		set_ah(s1);
 		break;
 		}
@@ -81800,7 +81800,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 2899: { // movec ssh,b
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		set_bh(s1);
 		break;
 		}
@@ -81860,7 +81860,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 2911: { // movec ssh,r
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		set_r(BIT(opcode, 8, 6) & 7, s1);
 		break;
 		}
@@ -81920,7 +81920,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 2923: { // movec ssh,n
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		set_n(BIT(opcode, 8, 6) & 7, s1);
 		break;
 		}
@@ -81980,7 +81980,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 2935: { // movec ssh,m
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		set_m(BIT(opcode, 8, 6) & 7, s1);
 		break;
 		}
@@ -82040,7 +82040,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 2947: { // movec ssh,ep
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		set_ep(s1);
 		break;
 		}
@@ -82100,7 +82100,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 2959: { // movec ssh,vba
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		set_vba(s1);
 		break;
 		}
@@ -82160,7 +82160,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 2971: { // movec ssh,sc
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		set_sc(s1);
 		break;
 		}
@@ -82220,7 +82220,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 2983: { // movec ssh,sz
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		set_sz(s1);
 		break;
 		}
@@ -82280,7 +82280,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 2995: { // movec ssh,sr
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		set_sr(s1);
 		break;
 		}
@@ -82340,7 +82340,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 3007: { // movec ssh,omr
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		set_omr(s1);
 		break;
 		}
@@ -82400,7 +82400,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 3019: { // movec ssh,sp
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		set_sp(s1);
 		break;
 		}
@@ -82421,62 +82421,62 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 3023: { // movec m,ssh
 		u32 s1 = get_m(BIT(opcode, 0, 5) & 7);
-		set_ssh(s1);
+		set_ssh_push(s1);
 		break;
 		}
 	case 3024: { // movec ep,ssh
 		u32 s1 = get_ep();
-		set_ssh(s1);
+		set_ssh_push(s1);
 		break;
 		}
 	case 3025: { // movec vba,ssh
 		u32 s1 = get_vba();
-		set_ssh(s1);
+		set_ssh_push(s1);
 		break;
 		}
 	case 3026: { // movec sc,ssh
 		u32 s1 = get_sc();
-		set_ssh(s1);
+		set_ssh_push(s1);
 		break;
 		}
 	case 3027: { // movec sz,ssh
 		u32 s1 = get_sz();
-		set_ssh(s1);
+		set_ssh_push(s1);
 		break;
 		}
 	case 3028: { // movec sr,ssh
 		u32 s1 = get_sr();
-		set_ssh(s1);
+		set_ssh_push(s1);
 		break;
 		}
 	case 3029: { // movec omr,ssh
 		u32 s1 = get_omr();
-		set_ssh(s1);
+		set_ssh_push(s1);
 		break;
 		}
 	case 3030: { // movec sp,ssh
 		u32 s1 = get_sp();
-		set_ssh(s1);
+		set_ssh_push(s1);
 		break;
 		}
 	case 3031: { // movec ssh,ssh
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		set_ssh(s1);
 		break;
 		}
 	case 3032: { // movec ssl,ssh
 		u32 s1 = get_ssl();
-		set_ssh(s1);
+		set_ssh_push(s1);
 		break;
 		}
 	case 3033: { // movec la,ssh
 		u32 s1 = get_la();
-		set_ssh(s1);
+		set_ssh_push(s1);
 		break;
 		}
 	case 3034: { // movec lc,ssh
 		u32 s1 = get_lc();
-		set_ssh(s1);
+		set_ssh_push(s1);
 		break;
 		}
 	case 3035: { // movec m,ssl
@@ -82520,7 +82520,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 3043: { // movec ssh,ssl
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		set_ssl(s1);
 		break;
 		}
@@ -82580,7 +82580,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 3055: { // movec ssh,la
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		set_la(s1);
 		break;
 		}
@@ -82640,7 +82640,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 3067: { // movec ssh,lc
-		u32 s1 = get_ssh();
+		u32 s1 = get_ssh_pop();
 		set_lc(s1);
 		break;
 		}
@@ -82701,7 +82701,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 3079: { // movec #[i],ssh
 		u32 i = BIT(opcode, 8, 8);
-		set_ssh(i);
+		set_ssh_push(i);
 		break;
 		}
 	case 3080: { // movec #[i],ssl
@@ -82877,7 +82877,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
 		add_r(ea_r, -m_n[ea_r]);
-		set_ssh(m_p.read_dword(ea));
+		set_ssh_push(m_p.read_dword(ea));
 		break;
 		}
 	case 3106: { // movem p:(r)-n,ssl
@@ -83059,7 +83059,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
 		add_r(ea_r, m_n[ea_r]);
-		set_ssh(m_p.read_dword(ea));
+		set_ssh_push(m_p.read_dword(ea));
 		break;
 		}
 	case 3132: { // movem p:(r)+n,ssl
@@ -83241,7 +83241,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
 		add_r(ea_r, -1);
-		set_ssh(m_p.read_dword(ea));
+		set_ssh_push(m_p.read_dword(ea));
 		break;
 		}
 	case 3158: { // movem p:(r)-,ssl
@@ -83423,7 +83423,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
 		add_r(ea_r, 1);
-		set_ssh(m_p.read_dword(ea));
+		set_ssh_push(m_p.read_dword(ea));
 		break;
 		}
 	case 3184: { // movem p:(r)+,ssl
@@ -83582,7 +83582,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 	case 3209: { // movem p:(r),ssh
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
-		set_ssh(m_p.read_dword(ea));
+		set_ssh_push(m_p.read_dword(ea));
 		break;
 		}
 	case 3210: { // movem p:(r),ssl
@@ -83738,7 +83738,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 	case 3235: { // movem p:(r+n),ssh
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = calc_add_r(ea_r, m_n[ea_r]);
-		set_ssh(m_p.read_dword(ea));
+		set_ssh_push(m_p.read_dword(ea));
 		break;
 		}
 	case 3236: { // movem p:(r+n),ssl
@@ -83917,7 +83917,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		add_r(ea_r, -1);
 		u32 ea = get_r(ea_r);
-		set_ssh(m_p.read_dword(ea));
+		set_ssh_push(m_p.read_dword(ea));
 		break;
 		}
 	case 3262: { // movem p:-(r),ssl
@@ -84121,7 +84121,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
 		add_r(ea_r, -m_n[ea_r]);
-		u32 s = get_ssh();
+		u32 s = get_ssh_pop();
 		m_p.write_dword(ea, s);
 		break;
 		}
@@ -84329,7 +84329,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
 		add_r(ea_r, m_n[ea_r]);
-		u32 s = get_ssh();
+		u32 s = get_ssh_pop();
 		m_p.write_dword(ea, s);
 		break;
 		}
@@ -84537,7 +84537,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
 		add_r(ea_r, -1);
-		u32 s = get_ssh();
+		u32 s = get_ssh_pop();
 		m_p.write_dword(ea, s);
 		break;
 		}
@@ -84745,7 +84745,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
 		add_r(ea_r, 1);
-		u32 s = get_ssh();
+		u32 s = get_ssh_pop();
 		m_p.write_dword(ea, s);
 		break;
 		}
@@ -84930,7 +84930,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 	case 3391: { // movem ssh,p:(r)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = get_r(ea_r);
-		u32 s = get_ssh();
+		u32 s = get_ssh_pop();
 		m_p.write_dword(ea, s);
 		break;
 		}
@@ -85112,7 +85112,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 	case 3417: { // movem ssh,p:(r+n)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		u32 ea = calc_add_r(ea_r, m_n[ea_r]);
-		u32 s = get_ssh();
+		u32 s = get_ssh_pop();
 		m_p.write_dword(ea, s);
 		break;
 		}
@@ -85317,7 +85317,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		int ea_r = BIT(opcode, 8, 6) & 7;
 		add_r(ea_r, -1);
 		u32 ea = get_r(ea_r);
-		u32 s = get_ssh();
+		u32 s = get_ssh_pop();
 		m_p.write_dword(ea, s);
 		break;
 		}
@@ -85457,7 +85457,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 3469: { // movem p:[abs],ssh
 		u32 abs = exv;
-		set_ssh(m_p.read_dword(abs));
+		set_ssh_push(m_p.read_dword(abs));
 		break;
 		}
 	case 3470: { // movem p:[abs],ssl
@@ -85609,7 +85609,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 3495: { // movem ssh,p:[abs]
 		u32 abs = exv;
-		u32 s = get_ssh();
+		u32 s = get_ssh_pop();
 		m_p.write_dword(abs, s);
 		break;
 		}
@@ -85743,7 +85743,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 3521: { // movem p:[aa],ssh
 		u32 aa = BIT(opcode, 8, 6);
-		set_ssh(m_p.read_dword(aa));
+		set_ssh_push(m_p.read_dword(aa));
 		break;
 		}
 	case 3522: { // movem p:[aa],ssl
@@ -85895,7 +85895,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 3547: { // movem ssh,p:[aa]
 		u32 aa = BIT(opcode, 8, 6);
-		u32 s = get_ssh();
+		u32 s = get_ssh_pop();
 		m_p.write_dword(aa, s);
 		break;
 		}
@@ -87515,7 +87515,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 3769: { // movep ssh,x:[pp]
 		u32 pp = 0xffffc0 + BIT(opcode, 0, 6);
-		u32 s = get_ssh();
+		u32 s = get_ssh_pop();
 		m_x.write_dword(pp, s);
 		break;
 		}
@@ -87671,7 +87671,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 3795: { // movep ssh,y:[pp]
 		u32 pp = 0xffffc0 + BIT(opcode, 0, 6);
-		u32 s = get_ssh();
+		u32 s = get_ssh_pop();
 		m_y.write_dword(pp, s);
 		break;
 		}
@@ -87805,7 +87805,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 3821: { // movep x:[pp],ssh
 		u32 pp = 0xffffc0 + BIT(opcode, 0, 6);
-		set_ssh(m_x.read_dword(pp));
+		set_ssh_push(m_x.read_dword(pp));
 		break;
 		}
 	case 3822: { // movep x:[pp],ssl
@@ -87935,7 +87935,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 3847: { // movep y:[pp],ssh
 		u32 pp = 0xffffc0 + BIT(opcode, 0, 6);
-		set_ssh(m_y.read_dword(pp));
+		set_ssh_push(m_y.read_dword(pp));
 		break;
 		}
 	case 3848: { // movep y:[pp],ssl
@@ -88087,7 +88087,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 3873: { // movep ssh,x:[qq]
 		u32 qq = 0xffff80 + bitswap<6>(opcode, 6, 4, 3, 2, 1, 0);
-		u32 s = get_ssh();
+		u32 s = get_ssh_pop();
 		m_x.write_dword(qq, s);
 		break;
 		}
@@ -88221,7 +88221,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 3899: { // movep x:[qq],ssh
 		u32 qq = 0xffff80 + bitswap<6>(opcode, 6, 4, 3, 2, 1, 0);
-		set_ssh(m_x.read_dword(qq));
+		set_ssh_push(m_x.read_dword(qq));
 		break;
 		}
 	case 3900: { // movep x:[qq],ssl
@@ -88373,7 +88373,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 3925: { // movep ssh,y:[qq]
 		u32 qq = 0xffff80 + bitswap<6>(opcode, 6, 4, 3, 2, 1, 0);
-		u32 s = get_ssh();
+		u32 s = get_ssh_pop();
 		m_y.write_dword(qq, s);
 		break;
 		}
@@ -88507,7 +88507,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		}
 	case 3951: { // movep y:[qq],ssh
 		u32 qq = 0xffff80 + bitswap<6>(opcode, 6, 4, 3, 2, 1, 0);
-		set_ssh(m_y.read_dword(qq));
+		set_ssh_push(m_y.read_dword(qq));
 		break;
 		}
 	case 3952: { // movep y:[qq],ssl
@@ -91693,7 +91693,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 4229: { // rep ssh
-		u32 s = get_ssh();
+		u32 s = get_ssh_pop();
 		m_temp_lc = get_lc();
 		set_lc(s);
 		m_rep = true;
@@ -91724,6 +91724,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		// Software reset: only the interrupt priority register and on-chip
 		// peripherals are affected. The processor state is unchanged and
 		// execution continues with the next instruction (manual 13-161).
+		exec_reset();
 		break;
 		}
 	case 4234: { // rti
@@ -91738,7 +91739,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 4236: { // stop
-		// TODO: STOP
+		exec_stop();
 		break;
 		}
 	case 4237: { // sub #[i],a
@@ -94774,7 +94775,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 4577: { // trap
-		// TODO: TRAP
+		exec_trap();
 		break;
 		}
 	case 4578: { // trapcc
@@ -95058,7 +95059,7 @@ void dsp563xx_device::execute_npar(u16 knpar, u32 opcode, u32 exv)
 		break;
 		}
 	case 4610: { // wait
-		// TODO: WAIT
+		exec_wait();
 		break;
 		}
 	}
