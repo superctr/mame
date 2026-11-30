@@ -26,6 +26,7 @@ public:
 	void set_frame_clocks(u32 clocks) { m_frame = std::clamp<u32>(clocks, TAIL + 1, ROWS); }
 	void set_eram_size(u32 words) { m_eram_mask = words ? (words - 1) & (ERAM_SIZE - 1) : 0; m_eram_fitted = words != 0; }
 	void set_external_sync(bool sync) { m_external_sync = sync; }
+	void set_rotation_clock(u32 clock) { m_rotation_clock = clock; }
 	void set_serial_input(bool connected) { m_serial_connected = connected; }
 
 	u8 host_r(offs_t offset);
@@ -104,6 +105,7 @@ protected:
 	void clock();
 	void begin_frame();
 	void end_frame();
+	void rotate();
 	void receive(u32 word) { m_shared[u8(word + m_shared_pos)] = m_serial_in[word]; }
 	int fetch(unsigned n) const;
 	void publish(unsigned n, const decoded &d);
@@ -135,6 +137,7 @@ protected:
 	std::unique_ptr<s32[]> m_eram_raw;
 	std::unique_ptr<decoded[]> m_ops;
 	u32 m_frame;
+	u32 m_rotation_clock;
 	u32 m_eram_mask;
 	bool m_eram_fitted;
 	bool m_external_sync;

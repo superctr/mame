@@ -7,7 +7,8 @@
  * - two cores in lockstep, 1024 program words each (768 executable), 24 bits and on core 1 a
  *   five-bit external-memory field above them
  * - a frame of 768 DSP clocks, or 384 where the board runs the chip at half its input clock;
- *   the last twelve clocks decode nothing
+ *   the last twelve clocks decode nothing; the circular memories step at the frame's end,
+ *   or at the clock the board sets
  * - per core 256 words of circular data memory and two 30-bit accumulators read three clocks late
  * - shared: 256 words of circular memory, which carry the serial audio in (00-6e) and out
  *   (80-de to the next chip's 00-5e, e8 and ec to a converter), eight coefficient registers,
@@ -36,6 +37,7 @@ roland_esp_device::roland_esp_device(const machine_config &mconfig, const char *
 	, m_dint0_cb(*this)
 	, m_dint1_cb(*this)
 	, m_frame(ROWS)
+	, m_rotation_clock(0)
 	, m_eram_mask(0x1ffff)
 	, m_eram_fitted(true)
 	, m_external_sync(false)
@@ -756,6 +758,19 @@ void roland_esp_device::clock()
 	}
 	if (++m_cycle == m_frame)
 		end_frame();
+	else if (m_cycle == m_rotation_clock)
+		rotate();
+}
+
+void roland_esp_device::rotate()
+{
+	if (!BIT(m_reg[1], 6))
+	{
+		m_pos[0]--;
+		m_pos[1]--;
+		m_shared_pos--;
+		m_eram_pos = (m_eram_pos - 1) & 0x7ffff;
+	}
 }
 
 void roland_esp_device::end_frame()
@@ -771,18 +786,14 @@ void roland_esp_device::end_frame()
 	if (level != m_dint0)
 		m_dint0_cb(level);
 	m_dint0 = level;
+	const bool rotated = m_rotation_clock && m_rotation_clock < m_frame && !BIT(m_reg[1], 6);
 	for (u32 word = 0; word < SERIAL_WORDS; word++)
-		m_serial_out[word] = m_shared[u8(0x80 + word + m_shared_pos)];
+		m_serial_out[word] = m_shared[u8(0x80 + word + rotated + m_shared_pos)];
 	if (m_serial_connected)
-		receive(0x5f);
+		m_shared[u8(0x5f + rotated + m_shared_pos)] = m_serial_in[0x5f];
 	m_pc[0] = m_pc[1] = 0;
-	if (!BIT(m_reg[1], 6))
-	{
-		m_pos[0]--;
-		m_pos[1]--;
-		m_shared_pos--;
-		m_eram_pos = (m_eram_pos - 1) & 0x7ffff;
-	}
+	if (!m_rotation_clock || m_rotation_clock >= m_frame)
+		rotate();
 }
 
 void roland_esp_device::execute_run()
