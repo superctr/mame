@@ -49,6 +49,7 @@
         - Split the data entry knob into a device so we can share it across the
           various Akai drivers (basically a single-axis quadmouse.cpp)
         - Recording.
+        - S3200XL: its own panel layout; the stock IB304F (DFL) and EB16 (DFX).
 
     HOWTOs (move to wiki when driver is promoted):
         - Creating a bootable hard disk for the S2000:
@@ -1043,6 +1044,11 @@ ROM_START( s3000xl )
 	ROMX_LOAD( "akai s3000xl v1-06.bin", 0x000000, 0x080000, CRC(f251faf8) SHA1(b8e3a26ac42fa4a5c7bd1a3a87a866934b0d7a6b), ROM_BIOS(2) )
 ROM_END
 
+ROM_START( s3200xl )
+	ROM_REGION(0x80000, "maincpu", 0) // V53 code
+	ROM_LOAD( "s3200xl-200-27c040.bin", 0x000000, 0x080000, CRC(8749cc9a) SHA1(3670d52aa2b4861d23b216e38fd4c33ef2b342e4) )
+ROM_END
+
 ROM_START( cd3000xl )
 	ROM_REGION(0x80000, "maincpu", 0) // V53 code
 	ROM_LOAD( "akai - cd3000xl - osv2.00.bin", 0x000000, 0x080000, CRC(6d4cc4ff) SHA1(89ee642e8e18e0ce218bb4766b620690323c26cc) )
@@ -1054,4 +1060,5 @@ SYST( 1993, s2000,    0, 0, s2000,    s2000,    s3000_state, empty_init, "Akai",
 SYST( 1993, s3000,    0, 0, s3000,    s3000,    s3000_banked_state, empty_init, "Akai", "S3000", MACHINE_NOT_WORKING )
 SYST( 1993, cd3000i,  0, 0, cd3000i,  s3000,    s3000_banked_state, empty_init, "Akai", "CD3000i", MACHINE_NOT_WORKING)
 SYST( 1994, s3000xl,  0, 0, s3000xl,  s3000xl,  s3000_state, empty_init, "Akai", "S3000XL", MACHINE_NOT_WORKING)
+SYST( 1995, s3200xl,  s3000xl, 0, s3000xl, s3000xl, s3000_state, empty_init, "Akai", "S3200XL", MACHINE_NOT_WORKING)
 SYST( 1994, cd3000xl, 0, 0, cd3000xl, cd3000xl, s3000_state, empty_init, "Akai", "CD3000XL", MACHINE_NOT_WORKING)
