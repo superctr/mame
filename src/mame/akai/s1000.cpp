@@ -238,7 +238,7 @@ void s1100_state::dsp_x_map(address_map &map)
 /**************************************************************************/
 void s1100_state::dsp_y_map(address_map &map)
 {
-	map(0x8000, 0xfff7).ram();
+	map(0x0000, 0x7fff).ram();
 	map(0xfff8, 0xffff).rw(FUNC(s1100_state::dsp_io_r), FUNC(s1100_state::dsp_io_w));
 }
 
