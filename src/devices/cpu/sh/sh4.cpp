@@ -4378,7 +4378,7 @@ void sh34_base_device::generate_update_cycles(drcuml_block &block, compiler_stat
 		   local copy of the PC variable here for that? */
 		UML_MOV(block, mem(&m_sh2_state->pc), param);
 
-	//  save_fast_iregs(block);
+		save_fast_iregs(block);
 		UML_CALLC(block, cfunc_CHECKIRQ, this);
 		load_fast_iregs(block);
 
