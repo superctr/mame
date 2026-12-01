@@ -1901,6 +1901,18 @@ if SOUNDS["ROLANDGP"] then
 end
 
 ---------------------------------------------------
+-- Roland WSP
+--@src/devices/sound/roland_wsp.h,SOUNDS["ROLANDWSP"] = true
+---------------------------------------------------
+
+if SOUNDS["ROLANDWSP"] then
+	files {
+		MAME_DIR .. "src/devices/sound/roland_wsp.cpp",
+		MAME_DIR .. "src/devices/sound/roland_wsp.h",
+	}
+end
+
+---------------------------------------------------
 -- Roland LP-based sample players
 --@src/devices/sound/roland_lp.h,SOUNDS["ROLANDLP"] = true
 ---------------------------------------------------
