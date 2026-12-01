@@ -578,7 +578,11 @@ TIMER_CALLBACK_MEMBER(upd703111a_device::uart_tx_tick)
 	if (u.tx_count)
 		uart_tx_start(param);
 	else
+	{
 		u.str &= ~0x80;
+		if (BIT(u.fic0, 7))
+			request(INT_UBTIF0 + INT_UART_STRIDE * param);
+	}
 }
 
 
