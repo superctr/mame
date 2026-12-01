@@ -69,9 +69,25 @@ constexpr s32 ODD_GAIN[8] = { 0x5a40, 0x5a60, 0x5a60, 0x5a60, 0x5a64, 0x5a66, 0x
 DEFINE_DEVICE_TYPE(ROLAND_XV, roland_xv_device, "roland_xv", "Roland XV")
 
 roland_xv_device::roland_xv_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
-	: device_t(mconfig, ROLAND_XV, tag, owner, clock)
+	: roland_xv_device(mconfig, ROLAND_XV, tag, owner, clock)
+{
+}
+
+roland_xv_device::roland_xv_device(const machine_config &mconfig, device_type type, const char *tag, device_t *owner, u32 clock)
+	: device_t(mconfig, type, tag, owner, clock)
 	, device_memory_interface(mconfig, *this)
 	, device_sound_interface(mconfig, *this)
+	, m_rows_mapped(DSP_ROWS_MAPPED)
+	, m_row_budget(DSP_ROW_BUDGET)
+	, m_pc_mask(DSP_ROWS - 1)
+	, m_pram_end(SPACE_PRAM + 4 * DSP_ROWS)
+	, m_eram_mask(ERAM_CELLS - 1)
+	, m_wide_records(false)
+	, m_recompile(true)
+	, m_voice_from_mix(false)
+	, m_high_cells(nullptr)
+	, m_static_link(nullptr)
+	, m_eram_cells(nullptr)
 	, m_link(*this, finder_base::DUMMY_TAG)
 	, m_wave_config("wave", ENDIANNESS_LITTLE, 16, 28, -1)
 	, m_int_callback(*this)
@@ -110,11 +126,17 @@ void roland_xv_device::device_start()
 	space(AS_WAVE).specific(m_wave);
 	m_stream = stream_alloc(0, OUTPUTS, sample_rate());
 	m_space = std::make_unique<u32[]>(0x1'0000);
-	m_eram = std::make_unique<s32[]>(ERAM_CELLS);
+	if (!m_eram_cells)
+	{
+		m_eram = std::make_unique<s32[]>(m_eram_mask + 1);
+		m_eram_cells = m_eram.get();
+		std::fill_n(m_eram_cells, m_eram_mask + 1, 0);
+	}
 	if (m_link)
 		m_link->m_master = this;
 
-	m_recompiler = dsp_recompiler::create(*this);
+	if (m_recompile)
+		m_recompiler = dsp_recompiler::create(*this);
 	m_dsp = static_cast<dsp_state *>(alloc_near(sizeof(dsp_state), alignof(dsp_state)));
 	m_iram = static_cast<u32 *>(alloc_near(sizeof(u32) * IBUS_IRAM_END, alignof(u32)));
 	m_work = static_cast<s32 *>(alloc_near(sizeof(s32) * 2 * WORK_CELLS, alignof(s32)));
@@ -171,7 +193,8 @@ void roland_xv_device::device_start()
 	save_item(STRUCT_MEMBER(m_rows, w0));
 	save_item(STRUCT_MEMBER(m_rows, w1));
 	save_item(STRUCT_MEMBER(m_rows, operand));
-	save_pointer(NAME(m_eram), ERAM_CELLS);
+	if (m_eram)
+		save_pointer(m_eram.get(), "m_eram", m_eram_mask + 1);
 	save_pointer(NAME(m_work), 2 * WORK_CELLS);
 	save_pointer(NAME(m_bank), IBUS_BANK_END - IBUS_BANK);
 	save_pointer(NAME(m_bank_next), IBUS_BANK_END - IBUS_BANK);
@@ -197,14 +220,13 @@ void roland_xv_device::device_start()
 	save_item(NAME(m_out));
 
 	m_rows_end = -1;
-	std::fill_n(m_eram.get(), ERAM_CELLS, 0);
 	clear_memories();
 }
 
 void roland_xv_device::device_post_load()
 {
 	m_rows_end = -1;
-	for (int n = 0; n < DSP_ROWS; n++)
+	for (int n = 0; n <= m_pc_mask; n++)
 		decode_row(n);
 	m_transfers_stale = true;
 	m_io_stale = true;
@@ -279,7 +301,7 @@ void roland_xv_device::clear_memories()
 		object_ref(n, PITCH_RAMP) = PITCH_HOLD | PITCH_REUSE;
 	}
 	std::fill_n(m_space.get(), 0x1'0000, 0);
-	for (int n = 0; n < DSP_ROWS; n++)
+	for (int n = 0; n <= m_pc_mask; n++)
 	{
 		m_rows[n] = dsp_row();
 		decode_row(n);
@@ -311,6 +333,7 @@ void roland_xv_device::sound_stream_update(sound_stream &stream)
 	{
 		if (!m_master)
 		{
+			before_frames();
 			if (m_link)
 				m_link->frame();
 			frame();
@@ -470,7 +493,7 @@ u8 roland_xv_device::read(offs_t offset)
 	if (data_port && side_effects)
 		sync();
 	u16 data;
-	if (data_port && (m_address & 0xf000) == SPACE_PRAM)
+	if (data_port && in_pram(m_address))
 		data = pram_r();
 	else if (data_port && sixteen_bit(m_address))
 		data = space_r(m_address) & 0xffff;
@@ -564,7 +587,7 @@ u16 roland_xv_device::word_peek(int word)
 void roland_xv_device::word_taken(int word, u16 data)
 {
 	const bool data_port = word == DATA_HIGH || word == DATA_LOW;
-	if (data_port && (m_address & 0xf000) != SPACE_PRAM && !sixteen_bit(m_address))
+	if (data_port && !in_pram(m_address) && !sixteen_bit(m_address))
 	{
 		if (word == DATA_HIGH)
 			m_bus_latch = m_read_latch & 0xffff;
@@ -576,7 +599,7 @@ void roland_xv_device::word_taken(int word, u16 data)
 	case DATA_HIGH:
 	case DATA_LOW:
 		LOGMASKED(LOG_SPACE, "%s: read %04x = %08x\n", machine().describe_context(), m_address, space_r(m_address));
-		if ((m_address & 0xf000) == SPACE_PRAM)
+		if (in_pram(m_address))
 			pram_step(false);
 		else if (word == DATA_LOW || sixteen_bit(m_address))
 			m_address++;
@@ -604,7 +627,7 @@ void roland_xv_device::word_w(int word, u16 data)
 
 	case DATA_HIGH:
 	case DATA_LOW:
-		if ((m_address & 0xf000) == SPACE_PRAM)
+		if (in_pram(m_address))
 			pram_w(data);
 		else if (word == DATA_LOW || sixteen_bit(m_address))
 		{
@@ -820,28 +843,31 @@ void roland_xv_device::pram_step(bool write)
 	else if (!(m_regs[MODE] & (write ? MODE_WRITE_STEP : MODE_READ_STEP)))
 		m_address &= ~3;
 	else
-		m_address = SPACE_PRAM | ((m_address + ((m_regs[MODE] & MODE_STEP_DOWN) ? -6 : 2)) & 0xffc);
+	{
+		const int size = m_pram_end - SPACE_PRAM;
+		m_address = SPACE_PRAM + ((m_address - SPACE_PRAM + ((m_regs[MODE] & MODE_STEP_DOWN) ? size - 6 : 2)) % size & ~3);
+	}
 }
 
 u16 roland_xv_device::pram_r()
 {
-	const int n = (m_address >> 2) & (DSP_ROWS - 1);
+	const int n = (m_address - SPACE_PRAM) >> 2;
 	const u16 slot = m_address & 3;
 	if (slot == 3)
 		return m_bus_latch;
-	if (slot < 2 && n < DSP_ROWS_MAPPED)
+	if (slot < 2 && n < m_rows_mapped)
 		return slot ? m_rows[n].w1 : m_rows[n].w0;
-	return m_rows[std::min(n, DSP_ROWS_MAPPED - 1)].operand;
+	return m_rows[std::min(n, m_rows_mapped - 1)].operand;
 }
 
 void roland_xv_device::pram_w(u16 data)
 {
-	const int n = (m_address >> 2) & (DSP_ROWS - 1);
+	const int n = (m_address - SPACE_PRAM) >> 2;
 	const u16 slot = m_address & 3;
 	LOGMASKED(LOG_SPACE, "%s: row %03x word %d = %04x\n", machine().describe_context(), n, slot, data);
 	if (slot < 2)
 		m_row_stage[slot] = data;
-	else if (n < DSP_ROWS_MAPPED)
+	else if (n < m_rows_mapped)
 	{
 		if (slot == 2)
 		{
@@ -865,9 +891,9 @@ u32 roland_xv_device::space_r(u16 address) const
 		const u16 word = u16(m_bank_next[address - IBUS_BANK] >> 8);
 		return (u32(word) << 16) | word;
 	}
-	if ((address & 0xf000) == SPACE_PRAM)
+	if (in_pram(address))
 	{
-		const int n = std::min<int>((address >> 2) & (DSP_ROWS - 1), DSP_ROWS_MAPPED - 1);
+		const int n = std::min<int>((address - SPACE_PRAM) >> 2, m_rows_mapped - 1);
 		switch (address & 3)
 		{
 		case 0: return m_rows[n].w0;
@@ -1352,6 +1378,8 @@ u32 roland_xv_device::seam(int n, u32 phase) const
 
 s32 roland_xv_device::source(int n, int gain)
 {
+	if (m_voice_from_mix)
+		return m_bus[n & (BUSES - 1)];
 	voice &v = m_voices[n];
 	u32 phase = object_long(n, PHASE) & (PHASE_MASK | PHASE_LAP);
 	int consumer = (phase >> 16) & 31;
@@ -1561,6 +1589,7 @@ void roland_xv_device::run_pair(int n, int kind, s64 *mix, u64 &claimed)
 
 void roland_xv_device::row_changed(int n)
 {
+	row_written(n, m_rows[n].w0, m_rows[n].w1);
 	decode_row(n);
 	if (m_recompiler)
 		m_recompiler->touched(n);
@@ -1675,12 +1704,17 @@ void roland_xv_device::decode_transfers()
 	bool open = false, first = false;
 	u16 read = 0, write = 0;
 	u32 fetch = 0, ready = 0;
+	const int bits = m_wide_records ? 22 : 20;
+	const u32 header = m_wide_records ? 0x1f'8000 : 0xf'c000;
+	const int write_shift = m_wide_records ? 8 : 7;
 	for (int n = 0; n < RECORDS; n++)
 	{
-		const u32 word = m_space[SPACE_RECORDS + n] & 0xf'ffff;
-		if ((word & 0xf'c000) == 0xf'c000)
+		const u32 word = m_space[SPACE_RECORDS + n] & ((1 << bits) - 1);
+		if (m_wide_records && word == u32(1 << bits) - 1)
+			break;
+		if ((word & header) == header)
 		{
-			write = IBUS_STAGING | ((word >> 7) & 0x7f);
+			write = IBUS_STAGING | ((word >> write_shift) & 0x7f);
 			read = IBUS_STAGING | (word & 0x7f);
 			open = first = true;
 			fetch = ready = std::max(fetch, ready) + 1;
@@ -1688,14 +1722,15 @@ void roland_xv_device::decode_transfers()
 		else if (open && word)
 		{
 			const u16 slot = std::max(fetch, ready);
-			if (BIT(word, 19))
+			const u32 offset = word & ((1 << (bits - 1)) - 1);
+			if (BIT(word, bits - 1))
 			{
-				m_transfers[m_transfer_count++] = transfer{ slot, XFER_WRITE, write, word & 0x7'ffff };
+				m_transfers[m_transfer_count++] = transfer{ slot, XFER_WRITE, write, offset };
 				write = IBUS_STAGING | ((write + 1) & 0x7f);
 			}
 			else
 			{
-				m_transfers[m_transfer_count++] = transfer{ slot, XFER_READ, u16(n), word & 0x7'ffff };
+				m_transfers[m_transfer_count++] = transfer{ slot, XFER_READ, u16(n), offset };
 				m_transfers[m_transfer_count++] = transfer{ u16(slot + 4), XFER_RETURN, read, u32(n) };
 				read = IBUS_STAGING | ((read + 1) & 0x7f);
 			}
@@ -1714,12 +1749,16 @@ s32 roland_xv_device::cell_r(u16 address) const
 	if (address < IBUS_STATIC)
 		return util::sext(m_iram[ring_index(address)], 24);
 	if (address < IBUS_MIX)
+	{
+		if (m_static_link && BIT(address, 0))
+			return m_static_link[(address - IBUS_STATIC) >> 1];
 		return util::sext(m_iram[address], 24);
+	}
 	if (address < IBUS_BANK)
 		return m_bus[address - IBUS_MIX];
 	if (address < IBUS_BANK_END)
 		return bank_r(address - IBUS_BANK);
-	return 0;
+	return m_high_cells ? m_high_cells[address - IBUS_BANK_END] : 0;
 }
 
 void roland_xv_device::cell_w(u16 address, s32 value)
@@ -1767,8 +1806,8 @@ void roland_xv_device::run_transfers()
 	{
 		const u16 slot = m_tap_slot[n];
 		const s32 whole = m_tap_delay[n] >> 4;
-		m_tap_events[taps++] = transfer{ slot, XFER_TAP_FIRST, u16(n), u32(whole - (slot + 2) / DSP_ROW_BUDGET) };
-		m_tap_events[taps++] = transfer{ slot, XFER_TAP_SECOND, u16(n), u32(whole + 1 - (slot + 5) / DSP_ROW_BUDGET) };
+		m_tap_events[taps++] = transfer{ slot, XFER_TAP_FIRST, u16(n), u32(whole - (slot + 2) / m_row_budget) };
+		m_tap_events[taps++] = transfer{ slot, XFER_TAP_SECOND, u16(n), u32(whole + 1 - (slot + 5) / m_row_budget) };
 		m_tap_events[taps++] = transfer{ u16(slot + 4), XFER_TAP_FRACTION, u16(n), 0 };
 		m_tap_events[taps++] = transfer{ u16(slot + 5), XFER_TAP_FIRST_RETURN, u16(n), 0 };
 		m_tap_events[taps++] = transfer{ u16(slot + 7), XFER_TAP_SECOND_RETURN, u16(n), 0 };
@@ -1783,25 +1822,25 @@ void roland_xv_device::run_transfers()
 		switch (t.kind)
 		{
 		case XFER_WRITE:
-			m_eram[eram_index(t.offset)] = cell_r(t.cell);
+			m_eram_cells[eram_index(t.offset)] = cell_r(t.cell);
 			break;
 		case XFER_READ:
-			m_fetched[t.cell] = m_eram[eram_index(t.offset)];
+			m_fetched[t.cell] = m_eram_cells[eram_index(t.offset)];
 			break;
 		case XFER_RETURN:
 			return_w(t.cell, m_fetched[t.offset], 2 * (t.slot - 4), false);
 			break;
 		case XFER_TAP_FIRST:
 		case XFER_TAP_SECOND:
-			m_tap_fetched[t.cell][t.kind - XFER_TAP_FIRST] = m_eram[eram_index(t.offset)];
+			m_tap_fetched[t.cell][t.kind - XFER_TAP_FIRST] = m_eram_cells[eram_index(t.offset)];
 			break;
 		default:
 		{
 			const int component = t.kind == XFER_TAP_FRACTION ? 2 : t.kind - XFER_TAP_FIRST_RETURN;
 			s32 value = 0;
-			if (t.slot != DSP_ROW_BUDGET - 1)
+			if (t.slot != m_row_budget - 1)
 				value = component == 2 ? (m_tap_delay[t.cell] & 15) * 0x8'0000 : m_tap_fetched[t.cell][component];
-			return_w(m_tap_cell[t.cell] + component, value, 2 * m_tap_slot[t.cell] + 1, t.slot >= DSP_ROW_BUDGET);
+			return_w(m_tap_cell[t.cell] + component, value, 2 * m_tap_slot[t.cell] + 1, t.slot >= m_row_budget);
 			break;
 		}
 		}
@@ -1839,7 +1878,7 @@ void roland_xv_device::interpret()
 void roland_xv_device::interpret(int pc, int pending)
 {
 	dsp_state &s = *m_dsp;
-	while (pc < DSP_ROWS_MAPPED && s.steps < DSP_ROW_BUDGET)
+	while (pc < m_rows_mapped && s.steps < u32(m_row_budget))
 	{
 		if (pc > m_rows_end && pending < 0)
 		{
@@ -1849,7 +1888,7 @@ void roland_xv_device::interpret(int pc, int pending)
 				s.flag_carry = s.last_carry;
 				s.last_hold = 1;
 			}
-			s.steps = std::min<u32>(DSP_ROW_BUDGET, s.steps + DSP_ROWS_MAPPED - pc);
+			s.steps = std::min<u32>(m_row_budget, s.steps + m_rows_mapped - pc);
 			break;
 		}
 		const dsp_row &row = m_rows[pc];
@@ -1867,13 +1906,13 @@ void roland_xv_device::interpret(int pc, int pending)
 			taken = true;
 			break;
 		}
-		if (taken && pending < 0 && row.inert && s.last_hold && pc + 1 < DSP_ROWS_MAPPED)
+		if (taken && pending < 0 && row.inert && s.last_hold && pc + 1 < m_rows_mapped)
 		{
 			const dsp_row &slot = m_rows[pc + 1];
-			const int target = row.kind == ROW_JUMP ? row.target : (pc + 1 + row.displacement) & (DSP_ROWS - 1);
+			const int target = row.kind == ROW_JUMP ? row.target : (pc + 1 + row.displacement) & m_pc_mask;
 			if (target == pc && slot.inert && slot.kind == ROW_PLAIN)
 			{
-				s.steps = DSP_ROW_BUDGET;
+				s.steps = u32(m_row_budget);
 				break;
 			}
 		}
@@ -1886,15 +1925,15 @@ void roland_xv_device::interpret(int pc, int pending)
 			s.last_hold = 1;
 		}
 		s.steps++;
-		if (pc + 1 == DSP_ROWS_MAPPED)
+		if (pc + 1 == m_rows_mapped)
 			break;
 		const int next = pending >= 0 ? pending : pc + 1;
 		pending = -1;
 		if (taken)
-			pending = row.kind == ROW_JUMP ? row.target : (next + row.displacement) & (DSP_ROWS - 1);
+			pending = row.kind == ROW_JUMP ? row.target : (next + row.displacement) & m_pc_mask;
 		pc = next;
 	}
-	if (s.steps < DSP_ROW_BUDGET && !s.last_hold)
+	if (s.steps < u32(m_row_budget) && !s.last_hold)
 	{
 		s.flag = s.last;
 		s.flag_carry = s.last_carry;
@@ -1956,7 +1995,7 @@ void roland_xv_device::execute(const dsp_row &row, bool commit, bool predicate)
 			break;
 		case MEM_STORE_A:
 		case MEM_STORE_B:
-			if (s.steps == DSP_ROW_BUDGET - 1 && address >= IBUS_MIX && address < IBUS_BANK)
+			if (s.steps == u32(m_row_budget) - 1 && address >= IBUS_MIX && address < IBUS_BANK)
 			{
 				if (s.late_count < 2)
 					m_late_cell[s.late_count++] = address;

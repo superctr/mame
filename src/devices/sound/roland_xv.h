@@ -213,6 +213,8 @@ public:
 
 	roland_xv_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
 
+	static constexpr int MAX_ROWS = 0x800;
+
 	auto int_callback() { return m_int_callback.bind(); }
 
 	auto switch_callback() { return m_switch_callback.bind(); }
@@ -233,6 +235,8 @@ public:
 	void write(offs_t offset, u8 data);
 
 protected:
+	roland_xv_device(const machine_config &mconfig, device_type type, const char *tag, device_t *owner, u32 clock);
+
 	struct voice
 	{
 		bool backward = false;
@@ -295,7 +299,11 @@ protected:
 
 	void run_dsp(const s64 *mix, u64 claimed);
 	void decode_io();
-	void serial_out();
+	virtual void serial_out();
+	virtual void before_frames() { }
+	virtual void row_written(int n, u16 w0, u16 w1) { }
+	bool in_pram(u16 address) const { return address >= SPACE_PRAM && address < m_pram_end; }
+	u16 reg(int word) const { return m_regs[word]; }
 	void serial_in(const s32 *words, int count);
 	void exchange();
 	s32 cell_r(u16 address) const;
@@ -305,12 +313,26 @@ protected:
 	static u16 ramp(u16 current, u16 target, u16 &control, s32 &slope, int use, bool event_free, u8 threshold);
 	static u8 ramp_threshold(u8 phase) { return bitswap<8>(phase, 0, 1, 2, 3, 4, 5, 6, 7); }
 
+	// the geometry a derived core changes; the XV's own by default
+	int m_rows_mapped;
+	int m_row_budget;
+	u16 m_pc_mask;
+	u16 m_pram_end;
+	u32 m_eram_mask;
+	bool m_wide_records;
+	bool m_recompile;
+	bool m_voice_from_mix;
+	const s32 *m_high_cells;
+	const s32 *m_static_link;
+	s32 *m_eram_cells;
+
 	optional_device<roland_xv_device> m_link;
 	std::unique_ptr<u32[]> m_space;
 	u32 *m_iram;
 	s32 *m_work;
 	s32 *m_bus;
 	s32 *m_bus_other;
+	s32 m_out[OUTPUTS];
 	dsp_state *m_dsp;
 	u8 m_ramp_phase;
 
@@ -382,7 +404,7 @@ private:
 	void decode_row(int n);
 	void decode_transfers();
 	u32 ring_index(u16 address) const { return (m_dsp->cursor + address) & (RING_CELLS - 1); }
-	u32 eram_index(s32 offset) const { return (m_dsp->cursor + offset) & (ERAM_CELLS - 1); }
+	u32 eram_index(s32 offset) const { return (m_dsp->cursor + offset) & m_eram_mask; }
 	void swap_work();
 	void run_transfers();
 	void return_w(u16 cell, s32 value, int order, bool later);
@@ -437,7 +459,7 @@ private:
 	voice m_voices[OBJECTS];
 
 	roland_xv_device *m_master;
-	dsp_row m_rows[DSP_ROWS];
+	dsp_row m_rows[MAX_ROWS];
 	int m_rows_end;
 	std::unique_ptr<s32[]> m_eram;
 	s32 *m_bank;
@@ -462,7 +484,6 @@ private:
 	int m_io_primary_count;
 	s16 m_io_out[OUTPUTS];
 	bool m_io_stale;
-	s32 m_out[OUTPUTS];
 	std::unique_ptr<dsp_recompiler> m_recompiler;
 	std::vector<std::unique_ptr<u8[]>> m_heap;
 	s16 m_interp_weights[3][128];
