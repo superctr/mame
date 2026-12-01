@@ -37,10 +37,15 @@
     Port A: PC card detect (8, 12), NAND ready (14); port B: EEPROM SCL, SDA.
     SCI: MIDI.  SCIF: the sub CPU, 4-byte messages.  DMA channel 2: the LCD.
 
+    Audio, a frame of eight 32-bit slots each way at 44.1 kHz (ESP4 SYNC):
+    - DMA channel 1: CPU slots 0-7 to ESP4 chain words 20-2e
+    - ESP4 chain words 90-9e to DMA channel 0
+    - ESP4 a0/a2, a4/a6, a8/aa: the PPC's DA lines 0-2; a0/a2 is the speaker
+
     TODO:
     - the sub CPU: panel, keyboard and controllers
-    - the PPC: its sample format, rate and serial routing; the ESP4's
-      frame and its converters
+    - the PPC's A/D lines (ESP4 words 10-16); which converter each DA line
+      feeds
     - the touch panel, USB, PC card
 
 ****************************************************************************/
@@ -57,6 +62,7 @@
 
 #include "emupal.h"
 #include "screen.h"
+#include "speaker.h"
 
 #include <deque>
 
@@ -76,7 +82,169 @@
 namespace {
 
 constexpr u32 MAIN_CLOCK = 22'166'700;
-constexpr int PPC_BLOCK = 32;
+
+class vsynth_ppc_device : public device_t, public device_sound_interface
+{
+public:
+	vsynth_ppc_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
+
+	template <typename T> void set_esp(T &&tag) { m_esp.set_tag(std::forward<T>(tag)); }
+	auto dreq0_callback() { return m_dreq_cb[0].bind(); }
+	auto dreq1_callback() { return m_dreq_cb[1].bind(); }
+
+	void update() { m_stream->update(); }
+
+	u32 ctrl_r(offs_t offset, u32 mem_mask);
+	void ctrl_w(offs_t offset, u32 data, u32 mem_mask);
+	void out_w(offs_t offset, u32 data, u32 mem_mask);
+	u32 in_r(offs_t offset);
+
+protected:
+	virtual void device_start() override ATTR_COLD;
+	virtual void device_reset() override ATTR_COLD;
+	virtual void sound_stream_update(sound_stream &stream) override;
+
+private:
+	static constexpr u32 SLOTS = 8;
+	static constexpr u32 FIFO_FRAMES = 4;
+
+	TIMER_CALLBACK_MEMBER(frame);
+
+	required_device<roland_esp_device> m_esp;
+	devcb_write_line::array<2> m_dreq_cb;
+	sound_stream *m_stream;
+	emu_timer *m_timer;
+
+	u32 m_ctrl[2];
+	s32 m_out[FIFO_FRAMES * SLOTS];
+	u32 m_out_head;
+	u32 m_out_count;
+	s32 m_in[FIFO_FRAMES * SLOTS];
+	u32 m_in_head;
+	u32 m_in_count;
+};
+
+} // anonymous namespace
+
+DEFINE_DEVICE_TYPE_PRIVATE(VSYNTH_PPC, vsynth_ppc_device, vsynth_ppc_device, "vsynth_ppc", "Roland TC200E06 PPC")
+
+namespace {
+
+vsynth_ppc_device::vsynth_ppc_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
+	: device_t(mconfig, VSYNTH_PPC, tag, owner, clock)
+	, device_sound_interface(mconfig, *this)
+	, m_esp(*this, finder_base::DUMMY_TAG)
+	, m_dreq_cb(*this)
+{
+}
+
+void vsynth_ppc_device::device_start()
+{
+	m_stream = stream_alloc(0, 2, clock());
+	m_timer = timer_alloc(FUNC(vsynth_ppc_device::frame), this);
+	save_item(NAME(m_ctrl));
+	save_item(NAME(m_out));
+	save_item(NAME(m_out_head));
+	save_item(NAME(m_out_count));
+	save_item(NAME(m_in));
+	save_item(NAME(m_in_head));
+	save_item(NAME(m_in_count));
+}
+
+void vsynth_ppc_device::device_reset()
+{
+	m_ctrl[0] = m_ctrl[1] = 0;
+	m_out_head = m_out_count = 0;
+	m_in_head = m_in_count = 0;
+	std::fill(std::begin(m_in), std::end(m_in), 0);
+	m_timer->adjust(attotime::from_hz(clock()), 0, attotime::from_hz(clock()));
+}
+
+u32 vsynth_ppc_device::ctrl_r(offs_t offset, u32 mem_mask)
+{
+	switch (offset)
+	{
+	case 0x4002: return m_ctrl[0];
+	case 0x4003: return m_ctrl[1];
+	}
+	if (!machine().side_effects_disabled())
+		LOGMASKED(LOG_PPC, "%s: ppc read %05x & %08x\n", machine().describe_context(), 0x20000 + (offset << 2), mem_mask);
+	return 0;
+}
+
+void vsynth_ppc_device::ctrl_w(offs_t offset, u32 data, u32 mem_mask)
+{
+	if (offset < 2)
+	{
+		if ((data ^ m_ctrl[offset]) & ~0x60000000)
+			LOGMASKED(LOG_PPC, "%s: ppc control %d = %08x\n", machine().describe_context(), offset, data);
+		COMBINE_DATA(&m_ctrl[offset]);
+		return;
+	}
+	LOGMASKED(LOG_PPC, "%s: ppc write %05x = %08x & %08x\n", machine().describe_context(), 0x20000 + (offset << 2), data, mem_mask);
+}
+
+void vsynth_ppc_device::out_w(offs_t offset, u32 data, u32 mem_mask)
+{
+	m_stream->update();
+	if (m_out_count == FIFO_FRAMES * SLOTS)
+		return;
+	m_out[(m_out_head + m_out_count) % (FIFO_FRAMES * SLOTS)] = s32(data);
+	m_out_count++;
+}
+
+u32 vsynth_ppc_device::in_r(offs_t offset)
+{
+	if (machine().side_effects_disabled())
+		return 0;
+	m_stream->update();
+	if (!m_in_count)
+		return 0;
+	const s32 data = m_in[m_in_head];
+	m_in_head = (m_in_head + 1) % (FIFO_FRAMES * SLOTS);
+	m_in_count--;
+	return data;
+}
+
+TIMER_CALLBACK_MEMBER(vsynth_ppc_device::frame)
+{
+	m_stream->update();
+	for (int n = 0; n < 2; n++)
+		if (BIT(m_ctrl[0], 29 + n))
+		{
+			m_dreq_cb[n](1);
+			m_dreq_cb[n](0);
+		}
+}
+
+void vsynth_ppc_device::sound_stream_update(sound_stream &stream)
+{
+	for (int sample = 0; sample < stream.samples(); sample++)
+	{
+		s32 slot[SLOTS] = { };
+		if (m_out_count >= SLOTS)
+		{
+			for (u32 k = 0; k < SLOTS; k++)
+				slot[k] = m_out[(m_out_head + k) % (FIFO_FRAMES * SLOTS)];
+			m_out_head = (m_out_head + SLOTS) % (FIFO_FRAMES * SLOTS);
+			m_out_count -= SLOTS;
+		}
+		for (u32 k = 0; k < SLOTS; k++)
+			m_esp->ser_w(0x20 + 2 * k, slot[k] >> 8);
+		m_esp->run_frame();
+		if (m_in_count == FIFO_FRAMES * SLOTS)
+		{
+			m_in_head = (m_in_head + SLOTS) % (FIFO_FRAMES * SLOTS);
+			m_in_count -= SLOTS;
+		}
+		for (u32 k = 0; k < SLOTS; k++)
+			m_in[(m_in_head + m_in_count + k) % (FIFO_FRAMES * SLOTS)] = m_esp->ser_r(0x90 + 2 * k) << 8;
+		m_in_count += SLOTS;
+		stream.put_int_clamp(0, sample, m_esp->ser_r(0xa0), 0x800000);
+		stream.put_int_clamp(1, sample, m_esp->ser_r(0xa2), 0x800000);
+	}
+}
+
 
 class vsynth_state : public driver_device
 {
@@ -89,6 +257,7 @@ public:
 		, m_eeprom(*this, "eeprom")
 		, m_lcdc(*this, "lcdc")
 		, m_esp(*this, "esp")
+		, m_ppc(*this, "ppc")
 		, m_sdram(*this, "sdram")
 		, m_mdout(*this, "mdout")
 	{
@@ -117,11 +286,6 @@ private:
 	void nand_data_w(offs_t offset, u64 data, u64 mem_mask);
 	void nand_ctrl_w(u8 data);
 
-	u32 ppc_r(offs_t offset, u32 mem_mask);
-	void ppc_w(offs_t offset, u32 data, u32 mem_mask);
-	void ppc_out_w(offs_t offset, u32 data, u32 mem_mask);
-	u32 ppc_in_r(offs_t offset);
-	TIMER_CALLBACK_MEMBER(ppc_frame);
 	void latch_w(u8 data);
 
 	void sub_w(u8 data);
@@ -143,6 +307,7 @@ private:
 	required_device<i2c_24c32_device> m_eeprom;
 	required_device<m66273_device> m_lcdc;
 	required_device<roland_esp4_device> m_esp;
+	required_device<vsynth_ppc_device> m_ppc;
 	required_shared_ptr<u64> m_sdram;
 	required_device<midi_port_device> m_mdout;
 
@@ -157,11 +322,6 @@ private:
 	u8 m_sub_message[4];
 	u8 m_sub_count;
 
-	emu_timer *m_ppc_timer;
-	u32 m_ppc_ctrl[2];
-	s32 m_ppc_peak[8];
-	u32 m_ppc_out_count;
-
 	u8 m_nand_ctrl;
 	u8 m_latch;
 	u16 m_porta;
@@ -172,8 +332,6 @@ void vsynth_state::machine_start()
 {
 	m_midi_rx_timer = timer_alloc(FUNC(vsynth_state::midi_rx_bit), this);
 	m_midi_tx_timer = timer_alloc(FUNC(vsynth_state::midi_tx_bit), this);
-	m_ppc_timer = timer_alloc(FUNC(vsynth_state::ppc_frame), this);
-	save_item(NAME(m_ppc_ctrl));
 	save_item(NAME(m_sub_message));
 	save_item(NAME(m_sub_count));
 	m_midi_rxd = 1;
@@ -194,10 +352,6 @@ void vsynth_state::machine_reset()
 {
 	m_nand_ctrl = 0;
 	m_sub_count = 4;
-	m_ppc_ctrl[0] = m_ppc_ctrl[1] = 0;
-	std::fill(std::begin(m_ppc_peak), std::end(m_ppc_peak), 0);
-	m_ppc_out_count = 0;
-	m_ppc_timer->adjust(attotime::from_hz(44100.0 / PPC_BLOCK), 0, attotime::from_hz(44100.0 / PPC_BLOCK));
 	m_latch = 0;
 	m_porta = 0;
 }
@@ -271,64 +425,6 @@ void vsynth_state::nand_ctrl_w(u8 data)
 	m_nand_ctrl = data;
 }
 
-
-u32 vsynth_state::ppc_r(offs_t offset, u32 mem_mask)
-{
-	switch (offset)
-	{
-	case 0x4002: return m_ppc_ctrl[0];
-	case 0x4003: return m_ppc_ctrl[1];
-	}
-	if (!machine().side_effects_disabled())
-		LOGMASKED(LOG_PPC, "%s: ppc read %05x & %08x\n", machine().describe_context(), 0x20000 + (offset << 2), mem_mask);
-	return 0;
-}
-
-void vsynth_state::ppc_w(offs_t offset, u32 data, u32 mem_mask)
-{
-	if (offset < 2)
-	{
-		if ((data ^ m_ppc_ctrl[offset & 1]) & ~0x60000000)
-			LOGMASKED(LOG_PPC, "%s: ppc control %d = %08x\n", machine().describe_context(), offset & 1, data);
-		COMBINE_DATA(&m_ppc_ctrl[offset & 1]);
-		return;
-	}
-	LOGMASKED(LOG_PPC, "%s: ppc write %05x = %08x & %08x\n", machine().describe_context(), 0x20000 + (offset << 2), data, mem_mask);
-}
-
-void vsynth_state::ppc_out_w(offs_t offset, u32 data, u32 mem_mask)
-{
-	const s32 sample = s32(data);
-	s32 &peak = m_ppc_peak[offset & 7];
-	peak = std::max(peak, sample < 0 ? -sample : sample);
-	m_ppc_out_count++;
-}
-
-u32 vsynth_state::ppc_in_r(offs_t offset)
-{
-	return 0;
-}
-
-// stand-in: a DMA request on each enabled channel every block of 32 frames
-TIMER_CALLBACK_MEMBER(vsynth_state::ppc_frame)
-{
-	if (BIT(m_ppc_ctrl[0], 29))
-	{
-		m_maincpu->dreq_w<0>(1);
-		m_maincpu->dreq_w<0>(0);
-	}
-	if (BIT(m_ppc_ctrl[0], 30))
-	{
-		m_maincpu->dreq_w<1>(1);
-		m_maincpu->dreq_w<1>(0);
-	}
-	if ((m_ppc_out_count & 0x3ffff) < 256 && m_ppc_out_count)
-	{
-		LOGMASKED(LOG_PPC, "ppc out %u peaks %08x %08x %08x %08x %08x %08x %08x %08x\n", m_ppc_out_count,
-				m_ppc_peak[0], m_ppc_peak[1], m_ppc_peak[2], m_ppc_peak[3], m_ppc_peak[4], m_ppc_peak[5], m_ppc_peak[6], m_ppc_peak[7]);
-		std::fill(std::begin(m_ppc_peak), std::end(m_ppc_peak), 0);
-	}
-}
 
 void vsynth_state::latch_w(u8 data)
 {
@@ -450,12 +546,12 @@ void vsynth_state::main_map(address_map &map)
 	map(0x04000000, 0x0400007f).lrw16(
 			NAME([this] (offs_t offset) -> u16 { if (!machine().side_effects_disabled()) LOGMASKED(LOG_USB, "%s: usb read %02x\n", machine().describe_context(), offset << 1); return 0; }),
 			NAME([this] (offs_t offset, u16 data) { LOGMASKED(LOG_USB, "%s: usb write %02x = %04x\n", machine().describe_context(), offset << 1, data); }));
-	map(0x08000000, 0x0800ffff).w(FUNC(vsynth_state::ppc_out_w));
-	map(0x08010000, 0x0801ffff).r(FUNC(vsynth_state::ppc_in_r));
-	map(0x08020000, 0x0803ffff).rw(FUNC(vsynth_state::ppc_r), FUNC(vsynth_state::ppc_w));
+	map(0x08000000, 0x0800ffff).w(m_ppc, FUNC(vsynth_ppc_device::out_w));
+	map(0x08010000, 0x0801ffff).r(m_ppc, FUNC(vsynth_ppc_device::in_r));
+	map(0x08020000, 0x0803ffff).rw(m_ppc, FUNC(vsynth_ppc_device::ctrl_r), FUNC(vsynth_ppc_device::ctrl_w));
 	map(0x0c000000, 0x0fffffff).ram().share(m_sdram);
 	map(0x10000000, 0x10003fff).r(m_esp, FUNC(roland_esp4_device::host_r));
-	map(0x10000000, 0x10003fff).lw8(NAME([this] (offs_t offset, u8 data) { if ((offset & 0x3fff) >= 0x2000) LOGMASKED(LOG_ESP, "%s: esp %04x = %02x\n", machine().describe_context(), offset, data); else LOGMASKED(LOG_ESP, "esp word %04x = %02x\n", offset, data); m_esp->host_w(offset, data); }));
+	map(0x10000000, 0x10003fff).lw8(NAME([this] (offs_t offset, u8 data) { m_ppc->update(); if ((offset & 0x3fff) >= 0x2000) LOGMASKED(LOG_ESP, "%s: esp %04x = %02x\n", machine().describe_context(), offset, data); else LOGMASKED(LOG_ESP, "esp word %04x = %02x\n", offset, data); m_esp->host_w(offset, data); }));
 	map(0x11000000, 0x11000000).w(FUNC(vsynth_state::latch_w));
 	map(0x12000000, 0x12000007).rw(FUNC(vsynth_state::nand_data_r), FUNC(vsynth_state::nand_data_w));
 	map(0x13000000, 0x13000000).w(FUNC(vsynth_state::nand_ctrl_w));
@@ -519,6 +615,15 @@ void vsynth_state::vsynth(machine_config &config)
 
 	ROLAND_ESP4(config, m_esp, 67.7376_MHz_XTAL);
 	m_esp->set_eram_size(0x40000);
+
+	VSYNTH_PPC(config, m_ppc, 67.7376_MHz_XTAL / 1536);
+	m_ppc->set_esp(m_esp);
+	m_ppc->dreq0_callback().set(m_maincpu, FUNC(sh7750r_device::dreq_w<0>));
+	m_ppc->dreq1_callback().set(m_maincpu, FUNC(sh7750r_device::dreq_w<1>));
+	m_ppc->add_route(0, "speaker", 1.0, 0);
+	m_ppc->add_route(1, "speaker", 1.0, 1);
+
+	SPEAKER(config, "speaker", 2).front();
 }
 
 
@@ -536,4 +641,4 @@ ROM_END
 } // anonymous namespace
 
 
-SYST( 2003, vsynth, 0, 0, vsynth_state::vsynth, vsynth, vsynth_state, empty_init, "Roland", "V-Synth", MACHINE_NOT_WORKING | MACHINE_NO_SOUND )
+SYST( 2003, vsynth, 0, 0, vsynth_state::vsynth, vsynth, vsynth_state, empty_init, "Roland", "V-Synth", MACHINE_NOT_WORKING )
