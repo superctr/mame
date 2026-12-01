@@ -43,17 +43,20 @@
     card switches.  Ports C/D/E: the SRX slot's ID EEPROM.  Ports E/H: I2C,
     the DIMM's SPD.
 
-    XV wave chip select 0: IC28 and IC33, 16 MB each, picked by WA24 when
-    IC33 is fitted (with IC42); IC28 alone answers both halves otherwise.
+    XV wave space (16-bit cells): 0000000-0ffffff chip select 0, IC28 and
+    IC33, 16 MB each, picked by WA24 when IC33 is fitted (with IC42), IC28
+    alone answering both halves otherwise; 3000000-3ffffff the SRX board.
 
-    Audio: XV SDO4-SDO6 to the AK4527B's DACs (SDO4 on the speaker), SDO7
-    to the TC9271 transmitter, SDO3 to the PPC; the XV's transmit/receive
-    ports carry the sends and returns of the ESP4.
+    Audio: XV SDO6 to the AK4527B's DAC 3, MIX OUT; SDO5 to DAC 2, DIRECT
+    OUT 1; SDO4 to DAC 1, DIRECT OUT 2; SDO7 to the TC9271 transmitter; SDO3
+    to the PPC.  The XV's transmit/receive ports carry the sends and returns
+    of the ESP4.
 
     TODO:
     - the ESP4 on the XV's send/return ports, and its frame clock
     - the PPC beyond its control words; USB; the panel CPU's answers
-    - the BA's SDRAM, the DIMM and the SRX slot on the XV's wave bus
+    - the BA's SDRAM and the DIMM on the XV's wave bus
+    - the SRX slot's ID EEPROM
 
     The boot program is not in Roland's updates.  A stand-in boot flash, our
     own code, loads B:\ROLAND\GPRO.PRG from the NAND, unpacks it to
@@ -63,6 +66,8 @@
 ****************************************************************************/
 
 #include "emu.h"
+
+#include "wavecard.h"
 
 #include "bus/midi/midi.h"
 #include "cpu/sh/sh3comn.h"
@@ -75,6 +80,7 @@
 #include "diserial.h"
 #include "emupal.h"
 #include "screen.h"
+#include "softlist_dev.h"
 #include "speaker.h"
 
 #define LOG_UNKNOWN (1U << 1)
@@ -152,6 +158,7 @@ public:
 		, m_xv(*this, "xv")
 		, m_esp(*this, "esp")
 		, m_panel(*this, "panel")
+		, m_srx(*this, "srx")
 		, m_waverom(*this, "waverom%u", 0U)
 		, m_config(*this, "CONFIG")
 	{
@@ -197,6 +204,7 @@ private:
 	required_device<roland_xv_device> m_xv;
 	required_device<roland_esp4_device> m_esp;
 	required_device<mc909_panel_device> m_panel;
+	required_device<roland_srx_slot_device> m_srx;
 	required_region_ptr_array<u16, 2> m_waverom;
 	required_ioport m_config;
 
@@ -445,6 +453,7 @@ void mc909_state::xv_wave_map(address_map &map)
 {
 	map.unmap_value_high();
 	map(0x00000000, 0x01ffffff).r(FUNC(mc909_state::wave_r));
+	map(0x03000000, 0x03ffffff).r(m_srx, FUNC(roland_srx_slot_device::read16));
 }
 
 void mc909_state::mc909(machine_config &config)
@@ -477,13 +486,22 @@ void mc909_state::mc909(machine_config &config)
 	m_lcdc->cse_callback().set([this] (int state) { m_maincpu->dreq_w<1>(!state); });
 	m_lcdc->lcdenb_callback().set([this] (int state) { m_lcdenb = state; });
 
-	SPEAKER(config, "speaker", 2).front();
+	SPEAKER(config, "mix", 2).front();
+	SPEAKER(config, "direct1", 2).front();
+	SPEAKER(config, "direct2", 2).front();
 
 	ROLAND_XV(config, m_xv, 16.9344_MHz_XTAL);
 	m_xv->set_addrmap(roland_xv_device::AS_WAVE, &mc909_state::xv_wave_map);
 	m_xv->int_callback().set_inputline(m_maincpu, 0);
-	m_xv->add_route(0, "speaker", 1.0, 0);
-	m_xv->add_route(1, "speaker", 1.0, 1);
+	m_xv->add_route(0, "direct2", 1.0, 0);
+	m_xv->add_route(1, "direct2", 1.0, 1);
+	m_xv->add_route(2, "direct1", 1.0, 0);
+	m_xv->add_route(3, "direct1", 1.0, 1);
+	m_xv->add_route(4, "mix", 1.0, 0);
+	m_xv->add_route(5, "mix", 1.0, 1);
+
+	ROLAND_SRX_SLOT(config, m_srx, 0).set_image_names("srx", "srx").set_open(0xffff);
+	SOFTWARE_LIST(config, "srx_list").set_original("roland_srx");
 
 	ROLAND_ESP4(config, m_esp, 67.7376_MHz_XTAL);
 	m_esp->set_eram_size(0x40000);
@@ -518,4 +536,4 @@ ROM_END
 } // anonymous namespace
 
 
-SYST( 2002, mc909, 0, 0, mc909_state::mc909, mc909, mc909_state, empty_init, "Roland", "MC-909 Sampling Groovebox", MACHINE_NOT_WORKING | MACHINE_NO_SOUND )
+SYST( 2002, mc909, 0, 0, mc909_state::mc909, mc909, mc909_state, empty_init, "Roland", "MC-909 Sampling Groovebox", MACHINE_NOT_WORKING )
