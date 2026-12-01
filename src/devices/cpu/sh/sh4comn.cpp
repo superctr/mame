@@ -1469,7 +1469,7 @@ void sh4_base_device::wtcsr_w(offs_t offset, uint16_t data, uint16_t mem_mask)
 
 attotime sh4_base_device::wdt_period() const
 {
-	static const u16 divider[8] = { 32, 64, 128, 256, 512, 1024, 4096, 16384 };
+	static const u16 divider[8] = { 32, 64, 128, 256, 512, 1024, 2048, 4096 };
 	return attotime::from_ticks(divider[m_wtcsr & 7], m_pm_clock ? m_pm_clock : 50000000);
 }
 
