@@ -261,13 +261,14 @@ void sh34_base_device::sh4_dreq_w(int channel, int state)
 	if (!state)
 		return;
 
-	if (m_cpu_type != CPU_TYPE_SH4 && channel < 2)
-	{
-		const uint32_t chcr = channel ? m_chcr1 : m_chcr0;
-		if ((chcr & SH3_CHCR_DS) && old)
-			return;
-	}
+	if (channel < 2 && dreq_edge(channel ? m_chcr1 : m_chcr0) && old)
+		return;
 	sh4_dmac_check(channel);
+}
+
+bool sh34_base_device::dreq_edge(uint32_t chcr) const
+{
+	return chcr & (m_cpu_type == CPU_TYPE_SH4 ? CHCR_DS : SH3_CHCR_DS);
 }
 
 void sh34_base_device::sh3_dma_unit(int channel)
@@ -330,7 +331,7 @@ void sh34_base_device::sh4_dmac_check(int channel)
 			return;
 		if (!m_dma_timer_active[channel] && !(chcr & CHCR_TE) && !(m_dmaor & (DMAOR_AE | DMAOR_NMIF)))
 		{
-			if (rs < 2 && m_cpu_type != CPU_TYPE_SH4 && (chcr & SH3_CHCR_DS))
+			if (rs < 2 && channel < 2 && dreq_edge(chcr) && (m_cpu_type != CPU_TYPE_SH4 || !(chcr & CHCR_TM)))
 				sh3_dma_unit(channel);
 			else if (rs > 3 || rs < 2)
 				sh4_dma_transfer(channel, 1, chcr, &sar, &dar, &dmatcr);

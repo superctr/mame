@@ -423,6 +423,7 @@ protected:
 	void sh4_dmac_check(int channel);
 	void sh4_dreq_w(int channel, int state);
 	void sh3_dma_unit(int channel);
+	bool dreq_edge(uint32_t chcr) const;
 	uint32_t sar0_r(offs_t offset, uint32_t mem_mask);
 	void sar0_w(offs_t offset, uint32_t data, uint32_t mem_mask);
 	uint32_t dar0_r(offs_t offset, uint32_t mem_mask);
