@@ -2508,8 +2508,19 @@ if opt_tool(CPUS, "V810") then
 end
 
 --------------------------------------------------
--- NEC V850, disassembler only
+-- NEC V850
+--@src/devices/cpu/v850/v850.h,CPUS["V850"] = true
+--@src/devices/cpu/v850/upd703111a.h,CPUS["V850"] = true
 --------------------------------------------------
+
+if CPUS["V850"] then
+	files {
+		MAME_DIR .. "src/devices/cpu/v850/v850.cpp",
+		MAME_DIR .. "src/devices/cpu/v850/v850.h",
+		MAME_DIR .. "src/devices/cpu/v850/upd703111a.cpp",
+		MAME_DIR .. "src/devices/cpu/v850/upd703111a.h",
+	}
+end
 
 if opt_tool(CPUS, "V850") then
 	table.insert(disasm_files , MAME_DIR .. "src/devices/cpu/v850/v850dasm.cpp")
