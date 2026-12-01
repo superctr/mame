@@ -37,6 +37,8 @@ public:
 	void run_frame();
 
 protected:
+	roland_esp_device(const machine_config &mconfig, device_type type, const char *tag, device_t *owner, u32 clock);
+
 	// device_t implementation
 	virtual void device_start() override ATTR_COLD;
 	virtual void device_reset() override ATTR_COLD;
@@ -215,6 +217,13 @@ protected:
 	int m_icount;
 };
 
+class roland_esp4_device : public roland_esp_device
+{
+public:
+	roland_esp4_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
+};
+
 DECLARE_DEVICE_TYPE(ROLAND_ESP, roland_esp_device)
+DECLARE_DEVICE_TYPE(ROLAND_ESP4, roland_esp4_device)
 
 #endif // MAME_SOUND_ROLAND_ESP_H

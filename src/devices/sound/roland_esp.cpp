@@ -32,9 +32,20 @@
 #include "roland_espd.h"
 
 DEFINE_DEVICE_TYPE(ROLAND_ESP, roland_esp_device, "roland_esp", "Roland ESP")
+DEFINE_DEVICE_TYPE(ROLAND_ESP4, roland_esp4_device, "roland_esp4", "Roland ESP4 (TC223C080)")
 
 roland_esp_device::roland_esp_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
-	: cpu_device(mconfig, ROLAND_ESP, tag, owner, clock)
+	: roland_esp_device(mconfig, ROLAND_ESP, tag, owner, clock)
+{
+}
+
+roland_esp4_device::roland_esp4_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
+	: roland_esp_device(mconfig, ROLAND_ESP4, tag, owner, clock)
+{
+}
+
+roland_esp_device::roland_esp_device(const machine_config &mconfig, device_type type, const char *tag, device_t *owner, u32 clock)
+	: cpu_device(mconfig, type, tag, owner, clock)
 	, m_program_config("program", ENDIANNESS_BIG, 32, 11, -2, address_map_constructor(FUNC(roland_esp_device::program_map), this))
 	, m_dint0_cb(*this)
 	, m_dint1_cb(*this)
