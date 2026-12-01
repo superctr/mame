@@ -867,6 +867,7 @@ void v850e1_device::execute_ext(u16 op, u16 op2)
 			if (op2 == 0x0140)
 			{
 				// RETI
+				const bool maskable = !(m_psw & (PSW_EP | PSW_NP));
 				if ((m_psw & PSW_EP) || !(m_psw & PSW_NP))
 				{
 					m_pc = m_eipc & ~1U;
@@ -877,7 +878,8 @@ void v850e1_device::execute_ext(u16 op, u16 op2)
 					m_pc = m_fepc & ~1U;
 					m_psw = m_fepsw;
 				}
-				returned_from_interrupt();
+				if (maskable)
+					returned_from_interrupt();
 			}
 			else if (op2 == 0x0144)
 			{

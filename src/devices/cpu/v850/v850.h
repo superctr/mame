@@ -62,7 +62,7 @@ protected:
 	void set_nmi(int n, bool active);
 	// called when a maskable interrupt is taken, so the controller can track what is in service
 	virtual void maskable_acknowledged(u16 code) { }
-	// called by RETI, so the controller can release the level in service
+	// called by RETI from a maskable interrupt, so the controller can release the level in service
 	virtual void returned_from_interrupt() { }
 
 	address_space_config m_program_config;
