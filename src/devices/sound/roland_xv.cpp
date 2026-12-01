@@ -4,7 +4,7 @@
 
     Roland XV tone generator (TC223C660CF-503, RA08-503)
 
-    - XV-5080 (two chips, linked), SD-80, SD-90, Fantom
+    - XV-5080 (two chips, linked), SD-80, SD-90, Fantom, MC-909
     - 64 voices; 8-bit DPCM or 16-bit linear samples at 28-bit addresses
     - per voice: four-point interpolation, state-variable filter, Q15
       amplitude, six sends; ramped cutoff, resonance, amplitude, pitch
@@ -14,7 +14,8 @@
       64-word parameter bank
     - FIFO transfer engine onto the wave space
     - panel scanner (64 switches, LEDs) and character LCD port
-    - five serial stereo outputs and a link to a second chip
+    - five serial stereo outputs; a link to a second chip or, with SYNC,
+      to an outside processor
 
     TODO:
     - which of the filter's integrators moves first; types 0-6 and the
@@ -77,6 +78,9 @@ roland_xv_device::roland_xv_device(const machine_config &mconfig, const char *ta
 	, m_switch_callback(*this, 0)
 	, m_led_callback(*this)
 	, m_lcd_callback(*this)
+	, m_link_out_cb(*this)
+	, m_link_in_cb(*this, 0)
+	, m_sync_cb(*this)
 	, m_stream(nullptr)
 	, m_scan_timer(nullptr)
 	, m_stream_timer(nullptr)
@@ -255,6 +259,7 @@ void roland_xv_device::device_reset()
 	m_transfers_stale = true;
 	m_io_transmit_count = 0;
 	m_io_receive_count = 0;
+	m_io_primary_count = 0;
 	std::fill(std::begin(m_io_out), std::end(m_io_out), -1);
 	m_io_stale = true;
 	std::fill(std::begin(m_out), std::end(m_out), 0);
@@ -358,6 +363,7 @@ void roland_xv_device::decode_io()
 	m_io_stale = false;
 	m_io_transmit_count = 0;
 	m_io_receive_count = 0;
+	m_io_primary_count = 0;
 	std::fill(std::begin(m_io_out), std::end(m_io_out), -1);
 	int transmit = 0, receive = 0, primary = 0;
 	int strobes[SERIAL_OUTS] = { 0 };
@@ -386,6 +392,7 @@ void roland_xv_device::decode_io()
 			{
 				m_io_receive[m_io_receive_count++] = io_receive{ u16(IBUS_TRANSPORT + receive), s16(word == IO_RECEIVE ? primary++ : -1) };
 				receive = (receive + 1) & (IBUS_SERIAL_CELLS - 1);
+				m_io_primary_count = primary;
 			}
 			else if (word == IO_SDO3 || (word >= IO_SDO4 && word <= IO_SDO7 && !(word & 0x0f)))
 			{
@@ -425,7 +432,19 @@ void roland_xv_device::exchange()
 		decode_io();
 	if (!m_link)
 	{
-		serial_in(nullptr, 0);
+		if (m_link_in_cb.isunset())
+		{
+			serial_in(nullptr, 0);
+			return;
+		}
+		s32 theirs[IORAM_WORDS];
+		for (int n = 0; n < m_io_transmit_count; n++)
+			m_link_out_cb(n, m_bus[m_io_transmit[n] - IBUS_MIX]);
+		m_sync_cb(0);
+		m_sync_cb(1);
+		for (int n = 0; n < m_io_primary_count; n++)
+			theirs[n] = s32(m_link_in_cb(n));
+		serial_in(theirs, m_io_primary_count);
 		return;
 	}
 	if (m_link->m_io_stale)

@@ -222,6 +222,10 @@ public:
 
 	template <typename T> void set_link(T &&tag) { m_link.set_tag(std::forward<T>(tag)); }
 
+	auto link_out_callback() { return m_link_out_cb.bind(); }
+	auto link_in_callback() { return m_link_in_cb.bind(); }
+	auto sync_callback() { return m_sync_cb.bind(); }
+
 	u32 internal_clock() const { return clock() * 2; }
 	u32 sample_rate() const { return internal_clock() / CLOCKS_PER_SAMPLE; }
 
@@ -396,6 +400,9 @@ private:
 	devcb_read64 m_switch_callback;
 	devcb_write8 m_led_callback;
 	devcb_write8 m_lcd_callback;
+	devcb_write32 m_link_out_cb;
+	devcb_read32 m_link_in_cb;
+	devcb_write_line m_sync_cb;
 	sound_stream *m_stream;
 	emu_timer *m_scan_timer;
 	emu_timer *m_stream_timer;
@@ -452,6 +459,7 @@ private:
 	int m_io_transmit_count;
 	io_receive m_io_receive[IORAM_WORDS];
 	int m_io_receive_count;
+	int m_io_primary_count;
 	s16 m_io_out[OUTPUTS];
 	bool m_io_stale;
 	s32 m_out[OUTPUTS];
