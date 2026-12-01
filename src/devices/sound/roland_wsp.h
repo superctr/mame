@@ -4,9 +4,11 @@
 
     Roland WSP (T6TZ3AFG-0001, T6TZ3XBG-0001)
 
-    Two XV-family cores behind two 512-byte host windows (+000, +200):
-    per core a 1536-row DSP program, 192 ERAM transfer records, 64
-    parameters and a 64-voice register file; one shared external RAM.
+    - two XV-family cores behind two 512-byte host windows (+000, +200)
+    - per core: 1536 DSP rows a sample, 192 22-bit ERAM records, 64
+      parameters, 64 voices taking their input from the mix cells
+    - one external RAM of 2^21 cells shared by both cores
+    - serial pins SD0-SD7 configured by core 0's words 0x40-0x5f
 
 ***************************************************************************/
 
@@ -15,13 +17,39 @@
 
 #pragma once
 
-class roland_wsp_device : public device_t
+#include "roland_xv.h"
+
+class roland_wsp_core_device : public roland_xv_device
 {
 public:
-	static constexpr unsigned ROWS = 1536;
-	static constexpr unsigned RECORDS = 192;
-	static constexpr unsigned VOICES = 64;
+	static constexpr int ROWS = 1536;
+	static constexpr int ROW_SLOTS = 1536;
+	static constexpr int ERAM_BITS = 21;
+	static constexpr int STATIC_LINKS = (IBUS_MIX - IBUS_STATIC) / 2;
+	static constexpr int PINS = 8;
 
+	roland_wsp_core_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
+
+	void set_shared(s32 *eram, roland_wsp_core_device *peer) { m_eram_cells = eram; m_peer = peer; }
+
+protected:
+	virtual void device_start() override ATTR_COLD;
+
+	virtual void serial_out() override;
+	virtual void before_frames() override;
+	virtual void row_written(int n, u16 w0, u16 w1) override;
+
+private:
+	void snapshot();
+
+	roland_wsp_core_device *m_peer;
+	s32 m_static_out[STATIC_LINKS];
+	s32 m_high[0x40];
+};
+
+class roland_wsp_device : public device_t, public device_mixer_interface
+{
+public:
 	roland_wsp_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
 
 	auto int_callback() { return m_int_cb.bind(); }
@@ -29,35 +57,30 @@ public:
 	u16 host_r(offs_t offset, u16 mem_mask = ~0);
 	void host_w(offs_t offset, u16 data, u16 mem_mask = ~0);
 
-	static constexpr feature_type unemulated_features() { return feature::SOUND; }
+	static constexpr feature_type imperfect_features() { return feature::SOUND; }
 
 protected:
+	virtual void device_add_mconfig(machine_config &config) override ATTR_COLD;
 	virtual void device_start() override ATTR_COLD;
 	virtual void device_reset() override ATTR_COLD;
 
 private:
-	struct core
-	{
-		u16 reg[0x100];
-		u16 addr;
-		u16 latch;
-		u16 enable;
-		u16 pending;
-		u16 voice[VOICES][0xa0];
-		u32 param[64];
-	};
+	static bool paired(unsigned word);
+	void core_int(int c, int state);
+	void core_w(int c, unsigned word, u16 data);
+	u16 core_r(int c, unsigned word);
 
-	void space_w(int c, u16 data);
-	u16 space_r(int c);
-	void update_int();
-
+	required_device_array<roland_wsp_core_device, 2> m_core;
 	devcb_write_line m_int_cb;
-	memory_share_array_creator<u16, 2> m_pram;
-	memory_share_array_creator<u32, 2> m_records;
-	memory_share_array_creator<u16, 2> m_space4000;
-	core m_core[2];
+	std::unique_ptr<s32[]> m_eram;
+	bool m_int[2];
+	s16 m_pending_word[2];
+	u16 m_pending_data[2];
+	s16 m_high_word[2];
+	u16 m_high_data[2];
 };
 
+DECLARE_DEVICE_TYPE(ROLAND_WSP_CORE, roland_wsp_core_device)
 DECLARE_DEVICE_TYPE(ROLAND_WSP, roland_wsp_device)
 
 #endif // MAME_SOUND_ROLAND_WSP_H
