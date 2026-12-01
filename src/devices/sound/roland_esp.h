@@ -18,6 +18,7 @@ public:
 	static constexpr u32 MEMORY_SIZE = 256;
 	static constexpr u32 ERAM_SIZE = 0x80000;
 	static constexpr u32 SERIAL_WORDS = 0x70;
+	static constexpr u32 CONVERTER_OUT = 0xe0;
 
 	roland_esp_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
 

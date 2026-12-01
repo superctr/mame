@@ -11,8 +11,9 @@
  *   or at the clock the board sets
  * - per core 256 words of circular data memory and two 30-bit accumulators read three clocks late
  * - shared: 256 words of circular memory, which carry the serial audio in (00-6e) and out
- *   (80-de to the next chip's 00-5e, e8 and ec to a converter), eight coefficient registers,
- *   a mailbox, and up to 512K words of external delay memory driven by core 1
+ *   (80-de to the next chip's 00-5e; e0-ef to the converters, silent while 2001 bit 7 is set),
+ *   eight coefficient registers, a mailbox, and up to 512K words of external delay memory
+ *   driven by core 1
  * - host port, eight bits wide: 0000-0fff core 0's program, 1000-1fff core 1's, 2000-2007 the
  *   configuration registers; the fourth byte of a word commits it
  * - DINT0 a level and DINT1 a pulse, set by either core
@@ -23,6 +24,7 @@
  * - the external-memory schedules of 2003 bits 6:5 = 11 and 2005 bit 4
  * - the read register's sub-word states during a transfer
  * - the registers' and memories' power-on state
+ * - whether 2001 bit 7 silences the converters' inputs too, and from which clock
  */
 
 #include "emu.h"
@@ -787,8 +789,9 @@ void roland_esp_device::end_frame()
 		m_dint0_cb(level);
 	m_dint0 = level;
 	const bool rotated = m_rotation_clock && m_rotation_clock < m_frame && !BIT(m_reg[1], 6);
+	const u32 sent = BIT(m_reg[1], 7) ? CONVERTER_OUT - 0x80 : SERIAL_WORDS;
 	for (u32 word = 0; word < SERIAL_WORDS; word++)
-		m_serial_out[word] = m_shared[u8(0x80 + word + rotated + m_shared_pos)];
+		m_serial_out[word] = word < sent ? m_shared[u8(0x80 + word + rotated + m_shared_pos)] : 0;
 	if (m_serial_connected)
 		m_shared[u8(0x5f + rotated + m_shared_pos)] = m_serial_in[0x5f];
 	m_pc[0] = m_pc[1] = 0;
