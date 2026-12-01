@@ -11,8 +11,9 @@
     - IC53 TC58256AFT NAND flash, 32 MB: the internal disk (B:), program file
       and user data
     - IC27 TC223C660CF-503 XV tone generator; IC28 128 Mbit wave ROM (not
-      dumped); IC20/IC24 SDRAM and a DIMM slot as wave RAM; IC25 effect DRAM
-    - IC22 TC223C080AF-101 ESP4, effects; IC37 LC324260 DRAM, 256K x 16
+      dumped), IC33 a second wave ROM position (not fitted); IC20/IC24 SDRAM
+      and a DIMM slot as wave RAM; IC37 LC324260 effect DRAM
+    - IC22 TC223C080AF-101 ESP4, effects; IC23 GM71V18163 DRAM
     - IC4 TC200E06 "PPC", IC21 TC200E1005AF-11 "BA" gate arrays
     - IC49 M66273FP LCD controller, 320 x 240
     - IC36 M66291GP USB function controller
@@ -21,44 +22,69 @@
 
     Panel sheet:
     - IC2 HD6433061G43 (H8/3061, mask ROM, not dumped): panel, pads, sliders,
-      D Beam
+      D Beam, on the main CPU's SCIF
     - IC20 SSC1080F0B key scan gate array
 
     00000000-001fffff  boot flash (area 0)
     00800000-00803fff  ESP4 host port (area 0, 8 bits)
-    08020000, 08040000 PPC (area 2, 32 bits)
+    08000000-0803ffff  PPC (area 2, 32 bits)
+    08040000-0804000b  BA: index, indexed register, 512-byte buffer port
     0c000000-0cffffff  SDRAM (area 3)
-    10000000-1000000f  latch, IRQ status (area 4)
-    18000000-180000ff  XV host registers (area 6, 16 bits)
+    10000000           NAND/SmartMedia control latch (area 4)
+    10000004           NAND data
+    10000008           SmartMedia data
+    1000000c           output latch: mic switch, input select, converter resets
+    14000000-14007fff  LCD controller (area 5)
+    18000000-180001ff  XV host registers (area 6)
     18200200-1820027f  M66291 USB controller (area 6)
-    Ports C/D: the NAND; ports E/H: I2C (the DIMM's SPD)
+
+    IRQ0 XV, IRQ1 PPC, IRQ2 USB; DREQ0 PPC, DREQ1 LCD controller.
+    SCI: MIDI.  SCIF: the panel CPU.  Port J: NAND and SmartMedia ready,
+    card switches.  Ports C/D/E: the SRX slot's ID EEPROM.  Ports E/H: I2C,
+    the DIMM's SPD.
+
+    XV wave chip select 0: IC28 and IC33, 16 MB each, picked by WA24 when
+    IC33 is fitted (with IC42); IC28 alone answers both halves otherwise.
+
+    Audio: XV SDO4-SDO6 to the AK4527B's DACs (SDO4 on the speaker), SDO7
+    to the TC9271 transmitter, SDO3 to the PPC; the XV's transmit/receive
+    ports carry the sends and returns of the ESP4.
 
     TODO:
-    - the interrupt at INTEVT 0x320 that MAME's SH-3 raises once the
-      program has set up its devices; nothing registered takes it
-    - the XV, PPC, BA, NAND, LCD, USB, panel CPU, converters
+    - the ESP4 on the XV's send/return ports, and its frame clock
+    - the PPC beyond its control words; USB; the panel CPU's answers
+    - the BA's SDRAM, the DIMM and the SRX slot on the XV's wave bus
 
-    The boot program is not in Roland's updates.  It loads B:\ROLAND\GPRO.PRG,
-    an LZ98L016 image, to 8c010000, enters it at 8c010040 and dispatches
-    interrupts to handlers the program registers by TRAPA #35.  The driver
-    unpacks the update's file into SDRAM; a stand-in boot flash, our own code,
-    does the rest.
+    The boot program is not in Roland's updates.  A stand-in boot flash, our
+    own code, loads B:\ROLAND\GPRO.PRG from the NAND, unpacks it to
+    8c010000, enters it at 8c010040 and dispatches interrupts to the handlers
+    the program registers by TRAPA #35.
 
 ****************************************************************************/
 
 #include "emu.h"
 
+#include "bus/midi/midi.h"
 #include "cpu/sh/sh3comn.h"
 #include "cpu/sh/sh4.h"
+#include "machine/nandflash.h"
 #include "sound/roland_esp.h"
+#include "sound/roland_xv.h"
+#include "video/m66273.h"
 
+#include "diserial.h"
+#include "emupal.h"
+#include "screen.h"
 #include "speaker.h"
-
-#include "multibyte.h"
 
 #define LOG_UNKNOWN (1U << 1)
 #define LOG_ESP     (1U << 2)
 #define LOG_PORT    (1U << 3)
+#define LOG_NAND    (1U << 4)
+#define LOG_PPC     (1U << 5)
+#define LOG_USB     (1U << 6)
+#define LOG_PANEL   (1U << 7)
+#define LOG_LATCH   (1U << 8)
 
 #define VERBOSE (0)
 #include "logmacro.h"
@@ -66,82 +92,173 @@
 
 namespace {
 
+class mc909_panel_device : public device_t, public device_serial_interface
+{
+public:
+	mc909_panel_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
+
+	auto txd_callback() { return m_txd_cb.bind(); }
+
+protected:
+	virtual void device_start() override ATTR_COLD;
+	virtual void device_reset() override ATTR_COLD;
+
+	virtual void rcv_complete() override;
+
+private:
+	devcb_write_line m_txd_cb;
+};
+
+} // anonymous namespace
+
+DEFINE_DEVICE_TYPE_PRIVATE(MC909_PANEL, mc909_panel_device, mc909_panel_device, "mc909_panel", "Roland MC-909 panel CPU (stand-in)")
+
+namespace {
+
+mc909_panel_device::mc909_panel_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
+	: device_t(mconfig, MC909_PANEL, tag, owner, clock)
+	, device_serial_interface(mconfig, *this)
+	, m_txd_cb(*this)
+{
+}
+
+void mc909_panel_device::device_start()
+{
+	set_data_frame(1, 8, PARITY_NONE, STOP_BITS_1);
+	set_rate(clock());
+}
+
+void mc909_panel_device::device_reset()
+{
+	m_txd_cb(1);
+}
+
+void mc909_panel_device::rcv_complete()
+{
+	receive_register_extract();
+	const u8 data = get_received_char();
+	LOGMASKED(LOG_PANEL, "panel <- %02x\n", data);
+}
+
+
 class mc909_state : public driver_device
 {
 public:
 	mc909_state(const machine_config &mconfig, device_type type, const char *tag)
 		: driver_device(mconfig, type, tag)
 		, m_maincpu(*this, "maincpu")
+		, m_nand(*this, "nand")
+		, m_lcdc(*this, "lcdc")
+		, m_xv(*this, "xv")
 		, m_esp(*this, "esp")
-		, m_sdram(*this, "sdram")
-		, m_program(*this, "program")
+		, m_panel(*this, "panel")
+		, m_waverom(*this, "waverom%u", 0U)
+		, m_config(*this, "CONFIG")
 	{
 	}
 
 	void mc909(machine_config &config) ATTR_COLD;
 
 protected:
+	virtual void machine_start() override ATTR_COLD;
 	virtual void machine_reset() override ATTR_COLD;
 
 private:
 	void main_map(address_map &map) ATTR_COLD;
 	void io_map(address_map &map) ATTR_COLD;
+	void xv_wave_map(address_map &map) ATTR_COLD;
+
+	void lcd_palette(palette_device &palette) const ATTR_COLD;
+	u32 screen_update(screen_device &screen, bitmap_ind16 &bitmap, const rectangle &cliprect);
+
+	u16 wave_r(offs_t offset);
 
 	u8 esp_r(offs_t offset);
 	void esp_w(offs_t offset, u8 data);
+	void ctrl_w(u8 data);
+	u8 nand_r();
+	void nand_w(u8 data);
+	void latch_w(u8 data);
+	u32 ppc_r(offs_t offset, u32 mem_mask);
+	void ppc_w(offs_t offset, u32 data, u32 mem_mask);
+	u32 ba_r(offs_t offset);
+	void ba_w(offs_t offset, u32 data);
+	u16 usb_r(offs_t offset);
+	void usb_w(offs_t offset, u16 data);
 	u64 unknown_r(offs_t offset, u64 mem_mask);
 	void unknown_w(offs_t offset, u64 data, u64 mem_mask);
 	u64 port_r(offs_t offset, u64 mem_mask);
 	void port_w(offs_t offset, u64 data, u64 mem_mask);
-
-	void load_program();
+	u64 portj_r();
 
 	required_device<sh7709_device> m_maincpu;
+	required_device<toshiba_tc58256aft_device> m_nand;
+	required_device<m66273_device> m_lcdc;
+	required_device<roland_xv_device> m_xv;
 	required_device<roland_esp4_device> m_esp;
-	required_shared_ptr<u64> m_sdram;
-	required_region_ptr<u8> m_program;
+	required_device<mc909_panel_device> m_panel;
+	required_region_ptr_array<u16, 2> m_waverom;
+	required_ioport m_config;
+
+	u8 m_ctrl;
+	u8 m_latch;
+	int m_lcdenb;
+	u32 m_ppc[0x40];
+	std::unique_ptr<u32[]> m_smpl;
+	u32 m_ba_index;
+	u32 m_ba_reg[16];
+	u32 m_ba_buf[128];
+	u32 m_ba_pos;
 };
 
-void mc909_state::load_program()
+void mc909_state::machine_start()
 {
-	// HLE of the undumped boot program: unpack the program file into SDRAM
-	constexpr u32 HEADER = 0x44, WINDOW = 0x1000, LOAD = 0x10040;
-	const u8 *src = &m_program[0];
-	const u32 size = get_u32be(src + 0x20);
-	u8 window[WINDOW];
-	std::fill(std::begin(window), std::end(window), 0);
-	u32 wpos = WINDOW - 18, in = HEADER, out = 0;
-	const u32 limit = m_program.bytes();
-	auto emit = [&] (u8 b)
-	{
-		const u32 a = LOAD + out++;
-		const int shift = (7 - (a & 7)) * 8;
-		m_sdram[a >> 3] = (m_sdram[a >> 3] & ~(u64(0xff) << shift)) | (u64(b) << shift);
-		window[wpos] = b;
-		wpos = (wpos + 1) & (WINDOW - 1);
-	};
-	while (out < size && in < limit)
-	{
-		const u8 flags = src[in++];
-		for (int bit = 0; bit < 8 && out < size && in < limit; bit++)
-		{
-			if (BIT(flags, bit))
-				emit(src[in++]);
-			else
-			{
-				const u8 lo = src[in], hi = src[in + 1];
-				in += 2;
-				const u32 start = lo | (hi & 0xf0) << 4;
-				for (u32 n = 0; n < (hi & 0x0f) + 3u; n++)
-					emit(window[(start + n) & (WINDOW - 1)]);
-			}
-		}
-	}
+	save_item(NAME(m_ctrl));
+	save_item(NAME(m_latch));
+	save_item(NAME(m_lcdenb));
+	save_item(NAME(m_ppc));
+	m_smpl = std::make_unique<u32[]>(0x1000000 / 4);
+	save_pointer(NAME(m_smpl), 0x1000000 / 4);
+	save_item(NAME(m_ba_index));
+	save_item(NAME(m_ba_reg));
+	save_item(NAME(m_ba_buf));
+	save_item(NAME(m_ba_pos));
+	m_lcdenb = 0;
 }
 
 void mc909_state::machine_reset()
 {
-	load_program();
+	m_ctrl = 0;
+	m_latch = 0;
+	std::fill(std::begin(m_ppc), std::end(m_ppc), 0);
+	m_ba_index = 0;
+	std::fill(std::begin(m_ba_reg), std::end(m_ba_reg), 0);
+	m_ba_pos = 0;
+}
+
+void mc909_state::lcd_palette(palette_device &palette) const
+{
+	for (int i = 0; i < m66273_device::LEVELS; i++)
+	{
+		const int level = 0xff * (m66273_device::LEVELS - 1 - i) / (m66273_device::LEVELS - 1);
+		palette.set_pen_color(i, rgb_t(level, level, level));
+	}
+}
+
+u32 mc909_state::screen_update(screen_device &screen, bitmap_ind16 &bitmap, const rectangle &cliprect)
+{
+	if (!m_lcdenb)
+	{
+		bitmap.fill(0, cliprect);
+		return 0;
+	}
+	return m_lcdc->screen_update(screen, bitmap, cliprect);
+}
+
+u16 mc909_state::wave_r(offs_t offset)
+{
+	const int chip = BIT(m_config->read(), 0) ? BIT(offset, 23) : 0;
+	return m_waverom[chip][offset & 0x7fffff];
 }
 
 u8 mc909_state::esp_r(offs_t offset)
@@ -151,9 +268,124 @@ u8 mc909_state::esp_r(offs_t offset)
 
 void mc909_state::esp_w(offs_t offset, u8 data)
 {
-	if ((offset & 0x3fff) >= 0x2000)
-		LOGMASKED(LOG_ESP, "%s: esp %04x = %02x\n", machine().describe_context(), offset, data);
+	LOGMASKED(LOG_ESP, "%.4f %s: esp %04x = %02x\n", machine().time().as_double(), machine().describe_context(), offset, data);
 	m_esp->host_w(offset, data);
+}
+
+void mc909_state::ctrl_w(u8 data)
+{
+	if ((data ^ m_ctrl) & 0xf0)
+		LOGMASKED(LOG_NAND, "%s: smartmedia control %x\n", machine().describe_context(), data >> 4);
+	m_ctrl = data;
+}
+
+u8 mc909_state::nand_r()
+{
+	if (machine().side_effects_disabled() || !BIT(m_ctrl, 0))
+		return 0xff;
+	return m_nand->data_r();
+}
+
+void mc909_state::nand_w(u8 data)
+{
+	if (!BIT(m_ctrl, 0))
+		return;
+	if (m_ctrl & 6)
+		LOGMASKED(LOG_NAND, "%s: nand %x <- %02x\n", machine().describe_context(), m_ctrl & 0xf, data);
+	if (BIT(m_ctrl, 2))
+		m_nand->command_w(data);
+	else if (BIT(m_ctrl, 1))
+		m_nand->address_w(data);
+	else
+		m_nand->data_w(data);
+}
+
+void mc909_state::latch_w(u8 data)
+{
+	if (data != m_latch)
+		LOGMASKED(LOG_LATCH, "%s: latch %02x\n", machine().describe_context(), data);
+	m_latch = data;
+}
+
+u32 mc909_state::ppc_r(offs_t offset, u32 mem_mask)
+{
+	if (!machine().side_effects_disabled())
+		LOGMASKED(LOG_PPC, "%s: ppc read %05x & %08x\n", machine().describe_context(), offset << 2, mem_mask);
+	return m_ppc[offset & 0x3f];
+}
+
+void mc909_state::ppc_w(offs_t offset, u32 data, u32 mem_mask)
+{
+	LOGMASKED(LOG_PPC, "%s: ppc write %05x = %08x & %08x\n", machine().describe_context(), offset << 2, data, mem_mask);
+	COMBINE_DATA(&m_ppc[offset & 0x3f]);
+}
+
+u32 mc909_state::ba_r(offs_t offset)
+{
+	switch (offset)
+	{
+	case 1:
+		if (m_ba_index == 10)
+			return 0;
+		if (!machine().side_effects_disabled())
+			LOGMASKED(LOG_PPC, "%s: ba read reg %x\n", machine().describe_context(), m_ba_index);
+		return m_ba_reg[m_ba_index & 15];
+	case 2:
+		if (machine().side_effects_disabled())
+			return m_ba_buf[m_ba_pos & 127];
+		return m_ba_buf[m_ba_pos++ & 127];
+	}
+	return 0;
+}
+
+void mc909_state::ba_w(offs_t offset, u32 data)
+{
+	switch (offset)
+	{
+	case 0:
+		m_ba_index = data & 15;
+		break;
+	case 1:
+		if (m_ba_index != 8 && m_ba_index != 10)
+			LOGMASKED(LOG_PPC, "%s: ba reg %x = %08x\n", machine().describe_context(), m_ba_index, data);
+		m_ba_reg[m_ba_index] = data;
+		if (m_ba_index == 8)
+		{
+			const u32 base = (data & 0xfffe00) >> 2;
+			if ((data & 0xff000000) != 0x17000000)
+				LOGMASKED(LOG_PPC, "%s: ba command %x at %08x\n", machine().describe_context(), m_ba_reg[10], data);
+			m_ba_pos = 0;
+			switch (m_ba_reg[10])
+			{
+			case 1:
+				for (int i = 0; i < 128; i++)
+					m_ba_buf[i] = (data & 0xff000000) == 0x17000000 ? m_smpl[base + i] : 0xffffffff;
+				break;
+			case 3:
+				if ((data & 0xff000000) == 0x17000000)
+					std::copy_n(m_ba_buf, 128, &m_smpl[base]);
+				break;
+			}
+		}
+		break;
+	case 2:
+		m_ba_buf[m_ba_pos++ & 127] = data;
+		if (m_ba_reg[10] == 2 && m_ba_pos == 128 && (m_ba_reg[8] & 0xff000000) == 0x17000000)
+			std::copy_n(m_ba_buf, 128, &m_smpl[(m_ba_reg[8] & 0xfffe00) >> 2]);
+		break;
+	}
+}
+
+u16 mc909_state::usb_r(offs_t offset)
+{
+	if (!machine().side_effects_disabled())
+		LOGMASKED(LOG_USB, "%s: usb read %02x\n", machine().describe_context(), offset << 1);
+	return 0;
+}
+
+void mc909_state::usb_w(offs_t offset, u16 data)
+{
+	LOGMASKED(LOG_USB, "%s: usb write %02x = %04x\n", machine().describe_context(), offset << 1, data);
 }
 
 u64 mc909_state::unknown_r(offs_t offset, u64 mem_mask)
@@ -170,8 +402,6 @@ void mc909_state::unknown_w(offs_t offset, u64 data, u64 mem_mask)
 
 u64 mc909_state::port_r(offs_t offset, u64 mem_mask)
 {
-	if (!machine().side_effects_disabled())
-		LOGMASKED(LOG_PORT, "%s: port read %d & %016x\n", machine().describe_context(), offset, mem_mask);
 	return 0xff;
 }
 
@@ -180,17 +410,41 @@ void mc909_state::port_w(offs_t offset, u64 data, u64 mem_mask)
 	LOGMASKED(LOG_PORT, "%s: port write %d = %016x & %016x\n", machine().describe_context(), offset, data, mem_mask);
 }
 
+u64 mc909_state::portj_r()
+{
+	return 0xfe | (m_nand->is_busy() ? 0 : 1);
+}
+
 void mc909_state::main_map(address_map &map)
 {
 	map(0x00000000, 0x1fffffff).rw(FUNC(mc909_state::unknown_r), FUNC(mc909_state::unknown_w));
 	map(0x00000000, 0x001fffff).rom().region("boot", 0);
 	map(0x00800000, 0x00803fff).rw(FUNC(mc909_state::esp_r), FUNC(mc909_state::esp_w));
-	map(0x0c000000, 0x0cffffff).ram().share(m_sdram);
+	map(0x08000000, 0x0803ffff).rw(FUNC(mc909_state::ppc_r), FUNC(mc909_state::ppc_w));
+	map(0x08040000, 0x0804000b).mirror(0x3fff0).rw(FUNC(mc909_state::ba_r), FUNC(mc909_state::ba_w));
+	map(0x0c000000, 0x0cffffff).ram().share("sdram");
+	map(0x10000000, 0x10000000).w(FUNC(mc909_state::ctrl_w));
+	map(0x10000004, 0x10000007).rw(FUNC(mc909_state::nand_r), FUNC(mc909_state::nand_w));
+	map(0x10000008, 0x10000008).lr8(NAME([] () -> u8 { return 0xff; }));
+	map(0x1000000c, 0x1000000c).w(FUNC(mc909_state::latch_w));
+	map(0x14000000, 0x14007fff).rw(m_lcdc, FUNC(m66273_device::read), FUNC(m66273_device::write));
+	map(0x14005000, 0x140050ff).lrw8(
+			NAME([this] (offs_t offset) { return m_lcdc->read(0x5000 + (offset ^ 1)); }),
+			NAME([this] (offs_t offset, u8 data) { m_lcdc->write(0x5000 + (offset ^ 1), data); }));
+	map(0x18000000, 0x180001ff).rw(m_xv, FUNC(roland_xv_device::read), FUNC(roland_xv_device::write));
+	map(0x18200200, 0x1820027f).rw(FUNC(mc909_state::usb_r), FUNC(mc909_state::usb_w));
 }
 
 void mc909_state::io_map(address_map &map)
 {
 	map(SH3_PORT_A, SH3_PORT_SC + 7).rw(FUNC(mc909_state::port_r), FUNC(mc909_state::port_w));
+	map(SH3_PORT_J, SH3_PORT_J + 7).r(FUNC(mc909_state::portj_r));
+}
+
+void mc909_state::xv_wave_map(address_map &map)
+{
+	map.unmap_value_high();
+	map(0x00000000, 0x01ffffff).r(FUNC(mc909_state::wave_r));
 }
 
 void mc909_state::mc909(machine_config &config)
@@ -199,25 +453,63 @@ void mc909_state::mc909(machine_config &config)
 	m_maincpu->set_addrmap(AS_PROGRAM, &mc909_state::main_map);
 	m_maincpu->set_addrmap(AS_IO, &mc909_state::io_map);
 
-	ROLAND_ESP4(config, m_esp, 67.7376_MHz_XTAL);
-	m_esp->set_eram_size(0x40000);
+	TOSHIBA_TC58256AFT(config, m_nand);
+
+	midi_port_device &mdin(MIDI_PORT(config, "mdin", midiin_slot, "midiin"));
+	mdin.rxd_handler().set(m_maincpu, FUNC(sh7709_device::sci_rxd_w));
+	midi_port_device &mdout(MIDI_PORT(config, "mdout", midiout_slot, "midiout"));
+	m_maincpu->sci_txd_handler().set(mdout, FUNC(midi_port_device::write_txd));
+
+	MC909_PANEL(config, m_panel, 31250);
+	m_maincpu->scif_txd_handler().set(m_panel, FUNC(mc909_panel_device::rx_w));
+	m_panel->txd_callback().set(m_maincpu, FUNC(sh7709_device::scif_rxd_w));
+
+	screen_device &screen(SCREEN(config, "screen").set_lcd());
+	screen.set_refresh_hz(60);
+	screen.set_size(320, 240);
+	screen.set_visarea_full();
+	screen.set_screen_update(FUNC(mc909_state::screen_update));
+	screen.set_palette("palette");
+	PALETTE(config, "palette", FUNC(mc909_state::lcd_palette), m66273_device::LEVELS);
+
+	M66273(config, m_lcdc, 16_MHz_XTAL / 2);
+	m_lcdc->set_screen("screen");
+	m_lcdc->cse_callback().set([this] (int state) { m_maincpu->dreq_w<1>(!state); });
+	m_lcdc->lcdenb_callback().set([this] (int state) { m_lcdenb = state; });
 
 	SPEAKER(config, "speaker", 2).front();
+
+	ROLAND_XV(config, m_xv, 16.9344_MHz_XTAL);
+	m_xv->set_addrmap(roland_xv_device::AS_WAVE, &mc909_state::xv_wave_map);
+	m_xv->int_callback().set_inputline(m_maincpu, 0);
+	m_xv->add_route(0, "speaker", 1.0, 0);
+	m_xv->add_route(1, "speaker", 1.0, 1);
+
+	ROLAND_ESP4(config, m_esp, 67.7376_MHz_XTAL);
+	m_esp->set_eram_size(0x40000);
 }
 
 INPUT_PORTS_START(mc909)
+	PORT_START("CONFIG")
+	PORT_CONFNAME(0x01, 0x00, "Wave ROM IC33")
+	PORT_CONFSETTING(0x00, "Not fitted")
+	PORT_CONFSETTING(0x01, "Fitted")
 INPUT_PORTS_END
 
 ROM_START( mc909 )
 	ROM_REGION64_BE( 0x200000, "boot", ROMREGION_ERASEFF )
-	// stand-in for the boot program, assembled from our own source by mc909/model/mameset.py
-	ROM_LOAD( "boot_standin.ic19", 0x000000, 0x200000, CRC(fcd09ecc) SHA1(635bbbe350757d16e34ed46c13451a7705473d80) )
+	// stand-in for the boot program, built from our own source by mc909/model/mameset.py
+	ROM_LOAD( "boot_standin.ic19", 0x000000, 0x200000, CRC(de9d616b) SHA1(a63d3eefa2970076111dc8f0edcbeb5d41fb5ed1) )
 
-	ROM_REGION( 0x3e0000, "program", 0 )
-	ROM_LOAD( "gpro.prg", 0x000000, 0x3e0000, CRC(bf4821d9) SHA1(4a9776767ea383107088cda68571750b2aa1fa6a) )
+	// the internal disk as the updater leaves it, built from the update by mc909/model/mameset.py
+	ROM_REGION( 0x2100000, "nand", 0 )
+	ROM_LOAD( "tc58256aft.ic53", 0x000000, 0x2100000, CRC(926332ea) SHA1(b6940a74da98230db59260cf1b08a674c4c67117) )
 
-	ROM_REGION( 0x1000000, "waverom", ROMREGION_ERASE00 )
+	ROM_REGION16_BE( 0x1000000, "waverom0", ROMREGION_ERASE00 )
 	ROM_LOAD( "wave.ic28", 0x000000, 0x1000000, NO_DUMP )
+
+	ROM_REGION16_BE( 0x1000000, "waverom1", ROMREGION_ERASE00 )
+	ROM_LOAD( "wave.ic33", 0x000000, 0x1000000, NO_DUMP )
 
 	ROM_REGION( 0x20000, "panelcpu", 0 )
 	ROM_LOAD( "hd6433061g43.ic2", 0x00000, 0x20000, NO_DUMP )
