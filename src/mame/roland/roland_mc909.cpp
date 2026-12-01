@@ -49,11 +49,13 @@
 
     Audio: XV SDO6 to the AK4527B's DAC 3, MIX OUT; SDO5 to DAC 2, DIRECT
     OUT 1; SDO4 to DAC 1, DIRECT OUT 2; SDO7 to the TC9271 transmitter; SDO3
-    to the PPC.  The XV's transmit/receive ports carry the sends and returns
-    of the ESP4.
+    to the PPC.  The XV's link (PO0-PO4, SDO0) drives the ESP4's TRR0-5
+    (RETURN0-5), the ESP4's TRS0-5 the XV's link in (SEND0-5); the XV's
+    SYSCKO (67.7376 MHz) is the ESP4's OSC and its SYNC the ESP4's SYI and
+    the PPC's.  Link words 2c0-2cb/2d0-2db reach ESP4 words 00-2c/30-5c
+    (every fourth); ESP4 words 82-ae/b2-de return to 2e0-2eb/2f0-2fb.
 
     TODO:
-    - the ESP4 on the XV's send/return ports, and its frame clock
     - the PPC beyond its control words; USB; the panel CPU's answers
     - the BA's SDRAM and the DIMM on the XV's wave bus
     - the SRX slot's ID EEPROM
@@ -91,6 +93,7 @@
 #define LOG_USB     (1U << 6)
 #define LOG_PANEL   (1U << 7)
 #define LOG_LATCH   (1U << 8)
+#define LOG_XV      (1U << 9)
 
 #define VERBOSE (0)
 #include "logmacro.h"
@@ -180,6 +183,11 @@ private:
 
 	u16 wave_r(offs_t offset);
 
+	void link_send_w(offs_t offset, u32 data);
+	u32 link_return_r(offs_t offset);
+	void xv_sync_w(int state);
+
+	void xv_w(offs_t offset, u8 data);
 	u8 esp_r(offs_t offset);
 	void esp_w(offs_t offset, u8 data);
 	void ctrl_w(u8 data);
@@ -217,6 +225,7 @@ private:
 	u32 m_ba_reg[16];
 	u32 m_ba_buf[128];
 	u32 m_ba_pos;
+	u64 m_frame;
 };
 
 void mc909_state::machine_start()
@@ -231,7 +240,9 @@ void mc909_state::machine_start()
 	save_item(NAME(m_ba_reg));
 	save_item(NAME(m_ba_buf));
 	save_item(NAME(m_ba_pos));
+	save_item(NAME(m_frame));
 	m_lcdenb = 0;
+	m_frame = 0;
 }
 
 void mc909_state::machine_reset()
@@ -269,6 +280,32 @@ u16 mc909_state::wave_r(offs_t offset)
 	return m_waverom[chip][offset & 0x7fffff];
 }
 
+void mc909_state::link_send_w(offs_t offset, u32 data)
+{
+	m_esp->ser_w((offset < 12 ? 0x00 : 0x30 - 4 * 12) + 4 * offset, data);
+}
+
+u32 mc909_state::link_return_r(offs_t offset)
+{
+	return m_esp->ser_r((offset < 12 ? 0x82 : 0xb2 - 4 * 12) + 4 * offset);
+}
+
+void mc909_state::xv_sync_w(int state)
+{
+	if (!state)
+	{
+		m_esp->run_frame();
+		m_frame++;
+	}
+}
+
+void mc909_state::xv_w(offs_t offset, u8 data)
+{
+	if (offset < 0x80 || (offset >= 0x12c && offset < 0x130))
+		LOGMASKED(LOG_XV, "%.6f %u: xv %03x = %02x\n", machine().time().as_double(), u32(m_frame), offset, data);
+	m_xv->write(offset, data);
+}
+
 u8 mc909_state::esp_r(offs_t offset)
 {
 	return m_esp->host_r(offset);
@@ -276,7 +313,7 @@ u8 mc909_state::esp_r(offs_t offset)
 
 void mc909_state::esp_w(offs_t offset, u8 data)
 {
-	LOGMASKED(LOG_ESP, "%.4f %s: esp %04x = %02x\n", machine().time().as_double(), machine().describe_context(), offset, data);
+	LOGMASKED(LOG_ESP, "%.6f %u %s: esp %04x = %02x\n", machine().time().as_double(), u32(m_frame), machine().describe_context(), offset, data);
 	m_esp->host_w(offset, data);
 }
 
@@ -439,7 +476,7 @@ void mc909_state::main_map(address_map &map)
 	map(0x14005000, 0x140050ff).lrw8(
 			NAME([this] (offs_t offset) { return m_lcdc->read(0x5000 + (offset ^ 1)); }),
 			NAME([this] (offs_t offset, u8 data) { m_lcdc->write(0x5000 + (offset ^ 1), data); }));
-	map(0x18000000, 0x180001ff).rw(m_xv, FUNC(roland_xv_device::read), FUNC(roland_xv_device::write));
+	map(0x18000000, 0x180001ff).r(m_xv, FUNC(roland_xv_device::read)).w(FUNC(mc909_state::xv_w));
 	map(0x18200200, 0x1820027f).rw(FUNC(mc909_state::usb_r), FUNC(mc909_state::usb_w));
 }
 
@@ -493,6 +530,9 @@ void mc909_state::mc909(machine_config &config)
 	ROLAND_XV(config, m_xv, 16.9344_MHz_XTAL);
 	m_xv->set_addrmap(roland_xv_device::AS_WAVE, &mc909_state::xv_wave_map);
 	m_xv->int_callback().set_inputline(m_maincpu, 0);
+	m_xv->link_out_callback().set(FUNC(mc909_state::link_send_w));
+	m_xv->link_in_callback().set(FUNC(mc909_state::link_return_r));
+	m_xv->sync_callback().set(FUNC(mc909_state::xv_sync_w));
 	m_xv->add_route(0, "direct2", 1.0, 0);
 	m_xv->add_route(1, "direct2", 1.0, 1);
 	m_xv->add_route(2, "direct1", 1.0, 0);
@@ -503,8 +543,9 @@ void mc909_state::mc909(machine_config &config)
 	ROLAND_SRX_SLOT(config, m_srx, 0).set_image_names("srx", "srx").set_open(0xffff);
 	SOFTWARE_LIST(config, "srx_list").set_original("roland_srx");
 
-	ROLAND_ESP4(config, m_esp, 67.7376_MHz_XTAL);
-	m_esp->set_eram_size(0x40000);
+	ROLAND_ESP4(config, m_esp, 16.9344_MHz_XTAL * 4);
+	m_esp->set_eram_size(0x80000);
+	m_esp->set_external_sync(true);
 }
 
 INPUT_PORTS_START(mc909)
