@@ -1131,6 +1131,11 @@ class sh4_base_device : public sh34_base_device
 public:
 	virtual ~sh4_base_device();
 
+	auto sci_tx_callback() { return m_sci_tx_cb.bind(); }
+	void sci_rx_w(uint8_t data);
+	auto scif_tx_callback() { return m_scif_tx_cb.bind(); }
+	void scif_rx_w(uint8_t data);
+
 protected:
 	// construction/destruction
 	sh4_base_device(const machine_config &mconfig, device_type type, const char *tag, device_t *owner, uint32_t clock, endianness_t endianness);
@@ -1698,6 +1703,35 @@ protected:
 	uint16_t m_scfdr2;
 	uint16_t m_scsptr2;
 	uint16_t m_sclsr2;
+
+	emu_timer *m_wdt_timer;
+	attotime wdt_period() const;
+	uint8_t wdt_count() const;
+	void wdt_schedule();
+	TIMER_CALLBACK_MEMBER(wdt_overflow);
+
+	devcb_write8 m_sci_tx_cb;
+	emu_timer *m_sci_tx_timer;
+
+	attotime sci_char_time() const;
+	void sci_update();
+	TIMER_CALLBACK_MEMBER(sci_tx_done);
+
+	static constexpr unsigned SCIF_FIFO = 16;
+	devcb_write8 m_scif_tx_cb;
+	emu_timer *m_scif_tx_timer;
+	emu_timer *m_scif_dr_timer;
+	uint8_t m_scif_tx_fifo[SCIF_FIFO];
+	uint8_t m_scif_rx_fifo[SCIF_FIFO];
+	uint8_t m_scif_tx_head;
+	uint8_t m_scif_tx_count;
+	uint8_t m_scif_rx_head;
+	uint8_t m_scif_rx_count;
+
+	attotime scif_char_time() const;
+	void scif_update();
+	TIMER_CALLBACK_MEMBER(scif_tx_done);
+	TIMER_CALLBACK_MEMBER(scif_dr_timeout);
 
 	// H-UDI
 	uint16_t m_sdir;

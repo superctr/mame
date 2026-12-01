@@ -996,6 +996,8 @@ void sh7709_base_device::device_add_mconfig(machine_config &config)
 
 sh4_base_device::sh4_base_device(const machine_config &mconfig, device_type type, const char *tag, device_t *owner, uint32_t clock, endianness_t endianness)
 	: sh34_base_device(mconfig, type, tag, owner, clock, endianness, address_map_constructor(FUNC(sh4_base_device::sh4_internal_map), this))
+	, m_sci_tx_cb(*this)
+	, m_scif_tx_cb(*this)
 {
 	m_cpu_type = CPU_TYPE_SH4;
 	m_am = SH34_AM;
@@ -2838,6 +2840,16 @@ void sh4_base_device::device_reset()
 	m_scfdr2 = 0;
 	m_scsptr2 = 0;
 	m_sclsr2 = 0;
+	m_scif_tx_head = 0;
+	m_scif_tx_count = 0;
+	m_scif_rx_head = 0;
+	m_scif_rx_count = 0;
+	m_wtcnt = 0;
+	m_wtcsr = 0;
+	m_wdt_timer->adjust(attotime::never);
+	m_sci_tx_timer->adjust(attotime::never);
+	m_scif_tx_timer->adjust(attotime::never);
+	m_scif_dr_timer->adjust(attotime::never);
 }
 
 inline void sh34_base_device::execute_one_0000(const uint16_t opcode)
@@ -3340,6 +3352,10 @@ void sh4_base_device::device_start()
 
 	m_rtc_timer = timer_alloc(FUNC(sh4_base_device::sh4_rtc_timer_callback), this);
 	m_refresh_timer = timer_alloc(FUNC(sh4_base_device::sh4_refresh_timer_callback), this);
+	m_wdt_timer = timer_alloc(FUNC(sh4_base_device::wdt_overflow), this);
+	m_sci_tx_timer = timer_alloc(FUNC(sh4_base_device::sci_tx_done), this);
+	m_scif_tx_timer = timer_alloc(FUNC(sh4_base_device::scif_tx_done), this);
+	m_scif_dr_timer = timer_alloc(FUNC(sh4_base_device::scif_dr_timeout), this);
 
 	int i;
 	for (i = 0;i < 64;i++)
@@ -3646,6 +3662,12 @@ void sh4_base_device::device_start()
 	save_item(NAME(m_scfrdr2));
 	save_item(NAME(m_scfcr2));
 	save_item(NAME(m_scfdr2));
+	save_item(NAME(m_scif_tx_fifo));
+	save_item(NAME(m_scif_rx_fifo));
+	save_item(NAME(m_scif_tx_head));
+	save_item(NAME(m_scif_tx_count));
+	save_item(NAME(m_scif_rx_head));
+	save_item(NAME(m_scif_rx_count));
 	save_item(NAME(m_scsptr2));
 	save_item(NAME(m_sclsr2));
 

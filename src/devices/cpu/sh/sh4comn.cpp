@@ -1437,13 +1437,15 @@ void sh4_base_device::stbcr_w(offs_t offset, uint8_t data, uint8_t mem_mask)
 
 uint8_t sh4_base_device::wtcnt_r(offs_t offset, uint8_t mem_mask)
 {
-	return m_wtcnt;
+	return wdt_count();
 }
 
 void sh4_base_device::wtcnt_w(offs_t offset, uint16_t data, uint16_t mem_mask)
 {
-	COMBINE_DATA(&m_wtcnt);
-	logerror("wtcnt_w: Unmapped write %04x @ %04x\n", data, mem_mask);
+	if ((data >> 8) != 0x5a)
+		return;
+	m_wtcnt = data & 0xff;
+	wdt_schedule();
 }
 
 uint8_t sh4_base_device::wtcsr_r(offs_t offset, uint8_t mem_mask)
@@ -1453,8 +1455,50 @@ uint8_t sh4_base_device::wtcsr_r(offs_t offset, uint8_t mem_mask)
 
 void sh4_base_device::wtcsr_w(offs_t offset, uint16_t data, uint16_t mem_mask)
 {
-	COMBINE_DATA(&m_wtcsr);
-	logerror("wtcsr_w: Unmapped write %04x @ %04x\n", data, mem_mask);
+	if ((data >> 8) != 0xa5)
+		return;
+	m_wtcnt = wdt_count();
+	// WOVF and IOVF are cleared by writing zero
+	m_wtcsr = (data & 0xe7) | (m_wtcsr & data & 0x18);
+	if (BIT(m_wtcsr, 6))
+		logerror("watchdog mode is not emulated\n");
+	if (!BIT(m_wtcsr, 3))
+		sh4_exception_unrequest(SH4_INTC_ITI);
+	wdt_schedule();
+}
+
+attotime sh4_base_device::wdt_period() const
+{
+	static const u16 divider[8] = { 32, 64, 128, 256, 512, 1024, 4096, 16384 };
+	return attotime::from_ticks(divider[m_wtcsr & 7], m_pm_clock ? m_pm_clock : 50000000);
+}
+
+uint8_t sh4_base_device::wdt_count() const
+{
+	if (!BIT(m_wtcsr, 7) || m_wdt_timer->expire().is_never())
+		return m_wtcnt;
+	const attotime left = m_wdt_timer->remaining();
+	const u64 ticks = left.as_ticks(1.0 / wdt_period().as_double());
+	return u8(0x100 - std::min<u64>(ticks, 0x100));
+}
+
+void sh4_base_device::wdt_schedule()
+{
+	if (BIT(m_wtcsr, 7))
+		m_wdt_timer->adjust(wdt_period() * (0x100 - m_wtcnt));
+	else
+		m_wdt_timer->adjust(attotime::never);
+}
+
+TIMER_CALLBACK_MEMBER(sh4_base_device::wdt_overflow)
+{
+	m_wtcnt = 0;
+	if (!BIT(m_wtcsr, 6))
+	{
+		m_wtcsr |= 0x08;
+		sh4_exception_request(SH4_INTC_ITI);
+	}
+	wdt_schedule();
 }
 
 uint8_t sh4_base_device::stbcr2_r(offs_t offset, uint8_t mem_mask)
@@ -1913,7 +1957,6 @@ uint8_t sh4_base_device::scsmr1_r(offs_t offset, uint8_t mem_mask)
 void sh4_base_device::scsmr1_w(offs_t offset, uint8_t data, uint8_t mem_mask)
 {
 	COMBINE_DATA(&m_scsmr1);
-	logerror("scsmr1_w: Unmapped write %02x @ %02x\n", data, mem_mask);
 }
 
 uint8_t sh4_base_device::scbrr1_r(offs_t offset, uint8_t mem_mask)
@@ -1924,7 +1967,6 @@ uint8_t sh4_base_device::scbrr1_r(offs_t offset, uint8_t mem_mask)
 void sh4_base_device::scbrr1_w(offs_t offset, uint8_t data, uint8_t mem_mask)
 {
 	COMBINE_DATA(&m_scbrr1);
-	logerror("scbrr1_w: Unmapped write %02x @ %02x\n", data, mem_mask);
 }
 
 uint8_t sh4_base_device::scscr1_r(offs_t offset, uint8_t mem_mask)
@@ -1935,7 +1977,12 @@ uint8_t sh4_base_device::scscr1_r(offs_t offset, uint8_t mem_mask)
 void sh4_base_device::scscr1_w(offs_t offset, uint8_t data, uint8_t mem_mask)
 {
 	COMBINE_DATA(&m_scscr1);
-	logerror("scscr1_w: Unmapped write %02x @ %02x\n", data, mem_mask);
+	if (!BIT(m_scscr1, 5))
+	{
+		m_sci_tx_timer->adjust(attotime::never);
+		m_scssr1 |= 0x84;
+	}
+	sci_update();
 }
 
 uint8_t sh4_base_device::sctdr1_r(offs_t offset, uint8_t mem_mask)
@@ -1946,7 +1993,6 @@ uint8_t sh4_base_device::sctdr1_r(offs_t offset, uint8_t mem_mask)
 void sh4_base_device::sctdr1_w(offs_t offset, uint8_t data, uint8_t mem_mask)
 {
 	COMBINE_DATA(&m_sctdr1);
-	logerror("sctdr1_w: Unmapped write %02x @ %02x\n", data, mem_mask);
 }
 
 uint8_t sh4_base_device::scssr1_r(offs_t offset, uint8_t mem_mask)
@@ -1956,13 +2002,70 @@ uint8_t sh4_base_device::scssr1_r(offs_t offset, uint8_t mem_mask)
 
 void sh4_base_device::scssr1_w(offs_t offset, uint8_t data, uint8_t mem_mask)
 {
-	COMBINE_DATA(&m_scssr1);
-	logerror("scssr1_w: Unmapped write %02x @ %02x\n", data, mem_mask);
+	// TDRE, RDRF, ORER, FER and PER are cleared by writing zero; clearing TDRE starts a transmission
+	const bool start = BIT(m_scssr1, 7) && !BIT(data, 7) && BIT(m_scscr1, 5);
+	m_scssr1 &= data | 0x07;
+	if (start)
+	{
+		m_scssr1 &= ~0x04;
+		if (m_sci_tx_timer->expire().is_never())
+			m_sci_tx_timer->adjust(sci_char_time());
+	}
+	sci_update();
 }
 
 uint8_t sh4_base_device::scrdr1_r(offs_t offset, uint8_t mem_mask)
 {
 	return m_scrdr1;
+}
+
+void sh4_base_device::sci_rx_w(uint8_t data)
+{
+	if (!BIT(m_scscr1, 4))
+		return;
+	if (BIT(m_scssr1, 6))
+		m_scssr1 |= 0x20;
+	else
+	{
+		m_scrdr1 = data;
+		m_scssr1 |= 0x40;
+	}
+	sci_update();
+}
+
+attotime sh4_base_device::sci_char_time() const
+{
+	const int bits = 1 + (BIT(m_scsmr1, 6) ? 7 : 8) + BIT(m_scsmr1, 5) + (BIT(m_scsmr1, 3) ? 2 : 1);
+	const u32 divider = 32 * (1 << (2 * (m_scsmr1 & 3))) * (m_scbrr1 + 1);
+	return attotime::from_ticks(u64(divider) * bits, m_pm_clock ? m_pm_clock : 50000000);
+}
+
+TIMER_CALLBACK_MEMBER(sh4_base_device::sci_tx_done)
+{
+	m_sci_tx_timer->adjust(attotime::never);
+	m_sci_tx_cb(m_sctdr1);
+	m_scssr1 |= 0x84;
+	sci_update();
+}
+
+void sh4_base_device::sci_update()
+{
+	if (BIT(m_scscr1, 7) && BIT(m_scssr1, 7))
+		sh4_exception_request(SH4_INTC_SCI1TXI);
+	else
+		sh4_exception_unrequest(SH4_INTC_SCI1TXI);
+	if (BIT(m_scscr1, 6) && BIT(m_scssr1, 6))
+		sh4_exception_request(SH4_INTC_SCI1RXI);
+	else
+		sh4_exception_unrequest(SH4_INTC_SCI1RXI);
+	if (BIT(m_scscr1, 6) && (m_scssr1 & 0x38))
+		sh4_exception_request(SH4_INTC_SCI1ERI);
+	else
+		sh4_exception_unrequest(SH4_INTC_SCI1ERI);
+	if (BIT(m_scscr1, 2) && BIT(m_scssr1, 2))
+		sh4_exception_request(SH4_INTC_SCI1TEI);
+	else
+		sh4_exception_unrequest(SH4_INTC_SCI1TEI);
 }
 
 uint8_t sh4_base_device::scscmr1_r(offs_t offset, uint8_t mem_mask)
@@ -1996,7 +2099,6 @@ uint16_t sh4_base_device::scsmr2_r(offs_t offset, uint16_t mem_mask)
 void sh4_base_device::scsmr2_w(offs_t offset, uint16_t data, uint16_t mem_mask)
 {
 	COMBINE_DATA(&m_scsmr2);
-	logerror("scsmr2_w: Unmapped write %04x @ %04x\n", data, mem_mask);
 }
 
 uint8_t sh4_base_device::scbrr2_r(offs_t offset, uint8_t mem_mask)
@@ -2007,7 +2109,6 @@ uint8_t sh4_base_device::scbrr2_r(offs_t offset, uint8_t mem_mask)
 void sh4_base_device::scbrr2_w(offs_t offset, uint8_t data, uint8_t mem_mask)
 {
 	COMBINE_DATA(&m_scbrr2);
-	logerror("scbrr2_w: Unmapped write %02x @ %02x\n", data, mem_mask);
 }
 
 uint16_t sh4_base_device::scscr2_r(offs_t offset, uint16_t mem_mask)
@@ -2018,7 +2119,12 @@ uint16_t sh4_base_device::scscr2_r(offs_t offset, uint16_t mem_mask)
 void sh4_base_device::scscr2_w(offs_t offset, uint16_t data, uint16_t mem_mask)
 {
 	COMBINE_DATA(&m_scscr2);
-	logerror("scscr2_w: Unmapped write %04x @ %04x\n", data, mem_mask);
+	if (!BIT(m_scscr2, 5))
+	{
+		m_scif_tx_count = 0;
+		m_scif_tx_timer->adjust(attotime::never);
+	}
+	scif_update();
 }
 
 uint8_t sh4_base_device::scftdr2_r(offs_t offset, uint8_t mem_mask)
@@ -2028,8 +2134,15 @@ uint8_t sh4_base_device::scftdr2_r(offs_t offset, uint8_t mem_mask)
 
 void sh4_base_device::scftdr2_w(offs_t offset, uint8_t data, uint8_t mem_mask)
 {
-	COMBINE_DATA(&m_scftdr2);
-	logerror("scftdr2_w: Unmapped write %02x @ %02x\n", data, mem_mask);
+	m_scftdr2 = data;
+	if (!BIT(m_scscr2, 5) || m_scif_tx_count >= SCIF_FIFO)
+		return;
+	m_scif_tx_fifo[(m_scif_tx_head + m_scif_tx_count) % SCIF_FIFO] = data;
+	m_scif_tx_count++;
+	m_scfsr2 &= ~0x0040;
+	if (m_scif_tx_timer->expire().is_never())
+		m_scif_tx_timer->adjust(scif_char_time());
+	scif_update();
 }
 
 uint16_t sh4_base_device::scfsr2_r(offs_t offset, uint16_t mem_mask)
@@ -2039,14 +2152,23 @@ uint16_t sh4_base_device::scfsr2_r(offs_t offset, uint16_t mem_mask)
 
 void sh4_base_device::scfsr2_w(offs_t offset, uint16_t data, uint16_t mem_mask)
 {
-	// ignore writes for now - this prevents software from clearing TDFE
-	// avoids issues with software that waits for TDFE to be set (MT09399)
-	// m_scfsr2 &= data | 0xff0c;
-	logerror("scfsr2_w: Unmapped write %04x @ %04x\n", data, mem_mask);
+	// ER, TEND, TDFE, BRK, RDF and DR are cleared by writing zero; the FIFO levels set them again
+	m_scfsr2 &= data | 0xff0c;
+	scif_update();
 }
 
 uint8_t sh4_base_device::scfrdr2_r(offs_t offset, uint8_t mem_mask)
 {
+	if (m_scif_rx_count)
+	{
+		m_scfrdr2 = m_scif_rx_fifo[m_scif_rx_head];
+		if (!machine().side_effects_disabled())
+		{
+			m_scif_rx_head = (m_scif_rx_head + 1) % SCIF_FIFO;
+			m_scif_rx_count--;
+			scif_update();
+		}
+	}
 	return m_scfrdr2;
 }
 
@@ -2058,12 +2180,95 @@ uint16_t sh4_base_device::scfcr2_r(offs_t offset, uint16_t mem_mask)
 void sh4_base_device::scfcr2_w(offs_t offset, uint16_t data, uint16_t mem_mask)
 {
 	COMBINE_DATA(&m_scfcr2);
-	logerror("scfcr2_w: Unmapped write %04x @ %04x\n", data, mem_mask);
+	if (BIT(m_scfcr2, 2))
+	{
+		m_scif_tx_count = 0;
+		m_scif_tx_timer->adjust(attotime::never);
+	}
+	if (BIT(m_scfcr2, 1))
+	{
+		m_scif_rx_count = 0;
+		m_scif_dr_timer->adjust(attotime::never);
+	}
+	scif_update();
 }
 
 uint16_t sh4_base_device::scfdr2_r(offs_t offset, uint16_t mem_mask)
 {
-	return m_scfdr2;
+	return (m_scif_tx_count << 8) | m_scif_rx_count;
+}
+
+void sh4_base_device::scif_rx_w(uint8_t data)
+{
+	if (!BIT(m_scscr2, 4))
+		return;
+	if (m_scif_rx_count >= SCIF_FIFO)
+	{
+		m_sclsr2 |= 0x0001;
+		return;
+	}
+	m_scif_rx_fifo[(m_scif_rx_head + m_scif_rx_count) % SCIF_FIFO] = data;
+	m_scif_rx_count++;
+	m_scif_dr_timer->adjust(scif_char_time() * 3 / 2);
+	scif_update();
+}
+
+attotime sh4_base_device::scif_char_time() const
+{
+	const int bits = 1 + (BIT(m_scsmr2, 6) ? 7 : 8) + BIT(m_scsmr2, 5) + (BIT(m_scsmr2, 3) ? 2 : 1);
+	const u32 divider = 32 * (1 << (2 * (m_scsmr2 & 3))) * (m_scbrr2 + 1);
+	return attotime::from_ticks(u64(divider) * bits, m_pm_clock ? m_pm_clock : 50000000);
+}
+
+TIMER_CALLBACK_MEMBER(sh4_base_device::scif_tx_done)
+{
+	if (!m_scif_tx_count)
+	{
+		m_scif_tx_timer->adjust(attotime::never);
+		return;
+	}
+	const u8 data = m_scif_tx_fifo[m_scif_tx_head];
+	m_scif_tx_head = (m_scif_tx_head + 1) % SCIF_FIFO;
+	m_scif_tx_count--;
+	m_scif_tx_cb(data);
+	if (m_scif_tx_count)
+		m_scif_tx_timer->adjust(scif_char_time());
+	else
+	{
+		m_scif_tx_timer->adjust(attotime::never);
+		m_scfsr2 |= 0x0040;
+	}
+	scif_update();
+}
+
+TIMER_CALLBACK_MEMBER(sh4_base_device::scif_dr_timeout)
+{
+	if (m_scif_rx_count)
+	{
+		m_scfsr2 |= 0x0001;
+		scif_update();
+	}
+}
+
+void sh4_base_device::scif_update()
+{
+	static const u8 tx_trigger[4] = { 8, 4, 2, 1 };
+	static const u8 rx_trigger[4] = { 1, 4, 8, 14 };
+	if (m_scif_tx_count <= tx_trigger[(m_scfcr2 >> 4) & 3])
+		m_scfsr2 |= 0x0020;
+	if (m_scif_rx_count >= rx_trigger[(m_scfcr2 >> 6) & 3])
+		m_scfsr2 |= 0x0002;
+	if (!m_scif_rx_count)
+		m_scfsr2 &= ~0x0001;
+
+	if (BIT(m_scscr2, 7) && BIT(m_scfsr2, 5))
+		sh4_exception_request(SH4_INTC_SCIFTXI);
+	else
+		sh4_exception_unrequest(SH4_INTC_SCIFTXI);
+	if (BIT(m_scscr2, 6) && (m_scfsr2 & 0x0003))
+		sh4_exception_request(SH4_INTC_SCIFRXI);
+	else
+		sh4_exception_unrequest(SH4_INTC_SCIFRXI);
 }
 
 uint16_t sh4_base_device::scsptr2_r(offs_t offset, uint16_t mem_mask)
