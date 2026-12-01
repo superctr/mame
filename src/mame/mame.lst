@@ -40513,6 +40513,9 @@ mc300
 mc50
 mc50mk2
 
+@source:roland/roland_mc909.cpp
+mc909
+
 @source:roland/roland_mt32.cpp
 cm32l
 mt100
