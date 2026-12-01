@@ -41,6 +41,8 @@
     - DMA channel 1: CPU slots 0-7 to ESP4 chain words 20-2e
     - ESP4 chain words 90-9e to DMA channel 0
     - ESP4 a0/a2, a4/a6, a8/aa: the PPC's DA lines 0-2; a0/a2 is the speaker
+    - main out AC-coupled on the panel board: C29/C36 100 uF into VR4 10 kB,
+      R41/R50 5.6k wiper to ground (full volume)
 
     TODO:
     - the sub CPU: panel, keyboard and controllers
@@ -57,6 +59,7 @@
 #include "machine/i2cmem.h"
 #include "machine/intelfsh.h"
 #include "machine/nandflash.h"
+#include "sound/flt_rc.h"
 #include "sound/roland_esp.h"
 #include "video/m66273.h"
 
@@ -258,6 +261,7 @@ public:
 		, m_lcdc(*this, "lcdc")
 		, m_esp(*this, "esp")
 		, m_ppc(*this, "ppc")
+		, m_outcap(*this, "outcap%u", 0U)
 		, m_sdram(*this, "sdram")
 		, m_mdout(*this, "mdout")
 	{
@@ -308,6 +312,7 @@ private:
 	required_device<m66273_device> m_lcdc;
 	required_device<roland_esp4_device> m_esp;
 	required_device<vsynth_ppc_device> m_ppc;
+	required_device_array<filter_rc_device, 2> m_outcap;
 	required_shared_ptr<u64> m_sdram;
 	required_device<midi_port_device> m_mdout;
 
@@ -620,8 +625,12 @@ void vsynth_state::vsynth(machine_config &config)
 	m_ppc->set_esp(m_esp);
 	m_ppc->dreq0_callback().set(m_maincpu, FUNC(sh7750r_device::dreq_w<0>));
 	m_ppc->dreq1_callback().set(m_maincpu, FUNC(sh7750r_device::dreq_w<1>));
-	m_ppc->add_route(0, "speaker", 1.0, 0);
-	m_ppc->add_route(1, "speaker", 1.0, 1);
+	for (int i = 0; i < 2; i++)
+	{
+		FILTER_RC(config, m_outcap[i]).set_rc(filter_rc_device::HIGHPASS, RES_2_PARALLEL(RES_K(10), RES_K(5.6)), 0, 0, CAP_U(100));
+		m_ppc->add_route(i, m_outcap[i], 1.0);
+		m_outcap[i]->add_route(ALL_OUTPUTS, "speaker", 1.0, i);
+	}
 
 	SPEAKER(config, "speaker", 2).front();
 }
