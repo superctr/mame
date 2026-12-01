@@ -40587,6 +40587,9 @@ xpgs
 sd80
 sd90
 
+@source:roland/roland_sh201.cpp
+sh201
+
 @source:roland/roland_tb303.cpp
 tb303
 
