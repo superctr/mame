@@ -44,13 +44,14 @@ public:
 	static constexpr u32 PAGE_MASK = 0x000f'ffff;
 	static constexpr u32 INDEX_MASK = 0x01ff'ffff;
 	static constexpr int BANK_BYTE_WIDE = 1;
+	static constexpr int BANK_WORD_WIDE_BIT = 13;
 
 	enum register_word
 	{
 		IDENTITY = 0x00, MODE = 0x02, DATA_HIGH = 0x04, DATA_LOW = 0x05, ADDRESS = 0x06, FIFO = 0x08, FIFO_CONTROL = 0x09,
 		RUN_MASK = 0x0a, RUN_COMMIT = 0x0e, IRQ_MASK = 0x0f, IRQ_ACK = 0x10, IRQ_VOICE = 0x10, STATUS = 0x1b, SWITCH_INDEX = 0x1c,
 		XFER_COMMAND = 0x25, WRITE_ADDRESS = 0x26, WRITE_LENGTH = 0x2a, READ_GO = 0x2d, READ_ADDRESS = 0x2e,
-		READ_LENGTH = 0x32, COMMAND_STROBE = 0x36,
+		BANK_ONE_CONFIG = 0x17, READ_LENGTH = 0x32, COMMAND_STROBE = 0x36,
 		OBJECT_BASE = 0x60, OBJECT_END = 0x100
 	};
 
@@ -335,7 +336,8 @@ private:
 	static u32 bank_slot(int index) { return (12 * index + DSP_ROW_BUDGET - 42) % DSP_ROW_BUDGET; }
 	s32 bank_r(int index) const { return m_dsp->steps >= bank_slot(index) ? m_bank_next[index] : m_bank[index]; }
 
-	static u32 cell_of(u32 sample, bool wide);
+	bool byte_wide(u32 sample) const { return ((sample >> 25) & 7) == BANK_BYTE_WIDE && !BIT(m_regs[BANK_ONE_CONFIG], BANK_WORD_WIDE_BIT); }
+	u32 cell_of(u32 sample, bool wide) const;
 	static u32 in_page(u32 address, u32 index) { return (address & ~PAGE_MASK) | (index & PAGE_MASK); }
 	static u32 in_bank(u32 address, u32 index) { return (address & ~INDEX_MASK) | (index & INDEX_MASK); }
 	u8 sample_byte(u32 sample);

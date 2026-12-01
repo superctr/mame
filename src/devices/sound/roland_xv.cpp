@@ -26,7 +26,7 @@
       fixed read and a fixed write; taps near the end of a sample
     - which work bank the host reaches
     - the I/O sequencer's other control words and the pins' timing
-    - the bank widths of configuration words 0x12-0x19
+    - configuration words 0x12-0x19 beyond bank 1's width
     - paired structures 4-6
     - whether a one-shot's end raises reason 0; reason 8
 
@@ -1142,10 +1142,9 @@ void roland_xv_device::hold_parameters()
 //  the wave reader
 //-------------------------------------------------
 
-u32 roland_xv_device::cell_of(u32 sample, bool wide)
+u32 roland_xv_device::cell_of(u32 sample, bool wide) const
 {
-	const int bank = (sample >> 25) & 7;
-	if (wide || bank == BANK_BYTE_WIDE)
+	if (wide || byte_wide(sample))
 		return sample & ADDRESS_MASK;
 	return (sample & ADDRESS_MASK & ~0x1ff'ffff) | ((sample & ADDRESS_MASK) >> 1 & 0x1ff'ffff);
 }
@@ -1153,7 +1152,7 @@ u32 roland_xv_device::cell_of(u32 sample, bool wide)
 u8 roland_xv_device::sample_byte(u32 sample)
 {
 	const u16 cell = m_wave.read_word(cell_of(sample, false));
-	return ((sample >> 25) & 7) != BANK_BYTE_WIDE && BIT(sample, 0) ? cell >> 8 : cell & 0xff;
+	return !byte_wide(sample) && BIT(sample, 0) ? cell >> 8 : cell & 0xff;
 }
 
 roland_xv_device::wave_cell roland_xv_device::cell_at(u32 address, bool wide)
