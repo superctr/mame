@@ -8,7 +8,7 @@
     - IC2 uPD703111AGM-10-UEU (V850E/ME2), 12.5 MHz x 8, 16-bit bus
     - IC3 S29JL032H70TFI020 flash, 4 MB (CS0)
     - IC6 K4S641632H-TC75 SDRAM, 8 MB (CS1)
-    - IC7 BR24L08F-WE2 EEPROM, 1 KB, I2C on port CM
+    - IC7 BR24L08F-WE2 EEPROM, 1 KB, I2C on PCM1 (SDA) and PCM2 (SCL)
     - IC34 T6TZ3AFG-0001 WSP (CS2), IC35 K4S641632H-TC75 its SDRAM
     - IC11 S1L50282F26V000 key scan (CS3), 16 MHz
     - IC13 TUSB3200ACPAH USB audio/MIDI, IC15 HN58X2464 its program
@@ -27,16 +27,21 @@
     INTP24 WSP, INTP25 key scan; UART0 MIDI, UART1 USB MIDI.
 
     TODO:
-    - the V850E/ME2's interrupt controller, timers, UARTB, A/D
-    - the key scan, the panel, the EEPROM
-    - the WSP's cores
+    - the key scan gate array's key events (keys, velocity)
+    - the panel: buttons and LEDs on port DH and CS4-CS6, the pots
+      through the multiplexers on P65-P67 (read at mid-scale now)
+    - USB MIDI and audio (TUSB3200, program not dumped)
 
 ****************************************************************************/
 
 #include "emu.h"
 
+#include "bus/midi/midi.h"
 #include "cpu/v850/upd703111a.h"
+#include "machine/i2cmem.h"
 #include "sound/roland_wsp.h"
+
+#include "speaker.h"
 
 
 namespace {
@@ -48,6 +53,7 @@ public:
 		: driver_device(mconfig, type, tag)
 		, m_maincpu(*this, "maincpu")
 		, m_wsp(*this, "wsp")
+		, m_eeprom(*this, "eeprom")
 	{ }
 
 	void sh201(machine_config &config) ATTR_COLD;
@@ -57,7 +63,22 @@ private:
 
 	required_device<upd703111a_device> m_maincpu;
 	required_device<roland_wsp_device> m_wsp;
+	required_device<i2c_24c08_device> m_eeprom;
+
+	u16 port_cm_r();
+	void port_cm_w(u16 data);
 };
+
+u16 sh201_state::port_cm_r()
+{
+	return 0xfd | (m_eeprom->read_sda() << 1);
+}
+
+void sh201_state::port_cm_w(u16 data)
+{
+	m_eeprom->write_scl(BIT(data, 2));
+	m_eeprom->write_sda(BIT(data, 1));
+}
 
 void sh201_state::main_map(address_map &map)
 {
@@ -77,9 +98,23 @@ void sh201_state::sh201(machine_config &config)
 	UPD703111A(config, m_maincpu, 12.5_MHz_XTAL * 8);
 	m_maincpu->set_addrmap(AS_PROGRAM, &sh201_state::main_map);
 	// P53: CLK_ST from the TUSB3200, its clocks running
-	m_maincpu->port_in_cb<5>().set_constant(0x08);
+	m_maincpu->port_in_cb<upd703111a_device::PORT_5>().set_constant(0x08);
+
+	midi_port_device &mdin(MIDI_PORT(config, "mdin", midiin_slot, "midiin"));
+	mdin.rxd_handler().set(m_maincpu, FUNC(upd703111a_device::rxd_w<0>));
+	midi_port_device &mdout(MIDI_PORT(config, "mdout", midiout_slot, "midiout"));
+	m_maincpu->txd_cb<0>().set(mdout, FUNC(midi_port_device::write_txd));
+
+	I2C_24C08(config, m_eeprom);
+	m_maincpu->port_in_cb<upd703111a_device::PORT_CM>().set(FUNC(sh201_state::port_cm_r));
+	m_maincpu->port_out_cb<upd703111a_device::PORT_CM>().set(FUNC(sh201_state::port_cm_w));
 
 	ROLAND_WSP(config, m_wsp, 16.9344_MHz_XTAL);
+	m_wsp->int_callback().set(m_maincpu, FUNC(upd703111a_device::intp2_w<4>));
+
+	SPEAKER(config, "speaker", 2).front();
+	m_wsp->add_route(0, "speaker", 1.0, 0);
+	m_wsp->add_route(1, "speaker", 1.0, 1);
 }
 
 ROM_START( sh201 )
@@ -93,4 +128,4 @@ ROM_END
 } // anonymous namespace
 
 
-SYST( 2006, sh201, 0, 0, sh201_state::sh201, sh201, sh201_state, empty_init, "Roland", "SH-201 Synthesizer", MACHINE_NOT_WORKING | MACHINE_NO_SOUND )
+SYST( 2006, sh201, 0, 0, sh201_state::sh201, sh201, sh201_state, empty_init, "Roland", "SH-201 Synthesizer", MACHINE_NOT_WORKING )
