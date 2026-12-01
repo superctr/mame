@@ -64,6 +64,7 @@ DEFINE_DEVICE_TYPE(I2C_24C04,   i2c_24c04_device,   "24c04",   "24C04 I2C Memory
 DEFINE_DEVICE_TYPE(I2C_X2404P,  i2c_x2404p_device,  "x2404p",  "X2404P I2C Memory")
 DEFINE_DEVICE_TYPE(I2C_24C08,   i2c_24c08_device,   "24c08",   "24C08 I2C Memory")
 DEFINE_DEVICE_TYPE(I2C_24C16,   i2c_24c16_device,   "24c16",   "24C16 I2C Memory")
+DEFINE_DEVICE_TYPE(I2C_24C32,   i2c_24c32_device,   "24c32",   "24C32 I2C Memory")
 DEFINE_DEVICE_TYPE(I2C_24C64,   i2c_24c64_device,   "24c64",   "24C64 I2C Memory")
 DEFINE_DEVICE_TYPE(I2C_24C65,   i2c_24c65_device,   "24c65",   "24C65 I2C Memory")
 DEFINE_DEVICE_TYPE(I2C_24C128,  i2c_24c128_device,  "24c128",  "24C128 I2C Memory")
@@ -168,6 +169,11 @@ i2c_24c08_device::i2c_24c08_device(const machine_config &mconfig, const char *ta
 
 i2c_24c16_device::i2c_24c16_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock) :
 	i2cmem_device(mconfig, I2C_24C16, tag, owner, clock, 0, 16, 0x800)
+{
+}
+
+i2c_24c32_device::i2c_24c32_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock) :
+	i2cmem_device(mconfig, I2C_24C32, tag, owner, clock, 0, 32, 0x1000)
 {
 }
 
