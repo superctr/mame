@@ -313,6 +313,7 @@ void v850e1_device::sysreg_w(unsigned id, u32 value)
 void v850e1_device::bit_op(unsigned op, unsigned bit, u32 address)
 {
 	const u8 data = rd8(address);
+	m_icount -= 2;
 	m_psw &= ~PSW_Z;
 	if (!BIT(data, bit))
 		m_psw |= PSW_Z;
@@ -356,6 +357,7 @@ void v850e1_device::debug_trap(u32 return_pc)
 	m_dbpsw = m_psw;
 	m_psw |= PSW_NP | PSW_EP | PSW_ID;
 	m_pc = 0x60;
+	m_icount -= 2;
 }
 
 void v850e1_device::check_interrupts()
@@ -427,6 +429,7 @@ void v850e1_device::execute_one()
 			const u32 base = pc + 2;
 			const s16 entry = rd16_aligned(base + (r1 << 1));
 			m_pc = base + (s32(entry) << 1);
+			m_icount -= 4;
 		}
 		else if (op == 0xf840)
 			debug_trap(pc + 2); // DBTRAP
@@ -460,7 +463,10 @@ void v850e1_device::execute_one()
 
 	case 0x03:
 		if (!reg2)
+		{
 			m_pc = r1; // JMP [reg1]
+			m_icount -= 2;
+		}
 		else if (!BIT(op, 4))
 		{
 			set_reg(reg2, rd8(m_r[30] + (op & 0xf))); // SLD.BU
@@ -570,6 +576,7 @@ void v850e1_device::execute_one()
 			m_ctpsw = m_psw;
 			const u16 entry = rd16_aligned(m_ctbp + ((op & 0x3f) << 1));
 			m_pc = m_ctbp + entry;
+			m_icount -= 3;
 		}
 		else
 		{
@@ -650,7 +657,7 @@ void v850e1_device::execute_one()
 		{
 			const u32 disp = util::sext(((op >> 11) << 4) | (((op >> 4) & 7) << 1), 9);
 			m_pc = pc + disp;
-			m_icount -= 2;
+			m_icount -= 1;
 		}
 		else
 			m_pc = pc + 2;
@@ -681,6 +688,7 @@ void v850e1_device::execute_ext(u16 op, u16 op2)
 		{
 			set_reg(reg1, op2 | (u32(fetch16(pc + 4)) << 16)); // MOV imm32, reg1
 			m_pc = pc + 6;
+			m_icount -= 1;
 		}
 		else
 		{
@@ -698,15 +706,18 @@ void v850e1_device::execute_ext(u16 op, u16 op2)
 			static const u8 regs[12] = { 31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20 };
 			static const u8 bits[12] = { 21, 0, 22, 23, 28, 29, 30, 31, 24, 25, 26, 27 };
 			u32 sp = m_r[3] + (((op >> 1) & 0x1f) << 2);
+			int n = 0;
 			for (int i = 0; i < 12; i++)
 				if (BIT(list, bits[i]))
 				{
 					m_r[regs[i]] = rd32_aligned(sp);
 					sp += 4;
+					n++;
 				}
 			m_r[3] = sp;
 			const unsigned target = op2 & 0x1f;
 			m_pc = target ? m_r[target] : pc + 4;
+			m_icount -= std::max(n, 1) + (target ? 2 : 0);
 		}
 		else if (BIT(op, 5))
 		{
@@ -794,7 +805,7 @@ void v850e1_device::execute_ext(u16 op, u16 op2)
 			const u32 disp = util::sext((u32(op & 0x3f) << 16) | op2, 22);
 			set_reg(reg2, pc + 4);
 			m_pc = pc + disp;
-			m_icount -= 2;
+			m_icount -= 1;
 		}
 		else if (reg2)
 		{
@@ -809,15 +820,23 @@ void v850e1_device::execute_ext(u16 op, u16 op2)
 			const u32 list = (u32(op2 & 0xffe0) << 16) | (op & 1);
 			static const u8 regs[12] = { 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31 };
 			static const u8 bits[12] = { 27, 26, 25, 24, 31, 30, 29, 28, 23, 22, 0, 21 };
+			if ((op2 & 7) != 3 && (op2 & 7) != 1)
+			{
+				illegal(pc + 4);
+				break;
+			}
 			u32 sp = m_r[3];
+			int n = 0;
 			for (int i = 0; i < 12; i++)
 				if (BIT(list, bits[i]))
 				{
 					sp -= 4;
 					wr32_aligned(sp, m_r[regs[i]]);
+					n++;
 				}
 			sp -= ((op >> 1) & 0x1f) << 2;
 			m_r[3] = sp;
+			m_icount -= std::max(n, 1);
 			u32 next = pc + 4;
 			if ((op2 & 7) == 3)
 			{
@@ -826,13 +845,9 @@ void v850e1_device::execute_ext(u16 op, u16 op2)
 				case 0: m_r[30] = sp; break;
 				case 1: m_r[30] = s32(s16(fetch16(pc + 4))); next += 2; break;
 				case 2: m_r[30] = u32(fetch16(pc + 4)) << 16; next += 2; break;
-				default: m_r[30] = fetch16(pc + 4) | (u32(fetch16(pc + 6)) << 16); next += 4; break;
+				default: m_r[30] = fetch16(pc + 4) | (u32(fetch16(pc + 6)) << 16); next += 4; m_icount--; break;
 				}
-			}
-			else if ((op2 & 7) != 1)
-			{
-				illegal(pc + 4);
-				break;
+				m_icount--;
 			}
 			m_pc = next;
 		}
@@ -903,6 +918,7 @@ void v850e1_device::execute_ext(u16 op, u16 op2)
 			m_ecr = (m_ecr & 0xffff0000) | (0x40 + reg1);
 			m_psw |= PSW_EP | PSW_ID;
 			m_pc = reg1 < 0x10 ? 0x40 : 0x50;
+			m_icount -= 2;
 			break;
 
 		case 0x09: // HALT
@@ -925,6 +941,7 @@ void v850e1_device::execute_ext(u16 op, u16 op2)
 					m_pc = m_fepc;
 					m_psw = m_fepsw;
 				}
+				m_icount -= 2;
 				if (maskable)
 					returned_from_interrupt();
 			}
@@ -933,12 +950,14 @@ void v850e1_device::execute_ext(u16 op, u16 op2)
 				// CTRET
 				m_pc = m_ctpc;
 				m_psw = m_ctpsw;
+				m_icount -= 2;
 			}
 			else if (op2 == 0x0146)
 			{
 				// DBRET
 				m_pc = m_dbpc;
 				m_psw = m_dbpsw;
+				m_icount -= 2;
 			}
 			else
 				illegal(pc + 4);
@@ -971,7 +990,6 @@ void v850e1_device::execute_ext(u16 op, u16 op2)
 			}
 			set_reg(reg2, u32(product));
 			set_reg(reg3, u32(product >> 32));
-			m_icount -= 1;
 			m_pc = pc + 4;
 			break;
 		}
@@ -982,6 +1000,7 @@ void v850e1_device::execute_ext(u16 op, u16 op2)
 			const bool word = ((op2 >> 5) & 0x3f) == 0x16;
 			const bool is_unsigned = BIT(op2, 1);
 			m_psw &= ~(PSW_OV | PSW_S | PSW_Z);
+			m_icount -= is_unsigned ? 33 : 34;
 			u32 q, r;
 			if (is_unsigned)
 			{
@@ -1020,7 +1039,6 @@ void v850e1_device::execute_ext(u16 op, u16 op2)
 			set_reg(reg2, q);
 			set_reg(reg3, r);
 			set_zs(q);
-			m_icount -= 34;
 			m_pc = pc + 4;
 			break;
 		}
