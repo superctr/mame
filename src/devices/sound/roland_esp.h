@@ -20,6 +20,9 @@ public:
 	static constexpr u32 MEMORY_SIZE = 256;
 	static constexpr u32 ERAM_SIZE = 0x80000;
 	static constexpr u32 SERIAL_WORDS = 0x70;
+	static constexpr u32 AD_LINES = 4;
+	static constexpr u32 DA_LINES = 8;
+	static constexpr u32 CONVERTER_IN = 0x5f;
 	static constexpr u32 CONVERTER_OUT = 0xe0;
 
 	roland_esp_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
@@ -35,6 +38,10 @@ public:
 
 	u8 host_r(offs_t offset);
 	void host_w(offs_t offset, u8 data);
+	void tr_w(u32 word, s32 sample) { if (word < CONVERTER_IN) m_s->serial_in[word] = narrow(sample); }
+	s32 tr_r(u32 word) const { return word >= 0x80 && word < CONVERTER_OUT ? m_s->serial_out[word - 0x80] : 0; }
+	void ad_w(u32 line, u32 slot, s32 sample) { if (line < AD_LINES && slot < 2) m_s->serial_in[slot ? 0x68 + 2 * line : line ? 0x60 + 2 * line : CONVERTER_IN] = narrow(sample); }
+	s32 da_r(u32 line, u32 slot) const { return line < DA_LINES && BIT(line, 0) && slot < 2 ? m_s->serial_out[CONVERTER_OUT - 0x80 + 2 * (line & ~1) + 2 * slot] : 0; }
 	void ser_w(u32 word, s32 sample) { if (word < SERIAL_WORDS) m_s->serial_in[word] = narrow(sample); }
 	s32 ser_r(u32 word) const { return word >= 0x80 && word < 0x80 + SERIAL_WORDS ? m_s->serial_out[word - 0x80] : 0; }
 	void run_frame();
