@@ -254,16 +254,16 @@ void v850e1_device::sysreg_w(unsigned id, u32 value)
 {
 	switch (id)
 	{
-	case 0: m_eipc = value; break;
-	case 1: m_eipsw = value & 0x8ff; break;
-	case 2: m_fepc = value; break;
-	case 3: m_fepsw = value & 0x8ff; break;
-	case 5: m_psw = value & 0x8ff; break;
-	case 16: m_ctpc = value; break;
-	case 17: m_ctpsw = value & 0x8ff; break;
-	case 18: m_dbpc = value; break;
-	case 19: m_dbpsw = value & 0x8ff; break;
-	case 20: m_ctbp = value & ~1U; break;
+	case 0: m_eipc = value & 0x03ffffff; break;
+	case 1: m_eipsw = value & 0xff; break;
+	case 2: m_fepc = value & 0x03ffffff; break;
+	case 3: m_fepsw = value & 0xff; break;
+	case 5: m_psw = value & 0xff; break;
+	case 16: m_ctpc = value & 0x03ffffff; break;
+	case 17: m_ctpsw = value & 0xff; break;
+	case 18: m_dbpc = value & 0x03ffffff; break;
+	case 19: m_dbpsw = value & 0xff; break;
+	case 20: m_ctbp = value & 0x03fffffe; break;
 	default:
 		LOGMASKED(LOG_UNHANDLED, "%08x: ldsr to system register %u = %08x\n", m_pc, id, value);
 		break;
