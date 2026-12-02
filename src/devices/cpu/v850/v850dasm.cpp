@@ -740,8 +740,8 @@ offs_t v850es_disassembler::dasm_extended(std::ostream &stream, u16 opcode1, u16
 		return 4 | SUPPORTED;
 
 	case 0b011001:
-		util::stream_format(stream, "%-8s%s, %s, %s", "cmov",
-							s_conds[BIT(opcode2, 1, 4)], s_regs[BIT(opcode1, 11, 5)], s_regs[BIT(opcode2, 11, 5)]);
+		util::stream_format(stream, "%-8s%s, %s, %s, %s", "cmov", s_conds[BIT(opcode2, 1, 4)],
+							s_regs[BIT(opcode1, 0, 5)], s_regs[BIT(opcode1, 11, 5)], s_regs[BIT(opcode2, 11, 5)]);
 		return 4 | SUPPORTED;
 
 	case 0b011010:
