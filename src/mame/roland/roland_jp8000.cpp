@@ -10,7 +10,7 @@
     - IC6-IC9 TC170C140AF-003 ESP in series: three for the eight voices, one
       for the effects; 67.7376 MHz, SYNC 88.2 kHz
     - IC10 TC514260 on IC6 (eight data lines used), IC12 HM514800 on IC9
-    - IC20 uPD63200 DAC on IC9
+    - IC20 uPD63200 DAC on IC9, left on DA5, right on DA7
     - IC19 SSC1080 gate array: the keyboard scan
     - IC28/IC27 74HC374 and 74HC74: the 16 x 2 character LCD's port
 
@@ -33,8 +33,9 @@
     - IC17-IC21 TC170C140AF-003 ESP in a ring: the external input and voice
       modulator (or two more voices), three for eight voices, the effects;
       each with an HM514800 delay memory; 67.7376 MHz, SYNC 88.2 kHz
-    - IC32 PCM3001 codec at 44.1 kHz on IC17, its inputs gated to one channel
-      a frame, its left output to AN0; IC36 uPD63200 DAC on IC21
+    - IC32 PCM3001 codec at 44.1 kHz on IC17 (AD0 left, AD2 right, DA5), its
+      inputs gated to one channel a frame, its left output to AN0; IC36
+      uPD63200 DAC on IC21, left on DA5, right on DA7
     - IC40-IC42 SmartMedia port (5 V, 2 or 4 MB); IC3/IC4 the LCD's port
     - REMOTE KBD IN on SCI1
 
@@ -58,8 +59,8 @@
     TODO:
     - JP-8000: the gate array is stood in for: key events at one fixed velocity;
       the ribbon and the LCD contrast
-    - JP-8080: the codec's place in the ESP's serial words and which word is
-      which input; MIC SELECT; pot inputs of IC8 read off a small drawing
+    - JP-8080: the codec's slots and timing on IC17's lines; MIC SELECT; pot
+      inputs of IC8 read off a small drawing
     - the flash's programming, for the updaters
 
 ****************************************************************************/
@@ -98,7 +99,7 @@ public:
 	void set_ring(bool ring) { m_ring = ring; }
 
 	void update() { m_stream->update(); }
-	s32 codec_r() { m_stream->update(); return std::clamp(m_esp[0]->ser_r(0xe8) >> 4, -0x8000, 0x7fff); }
+	s32 codec_r() { m_stream->update(); return std::clamp(m_esp[0]->da_r(5, 0) >> 4, -0x8000, 0x7fff); }
 
 protected:
 	virtual void device_start() override ATTR_COLD;
@@ -138,17 +139,17 @@ void jp8000_chain_device::sound_stream_update(sound_stream &stream)
 		if (m_ring)
 		{
 			const s32 in = s32(std::clamp(stream.get(m_phase, sample) * 32768.0f, -32768.0f, 32767.0f)) << 8;
-			m_esp[0]->ser_w(0x5f, m_phase ? 0 : in);
-			m_esp[0]->ser_w(0x64, m_phase ? in : 0);
+			m_esp[0]->ad_w(0, 0, m_phase ? 0 : in);
+			m_esp[0]->ad_w(2, 0, m_phase ? in : 0);
 			m_phase ^= 1;
 		}
 		for (u32 n = m_ring ? 0 : 1; n < m_count; n++)
 			for (u32 word = 0; word < 0x60; word += 2)
-				m_esp[n]->ser_w(word, m_esp[(n + m_count - 1) % m_count]->ser_r(0x80 + word));
+				m_esp[n]->tr_w(word, m_esp[(n + m_count - 1) % m_count]->tr_r(0x80 + word));
 		for (u32 n = 0; n < m_count; n++)
 			m_esp[n]->run_frame();
-		stream.put_int_clamp(0, sample, m_esp[m_count - 1]->ser_r(0xe8) >> 4, 0x20000);
-		stream.put_int_clamp(1, sample, m_esp[m_count - 1]->ser_r(0xec) >> 4, 0x20000);
+		stream.put_int_clamp(0, sample, m_esp[m_count - 1]->da_r(5, 0) >> 4, 0x20000);
+		stream.put_int_clamp(1, sample, m_esp[m_count - 1]->da_r(7, 0) >> 4, 0x20000);
 	}
 }
 
