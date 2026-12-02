@@ -112,6 +112,7 @@ private:
 	void exception(u16 code, u32 handler, u32 return_pc, bool nmi);
 	void check_interrupts();
 	void illegal(u32 return_pc);
+	void debug_trap(u32 return_pc);
 	void execute_one();
 	void execute_ext(u16 op, u16 op2);
 };

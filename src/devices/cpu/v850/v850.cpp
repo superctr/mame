@@ -354,6 +354,14 @@ void v850e1_device::illegal(u32 return_pc)
 	m_pc = 0x60;
 }
 
+void v850e1_device::debug_trap(u32 return_pc)
+{
+	m_dbpc = return_pc;
+	m_dbpsw = m_psw;
+	m_psw |= PSW_NP | PSW_EP | PSW_ID;
+	m_pc = 0x60;
+}
+
 void v850e1_device::check_interrupts()
 {
 	if (m_nmi_active && !(m_psw & PSW_NP))
@@ -424,6 +432,8 @@ void v850e1_device::execute_one()
 			const s16 entry = rd16_aligned(base + (r1 << 1));
 			m_pc = base + (s32(entry) << 1);
 		}
+		else if (op == 0xf840)
+			debug_trap(pc + 2); // DBTRAP
 		else if (!reg2 || !reg1)
 			illegal(pc + 2);
 		else
