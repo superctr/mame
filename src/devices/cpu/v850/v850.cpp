@@ -350,6 +350,7 @@ void v850e1_device::execute_run()
 		}
 		debugger_instruction_hook(m_pc);
 		execute_one();
+		m_pc &= 0x03fffffe;
 		m_icount--;
 	}
 }
@@ -413,7 +414,7 @@ void v850e1_device::execute_one()
 
 	case 0x03:
 		if (!reg2)
-			m_pc = r1 & ~1U; // JMP [reg1]
+			m_pc = r1; // JMP [reg1]
 		else if (!BIT(op, 4))
 		{
 			set_reg(reg2, rd8(m_r[30] + (op & 0xf))); // SLD.BU
@@ -659,7 +660,7 @@ void v850e1_device::execute_ext(u16 op, u16 op2)
 				}
 			m_r[3] = sp;
 			const unsigned target = op2 & 0x1f;
-			m_pc = target ? (m_r[target] & ~1U) : pc + 4;
+			m_pc = target ? m_r[target] : pc + 4;
 		}
 		else if (BIT(op, 5))
 		{
@@ -746,7 +747,7 @@ void v850e1_device::execute_ext(u16 op, u16 op2)
 			// JR / JARL disp22
 			const u32 disp = util::sext((u32(op & 0x3f) << 16) | op2, 22);
 			set_reg(reg2, pc + 4);
-			m_pc = (pc + disp) & 0x03fffffe;
+			m_pc = pc + disp;
 			m_icount -= 2;
 		}
 		else if (reg2)
@@ -870,12 +871,12 @@ void v850e1_device::execute_ext(u16 op, u16 op2)
 				const bool maskable = !(m_psw & (PSW_EP | PSW_NP));
 				if ((m_psw & PSW_EP) || !(m_psw & PSW_NP))
 				{
-					m_pc = m_eipc & ~1U;
+					m_pc = m_eipc;
 					m_psw = m_eipsw;
 				}
 				else
 				{
-					m_pc = m_fepc & ~1U;
+					m_pc = m_fepc;
 					m_psw = m_fepsw;
 				}
 				if (maskable)
@@ -884,13 +885,13 @@ void v850e1_device::execute_ext(u16 op, u16 op2)
 			else if (op2 == 0x0144)
 			{
 				// CTRET
-				m_pc = m_ctpc & ~1U;
+				m_pc = m_ctpc;
 				m_psw = m_ctpsw;
 			}
 			else if (op2 == 0x0146)
 			{
 				// DBRET
-				m_pc = m_dbpc & ~1U;
+				m_pc = m_dbpc;
 				m_psw = m_dbpsw;
 			}
 			else
