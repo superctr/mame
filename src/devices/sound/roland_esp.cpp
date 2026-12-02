@@ -359,6 +359,24 @@ u32 roland_esp_device::hold_position(u32 position, u32 mask)
 	return result & mask;
 }
 
+// a circular memory's words in the place a position puts them: word w at [w] from the position up, at [w + 256] below it
+void roland_esp_device::move(s32 *memory, u8 &position, u8 to)
+{
+	if (to == position)
+		return;
+	if (position && to == position - 1)
+		memory[to] = memory[to + MEMORY_SIZE];
+	else
+	{
+		s32 words[MEMORY_SIZE];
+		for (u32 w = 0; w < MEMORY_SIZE; w++)
+			words[w] = memory[w >= position ? w : w + MEMORY_SIZE];
+		for (u32 w = 0; w < MEMORY_SIZE; w++)
+			memory[w >= to ? w : w + MEMORY_SIZE] = words[w];
+	}
+	position = to;
+}
+
 u32 roland_esp_device::host_value() const
 {
 	const u32 mode = m_s->reg[3] & 3;
@@ -399,9 +417,9 @@ void roland_esp_device::register_w(u32 index, u8 data)
 	case 1:
 		if (BIT(data, 6) && !BIT(old, 6))
 		{
-			s.pos[0] = hold_position(s.pos[0], 0xff);
-			s.pos[1] = hold_position(s.pos[1], 0xff);
-			s.shared_pos = hold_position(s.shared_pos, 0xff);
+			move(s.cells[0], s.pos[0], hold_position(s.pos[0], 0xff));
+			move(s.cells[1], s.pos[1], hold_position(s.pos[1], 0xff));
+			move(s.shared, s.shared_pos, hold_position(s.shared_pos, 0xff));
 			s.eram.pos = hold_position(s.eram.pos, 0x7ffff);
 		}
 		break;
@@ -413,7 +431,7 @@ void roland_esp_device::register_w(u32 index, u8 data)
 		{
 			s.clear[n] = BIT(data, 5 + n);
 			if (s.clear[n])
-				std::fill_n(s.cells[n], MEMORY_SIZE, 0);
+				std::fill_n(s.cells[n], 2 * MEMORY_SIZE, 0);
 		}
 		eram_configure();
 		break;
@@ -555,7 +573,7 @@ void roland_esp_device::step(unsigned n, u32 word, const decoded &d)
 		return;
 	}
 	static constexpr s32 CONSTANTS[] = { 0, 0x10, 0x400, 0x10000, 0x400000 };
-	const u8 at = d.m + s.pos[n];
+	const u32 at = s.pos[n] + d.m;
 	s32 x = (d.m >= 1 && d.m <= 4) ? CONSTANTS[d.m] : s.cells[n][at];
 	s32 y = d.c;
 	switch (d.op)
@@ -566,13 +584,13 @@ void roland_esp_device::step(unsigned n, u32 word, const decoded &d)
 			s.cells[n][at] = x;
 		break;
 	case SHARED_READ:
-		x = s.shared[u8(d.m + s.shared_pos)];
+		x = s.shared[s.shared_pos + d.m];
 		break;
 	case SHARED_STORE:
-		s.shared[u8(d.m + s.shared_pos)] = stored(n, d.store_b);
+		s.shared[s.shared_pos + d.m] = stored(n, d.store_b);
 		break;
 	case SHARED_STORE_ADD:
-		x = s.shared[u8(d.m + s.shared_pos)] = stored(n, d.store_b);
+		x = s.shared[s.shared_pos + d.m] = stored(n, d.store_b);
 		break;
 	case MUL_K:
 		{
@@ -627,7 +645,7 @@ void roland_esp_device::step(unsigned n, u32 word, const decoded &d)
 		case SP_READ_LATCH:
 			x = n ? eram_read_latch() : 0;
 			if (!s.clear[n])
-				s.cells[n][u8((d.m | 0xf0) + s.pos[n])] = x;
+				s.cells[n][s.pos[n] + (d.m | 0xf0)] = x;
 			break;
 		}
 		break;
@@ -678,7 +696,7 @@ void roland_esp_device::tail(unsigned n, u32 t)
 		const u32 word = s.words[n][s.pc[n]++];
 		if (t < 2)
 		{
-			s.last_x[n] = s.cells[n][u8((t && !BIT(s.reg[1], 6) ? 0xff : 0) + s.pos[n])];
+			s.last_x[n] = s.cells[n][s.pos[n] + (t && !BIT(s.reg[1], 6) ? 0xff : 0)];
 			s.acc[n][0] = accumulator(s.acc[n][0] + ((s.last_x[n] * s8(word)) >> SHIFTS[(word >> 8) & 3]));
 		}
 		else if (s.host_tail[n] != NO_TAIL)
@@ -791,9 +809,9 @@ void roland_esp_device::rotate()
 	state &s = *m_s;
 	if (!BIT(s.reg[1], 6))
 	{
-		s.pos[0]--;
-		s.pos[1]--;
-		s.shared_pos--;
+		move(s.cells[0], s.pos[0], s.pos[0] - 1);
+		move(s.cells[1], s.pos[1], s.pos[1] - 1);
+		move(s.shared, s.shared_pos, s.shared_pos - 1);
 		s.eram.pos = (s.eram.pos - 1) & 0x7ffff;
 	}
 }
@@ -815,9 +833,9 @@ void roland_esp_device::end_frame()
 	const bool rotated = m_rotation_clock && m_rotation_clock < m_frame && !BIT(s.reg[1], 6);
 	const u32 sent = BIT(s.reg[1], 7) ? CONVERTER_OUT - 0x80 : SERIAL_WORDS;
 	for (u32 word = 0; word < SERIAL_WORDS; word++)
-		s.serial_out[word] = word < sent ? s.shared[u8(0x80 + word + rotated + s.shared_pos)] : 0;
+		s.serial_out[word] = word < sent ? s.shared[s.shared_pos + 0x80 + word + rotated] : 0;
 	if (m_serial_connected)
-		s.shared[u8(0x5f + rotated + s.shared_pos)] = s.serial_in[0x5f];
+		s.shared[s.shared_pos + 0x5f + rotated] = s.serial_in[0x5f];
 	s.pc[0] = s.pc[1] = 0;
 	if (!m_rotation_clock || m_rotation_clock >= m_frame)
 		rotate();

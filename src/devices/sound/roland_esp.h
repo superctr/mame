@@ -139,8 +139,8 @@ protected:
 	{
 		u32 words[2][PROGRAM_SIZE];
 		decoded ops[2][PROGRAM_SIZE];
-		s32 cells[2][MEMORY_SIZE];
-		s32 shared[MEMORY_SIZE];
+		s32 cells[2][2 * MEMORY_SIZE];
+		s32 shared[2 * MEMORY_SIZE];
 		s32 k[8];
 		s32 acc[2][2];
 		s32 history[2][2][3];
@@ -192,6 +192,7 @@ protected:
 	static u16 pack(s32 value);
 	static s32 unpack(u16 code) { return s32(s16(code << 2) >> 2) << (4 + 2 * (code >> 14)); }
 	static u32 hold_position(u32 position, u32 mask);
+	static void move(s32 *memory, u8 &position, u8 to);
 	static void eram_sequence(eram_control &e, u32 field, bool accept, bool transfer, eram_sink sink, void *param);
 	static void eram_formed_sequence(eram_control &e, u64 c, u32 field, bool accept, bool transfer, eram_sink sink, void *param);
 
@@ -210,7 +211,7 @@ protected:
 	void begin_frame();
 	void end_frame();
 	void rotate();
-	void receive(u32 word) { m_s->shared[u8(word + m_s->shared_pos)] = m_s->serial_in[word]; }
+	void receive(u32 word) { m_s->shared[m_s->shared_pos + word] = m_s->serial_in[word]; }
 	int fetch(unsigned n) const;
 	void publish(unsigned n, const decoded &d);
 	void step(unsigned n, u32 word, const decoded &d);
