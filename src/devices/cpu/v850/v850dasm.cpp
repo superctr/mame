@@ -340,8 +340,8 @@ offs_t v850es_disassembler::dasm_000011(std::ostream &stream, u16 opcode, offs_t
 	{
 		u8 disp4 = BIT(opcode, 0, 4);
 		util::stream_format(stream, "%-8s", BIT(opcode, 4) ? "sld.hu" : "sld.bu");
-		format_disp8_ep(stream, disp4);
-		util::stream_format(stream, ", %s", s_regs[BIT(opcode, 0, 5)]);
+		format_disp8_ep(stream, BIT(opcode, 4) ? disp4 << 1 : disp4);
+		util::stream_format(stream, ", %s", s_regs[BIT(opcode, 11, 5)]);
 		return 2 | SUPPORTED;
 	}
 	else
