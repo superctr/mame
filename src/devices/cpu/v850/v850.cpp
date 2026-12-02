@@ -648,8 +648,8 @@ void v850e1_device::execute_ext(u16 op, u16 op2)
 		{
 			// DISPOSE imm5, list12 [, reg1]
 			const u32 list = (u32(op2 & 0xffe0) << 16) | (op & 1);
-			static const u8 regs[12] = { 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31 };
-			static const u8 bits[12] = { 27, 26, 25, 24, 31, 30, 29, 28, 23, 22, 0, 21 };
+			static const u8 regs[12] = { 31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20 };
+			static const u8 bits[12] = { 21, 0, 22, 23, 28, 29, 30, 31, 24, 25, 26, 27 };
 			u32 sp = m_r[3] + (((op >> 1) & 0x1f) << 2);
 			for (int i = 0; i < 12; i++)
 				if (BIT(list, bits[i]))
@@ -760,8 +760,8 @@ void v850e1_device::execute_ext(u16 op, u16 op2)
 		{
 			// PREPARE list12, imm5 [, sp/imm]
 			const u32 list = (u32(op2 & 0xffe0) << 16) | (op & 1);
-			static const u8 regs[12] = { 31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20 };
-			static const u8 bits[12] = { 21, 0, 22, 23, 28, 29, 30, 31, 24, 25, 26, 27 };
+			static const u8 regs[12] = { 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31 };
+			static const u8 bits[12] = { 27, 26, 25, 24, 31, 30, 29, 28, 23, 22, 0, 21 };
 			u32 sp = m_r[3];
 			for (int i = 0; i < 12; i++)
 				if (BIT(list, bits[i]))
