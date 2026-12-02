@@ -21,11 +21,12 @@
 
 
 v850e1_device::v850e1_device(const machine_config &mconfig, device_type type, const char *tag, device_t *owner, u32 clock,
-		int addrbits, u32 reset_pc, address_map_constructor internal_map)
+		int addrbits, u32 reset_pc, address_map_constructor internal_map, bool misaligned)
 	: cpu_device(mconfig, type, tag, owner, clock)
 	, m_program_config("program", ENDIANNESS_LITTLE, 32, 32, 0, internal_map)
 	, m_addrmask(addrbits >= 32 ? 0xffffffffU : (1U << addrbits) - 1)
 	, m_reset_pc(reset_pc)
+	, m_misaligned(misaligned)
 {
 }
 
@@ -123,6 +124,45 @@ void v850e1_device::set_nmi(int n, bool active)
 	}
 	else
 		m_nmi_active &= ~(1 << n);
+}
+
+u16 v850e1_device::rd16(u32 address)
+{
+	if (!(address & 1) || !m_misaligned)
+		return rd16_aligned(address);
+	return rd8(address) | (rd8(address + 1) << 8);
+}
+
+u32 v850e1_device::rd32(u32 address)
+{
+	if (!(address & 3) || !m_misaligned)
+		return rd32_aligned(address);
+	if (!(address & 1))
+		return rd16_aligned(address) | (u32(rd16_aligned(address + 2)) << 16);
+	return rd8(address) | (u32(rd16_aligned(address + 1)) << 8) | (u32(rd8(address + 3)) << 24);
+}
+
+void v850e1_device::wr16(u32 address, u16 data)
+{
+	if (!(address & 1) || !m_misaligned)
+		return wr16_aligned(address, data);
+	wr8(address, data);
+	wr8(address + 1, data >> 8);
+}
+
+void v850e1_device::wr32(u32 address, u32 data)
+{
+	if (!(address & 3) || !m_misaligned)
+		return wr32_aligned(address, data);
+	if (!(address & 1))
+	{
+		wr16_aligned(address, data);
+		wr16_aligned(address + 2, data >> 16);
+		return;
+	}
+	wr8(address, data);
+	wr16_aligned(address + 1, data >> 8);
+	wr8(address + 3, data >> 24);
 }
 
 void v850e1_device::set_zs(u32 result)
@@ -381,7 +421,7 @@ void v850e1_device::execute_one()
 		{
 			// SWITCH reg1
 			const u32 base = pc + 2;
-			const s16 entry = rd16(base + (r1 << 1));
+			const s16 entry = rd16_aligned(base + (r1 << 1));
 			m_pc = base + (s32(entry) << 1);
 		}
 		else if (!reg2 || !reg1)
@@ -522,7 +562,7 @@ void v850e1_device::execute_one()
 			// CALLT imm6
 			m_ctpc = pc + 2;
 			m_ctpsw = m_psw;
-			const u16 entry = rd16(m_ctbp + ((op & 0x3f) << 1));
+			const u16 entry = rd16_aligned(m_ctbp + ((op & 0x3f) << 1));
 			m_pc = m_ctbp + entry;
 		}
 		else
@@ -655,7 +695,7 @@ void v850e1_device::execute_ext(u16 op, u16 op2)
 			for (int i = 0; i < 12; i++)
 				if (BIT(list, bits[i]))
 				{
-					m_r[regs[i]] = rd32(sp);
+					m_r[regs[i]] = rd32_aligned(sp);
 					sp += 4;
 				}
 			m_r[3] = sp;
@@ -768,7 +808,7 @@ void v850e1_device::execute_ext(u16 op, u16 op2)
 				if (BIT(list, bits[i]))
 				{
 					sp -= 4;
-					wr32(sp, m_r[regs[i]]);
+					wr32_aligned(sp, m_r[regs[i]]);
 				}
 			sp -= ((op >> 1) & 0x1f) << 2;
 			m_r[3] = sp;

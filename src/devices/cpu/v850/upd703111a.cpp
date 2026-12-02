@@ -27,7 +27,7 @@ DEFINE_DEVICE_TYPE(UPD703111A, upd703111a_device, "upd703111a", "NEC uPD703111A 
 
 upd703111a_device::upd703111a_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
 	: v850e1_device(mconfig, UPD703111A, tag, owner, clock, 28, 0x0100000,
-			address_map_constructor(FUNC(upd703111a_device::internal_map), this))
+			address_map_constructor(FUNC(upd703111a_device::internal_map), this), true)
 	, m_port_in_cb(*this, 0xffff)
 	, m_port_out_cb(*this)
 	, m_ani_cb(*this, 0x200)

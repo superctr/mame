@@ -39,7 +39,7 @@ public:
 
 protected:
 	v850e1_device(const machine_config &mconfig, device_type type, const char *tag, device_t *owner, u32 clock,
-			int addrbits, u32 reset_pc, address_map_constructor internal_map);
+			int addrbits, u32 reset_pc, address_map_constructor internal_map, bool misaligned);
 
 	// device_t implementation
 	virtual void device_start() override ATTR_COLD;
@@ -80,17 +80,22 @@ protected:
 private:
 	u32 m_addrmask;
 	u32 m_reset_pc;
+	bool m_misaligned;
 	bool m_int_active;
 	u16 m_int_code;
 	u8 m_nmi_active;
 
 	u16 fetch16(u32 address) { return m_cache.read_word(address & m_addrmask & ~1); }
 	u8 rd8(u32 address) { return m_program.read_byte(address & m_addrmask); }
-	u16 rd16(u32 address) { return m_program.read_word(address & m_addrmask & ~1); }
-	u32 rd32(u32 address) { return m_program.read_dword(address & m_addrmask & ~3); }
+	u16 rd16_aligned(u32 address) { return m_program.read_word(address & m_addrmask & ~1); }
+	u32 rd32_aligned(u32 address) { return m_program.read_dword(address & m_addrmask & ~3); }
 	void wr8(u32 address, u8 data) { m_program.write_byte(address & m_addrmask, data); }
-	void wr16(u32 address, u16 data) { m_program.write_word(address & m_addrmask & ~1, data); }
-	void wr32(u32 address, u32 data) { m_program.write_dword(address & m_addrmask & ~3, data); }
+	void wr16_aligned(u32 address, u16 data) { m_program.write_word(address & m_addrmask & ~1, data); }
+	void wr32_aligned(u32 address, u32 data) { m_program.write_dword(address & m_addrmask & ~3, data); }
+	u16 rd16(u32 address);
+	u32 rd32(u32 address);
+	void wr16(u32 address, u16 data);
+	void wr32(u32 address, u32 data);
 
 	void set_reg(int n, u32 value) { if (n) m_r[n] = value; }
 	void set_zs(u32 result);
