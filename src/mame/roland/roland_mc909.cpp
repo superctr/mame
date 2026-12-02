@@ -280,12 +280,12 @@ u16 mc909_state::wave_r(offs_t offset)
 
 void mc909_state::link_send_w(offs_t offset, u32 data)
 {
-	m_esp->ser_w((offset < 12 ? 0x00 : 0x30 - 4 * 12) + 4 * offset, data);
+	m_esp->tr_w((offset < 12 ? 0x00 : 0x30 - 4 * 12) + 4 * offset, data);
 }
 
 u32 mc909_state::link_return_r(offs_t offset)
 {
-	return m_esp->ser_r((offset < 12 ? 0x82 : 0xb2 - 4 * 12) + 4 * offset);
+	return m_esp->tr_r((offset < 12 ? 0x82 : 0xb2 - 4 * 12) + 4 * offset);
 }
 
 void mc909_state::xv_sync_w(int state)
