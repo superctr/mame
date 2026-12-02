@@ -117,6 +117,14 @@ void v850es_disassembler::format_system_reg(std::ostream &stream, u8 sreg)
 		stream << "CTPSW";
 		break;
 
+	case 18:
+		stream << "DBPC";
+		break;
+
+	case 19:
+		stream << "DBPSW";
+		break;
+
 	case 20:
 		stream << "CTBP";
 		break;
