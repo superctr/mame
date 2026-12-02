@@ -292,7 +292,7 @@ void v850e1_device::exception(u16 code, u32 handler, u32 return_pc, bool nmi)
 		m_fepc = return_pc;
 		m_fepsw = m_psw;
 		m_ecr = (m_ecr & 0xffff) | (u32(code) << 16);
-		m_psw |= PSW_NP | PSW_ID;
+		m_psw = (m_psw | PSW_NP | PSW_ID) & ~PSW_EP;
 	}
 	else
 	{
