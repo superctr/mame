@@ -67,6 +67,7 @@ private:
 		attotime period;
 		u16 cmd;
 		u8 tmcd;
+		bool parked;
 	};
 
 	struct timer_c
@@ -125,6 +126,7 @@ private:
 	void timer_d_control(int n, u8 data);
 	void timer_d_compare(int n, u16 data);
 	void timer_d_schedule(int n, u16 from);
+	void timer_d_unpark();
 	u64 elapsed(const attotime &from, const attotime &to, const attotime &period, bool round) const;
 	u32 timer_c_wrap(int n) const;
 	u16 timer_c_count(int n) const;

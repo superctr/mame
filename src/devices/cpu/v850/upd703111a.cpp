@@ -60,10 +60,12 @@ void upd703111a_device::device_start()
 		t.period = attotime::zero;
 		t.cmd = 0;
 		t.tmcd = 0;
+		t.parked = false;
 		save_item(t.base, "tmd.base", n);
 		save_item(t.period, "tmd.period", n);
 		save_item(t.cmd, "tmd.cmd", n);
 		save_item(t.tmcd, "tmd.tmcd", n);
+		save_item(t.parked, "tmd.parked", n);
 	}
 	for (int n = 0; n < 6; n++)
 	{
@@ -130,6 +132,7 @@ void upd703111a_device::device_reset()
 		t.timer->adjust(attotime::never);
 		t.cmd = 0;
 		t.tmcd = 0;
+		t.parked = false;
 	}
 	for (auto &t : m_tmc)
 	{
@@ -241,6 +244,7 @@ void upd703111a_device::imr_w(unsigned m, u8 data, bool high)
 			ic(n) = (ic(n) & ~0x40) | (BIT(data, b) << 6);
 	}
 	update_irq();
+	timer_d_unpark();
 }
 
 u8 upd703111a_device::imr_r(unsigned m, bool high)
@@ -266,7 +270,8 @@ u16 upd703111a_device::timer_d_count(int n) const
 	const attotime now = local_time();
 	if (now < t.base)
 		return t.cmd;
-	return u16(elapsed(t.base, now, t.period, false));
+	const u64 counts = elapsed(t.base, now, t.period, false);
+	return u16(t.parked ? counts % (u32(t.cmd) + 1) : counts);
 }
 
 void upd703111a_device::timer_d_schedule(int n, u16 from)
@@ -275,7 +280,29 @@ void upd703111a_device::timer_d_schedule(int n, u16 from)
 	const u32 counts = t.cmd >= from ? t.cmd - from : 0x10000 - from + t.cmd;
 	const attotime when = t.base + t.period * (from + counts);
 	const attotime now = machine().time();
+	t.parked = false;
 	t.timer->adjust(when > now ? when - now : attotime::zero, n);
+}
+
+// a match only sets the request flag: while it is set and masked, the timer is parked and counts by its cycle
+void upd703111a_device::timer_d_unpark()
+{
+	for (int n = 0; n < 4; n++)
+	{
+		timer_d &t = m_tmd[n];
+		if (!t.parked || (ic(INT_CMD0 + n) & 0xc0) == 0xc0)
+			continue;
+		const attotime now = local_time();
+		if (now >= t.base)
+		{
+			const u32 cycle = u32(t.cmd) + 1;
+			const u64 counts = elapsed(t.base, now, t.period, false);
+			u64 laps = counts / cycle + (counts % cycle == t.cmd ? 1 : 0);
+			for ( ; laps; laps -= std::min<u64>(laps, 0x1000))
+				t.base += t.period * u32(cycle * std::min<u64>(laps, 0x1000));
+		}
+		timer_d_schedule(n, 0);
+	}
 }
 
 void upd703111a_device::timer_d_control(int n, u8 data)
@@ -295,7 +322,10 @@ void upd703111a_device::timer_d_control(int n, u8 data)
 		}
 	}
 	else
+	{
+		t.parked = false;
 		t.timer->adjust(attotime::never);
+	}
 }
 
 void upd703111a_device::timer_d_compare(int n, u16 data)
@@ -317,6 +347,11 @@ TIMER_CALLBACK_MEMBER(upd703111a_device::timer_d_match)
 	timer_d &t = m_tmd[param];
 	request(INT_CMD0 + param);
 	t.base = machine().time() + t.period;
+	if ((ic(INT_CMD0 + param) & 0xc0) == 0xc0)
+	{
+		t.parked = true;
+		return;
+	}
 	timer_d_schedule(param, 0);
 }
 
@@ -793,6 +828,7 @@ void upd703111a_device::periph_w(offs_t offset, u8 data)
 		{
 			m_regs[offset] = data & 0xc7;
 			update_irq();
+			timer_d_unpark();
 		}
 		return;
 	}
