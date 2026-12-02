@@ -13,7 +13,7 @@
 -- Dynamic recompiler objects
 --------------------------------------------------
 
-DRC_CPUS = { "ADSP21062", "DSP16", "DSPP", "E1", "MB86235", "MIPS3", "POWERPC", "ROLANDXV", "SH", "SWP30", "UNSP" }
+DRC_CPUS = { "ADSP21062", "DSP16", "DSPP", "E1", "MB86235", "MIPS3", "POWERPC", "ROLANDESP", "ROLANDXV", "SH", "SWP30", "UNSP" }
 CPU_INCLUDE_DRC = false
 for i, v in ipairs(DRC_CPUS) do
 	if (CPUS[v]~=null) then
@@ -3859,6 +3859,7 @@ if CPUS["ROLANDESP"] then
 	files {
 		MAME_DIR .. "src/devices/sound/roland_esp.cpp",
 		MAME_DIR .. "src/devices/sound/roland_esp.h",
+		MAME_DIR .. "src/devices/sound/roland_esp_drc.cpp",
 	}
 end
 

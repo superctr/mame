@@ -49,6 +49,8 @@ roland_esp_device::roland_esp_device(const machine_config &mconfig, device_type 
 	, m_program_config("program", ENDIANNESS_BIG, 32, 11, -2, address_map_constructor(FUNC(roland_esp_device::program_map), this))
 	, m_dint0_cb(*this)
 	, m_dint1_cb(*this)
+	, m_dint_log(nullptr)
+	, m_eram_log(nullptr)
 	, m_s(nullptr)
 	, m_frame(ROWS)
 	, m_rotation_clock(0)
@@ -58,6 +60,12 @@ roland_esp_device::roland_esp_device(const machine_config &mconfig, device_type 
 	, m_serial_connected(true)
 {
 }
+
+roland_esp_device::~roland_esp_device()
+{
+}
+
+roland_esp_device::recompiler::~recompiler() = default;
 
 void roland_esp_device::program_map(address_map &map)
 {
@@ -76,12 +84,15 @@ std::unique_ptr<util::disasm_interface> roland_esp_device::create_disassembler()
 
 void *roland_esp_device::alloc_near(size_t bytes, size_t align)
 {
+	if (m_recompiler)
+		return m_recompiler->alloc_near(bytes, align);
 	m_heap.emplace_back(std::make_unique<u8[]>(bytes + align));
 	return reinterpret_cast<void *>((uintptr_t(m_heap.back().get()) + align - 1) & ~uintptr_t(align - 1));
 }
 
 void roland_esp_device::device_start()
 {
+	m_recompiler = recompiler::create(*this);
 	m_s = new (alloc_near(sizeof(state), alignof(state))) state();
 	m_eram = make_unique_clear<u16[]>(ERAM_SIZE);
 	m_eram_raw = make_unique_clear<s32[]>(ERAM_SIZE);
@@ -217,12 +228,16 @@ void roland_esp_device::device_reset()
 	m_icount = 0;
 	m_stepping = false;
 	eram_configure();
+	if (m_recompiler)
+		m_recompiler->reset();
 }
 
 void roland_esp_device::device_post_load()
 {
 	for (u32 index = 0; index < 2 * PROGRAM_SIZE; index++)
 		m_s->ops[BIT(index, 10)][index & 0x3ff] = decode(word_r(index));
+	if (m_recompiler)
+		m_recompiler->reset();
 }
 
 u32 roland_esp_device::program_r(offs_t offset)
@@ -239,8 +254,14 @@ void roland_esp_device::word_w(u32 index, u32 data)
 {
 	const unsigned n = BIT(index, 10);
 	data &= n ? 0x0fffffff : 0x00ffffff;
-	m_s->words[n][index & 0x3ff] = data;
+	u32 &word = m_s->words[n][index & 0x3ff];
+	if (word == data)
+		return;
+	const u32 old = word;
+	word = data;
 	m_s->ops[n][index & 0x3ff] = decode(data);
+	if (m_recompiler)
+		m_recompiler->word_changed(index & 0x7ff, old, data);
 }
 
 roland_esp_device::decoded roland_esp_device::decode(u32 word)
@@ -412,6 +433,8 @@ void roland_esp_device::register_w(u32 index, u8 data)
 	state &s = *m_s;
 	const u8 old = s.reg[index];
 	s.reg[index] = data;
+	if (m_recompiler)
+		m_recompiler->registers_changed();
 	switch (index)
 	{
 	case 1:
@@ -454,6 +477,11 @@ void roland_esp_device::commit(u32 index)
 		if (both)
 			word_w(address ^ 0x400, data);
 	};
+	const auto same = [this, both, core] (u32 address, u32 data, unsigned n, u8 fields)
+	{
+		if (m_recompiler && (both || n == core >> 10) && m_s->words[n][address & 0x3ff] == data)
+			m_recompiler->patched((n << 10) | (address & 0x3ff), fields);
+	};
 	const u8 *const b = s.staging;
 	switch (s.reg[3] & 3)
 	{
@@ -464,6 +492,12 @@ void roland_esp_device::commit(u32 index)
 		{
 			const u32 first = (word_r(at(0)) & ~0x3ff) | b[0] | ((b[1] & 3) << 8);
 			const u32 second = ((at(1) == at(0) ? first : word_r(at(1))) & ~0x3ff) | (b[1] >> 2) | ((b[2] & 15) << 6);
+			for (unsigned n = 0; n < 2; n++)
+			{
+				same(at(0), first, n, FIELD_C);
+				if (at(1) != at(0))
+					same(at(1), second, n, FIELD_C);
+			}
 			if (at(1) != at(0))
 				put(at(0), first);
 			put(at(1), second);
@@ -475,6 +509,9 @@ void roland_esp_device::commit(u32 index)
 			u32 words[5];
 			for (unsigned k = 0; k < 5; k++)
 				words[k] = ((k && at(k - 1) == at(k) ? words[k - 1] : word_r(at(k))) & ~(u32(31) << 23)) | (fields[k] << 23);
+			for (unsigned k = 1; k < 5; k++)
+				if (k == 4 || at(k + 1) != at(k))
+					same(at(k), words[k], 1, FIELD_ERAM);
 			for (unsigned k = 0; k < 5; k++)
 				if (k == 4 || at(k + 1) != at(k))
 					put(at(k), words[k]);
@@ -731,14 +768,14 @@ void roland_esp_device::clock()
 		{
 			const u8 level = s.dint_level[BIT(s.reg[1], 4)];
 			if (level != s.dint0)
-				m_dint0_cb(level);
+				dint0_w(level);
 			s.dint0 = level;
 			return;
 		}
 		begin_frame();
 	}
 	if (s.dint1_low && (cycle == 38 || cycle == 550))
-		m_dint1_cb(cycle == 38 ? 0 : 1);
+		dint1_w(cycle == 38 ? 0 : 1);
 	if (cycle < decode_end)
 	{
 		if (m_serial_connected)
@@ -821,14 +858,14 @@ void roland_esp_device::end_frame()
 	state &s = *m_s;
 	s.cycle = 0;
 	if (s.dint1_low && m_frame <= 550)
-		m_dint1_cb(1);
+		dint1_w(1);
 	const bool sign = s.irq1_sign[BIT(s.reg[1], 5)];
 	s.irq1_request = sign != s.irq1_history;
 	s.irq1_history = sign;
 	s.dint1_low = s.irq1_request;
 	const u8 level = s.dint_level[BIT(s.reg[1], 4)];
 	if (level != s.dint0)
-		m_dint0_cb(level);
+		dint0_w(level);
 	s.dint0 = level;
 	const bool rotated = m_rotation_clock && m_rotation_clock < m_frame && !BIT(s.reg[1], 6);
 	const u32 sent = BIT(s.reg[1], 7) ? CONVERTER_OUT - 0x80 : SERIAL_WORDS;
@@ -867,7 +904,8 @@ void roland_esp_device::interpret_frame()
 
 void roland_esp_device::run_frame()
 {
-	interpret_frame();
+	if (!m_recompiler || !m_recompiler->run_frame())
+		interpret_frame();
 }
 
 void roland_esp_device::eram_configure()
@@ -881,6 +919,8 @@ void roland_esp_device::eram_write_byte(u32 address, bool high, s32 value)
 	if (!m_eram_fitted)
 		return;
 	u16 &cell = m_eram[address & m_eram_mask];
+	if (m_eram_log)
+		m_eram_log->push_back(eram_write{ address & m_eram_mask, false, cell });
 	const u16 keep = high ? 0x00ff : 0xff00;
 	cell = (cell & keep) | (pack(value) & ~keep);
 }
@@ -890,6 +930,8 @@ void roland_esp_device::eram_raw_write(u32 address, u32 bits, s32 value)
 	if (!m_eram_fitted)
 		return;
 	s32 &cell = m_eram_raw[address & m_eram_mask];
+	if (m_eram_log)
+		m_eram_log->push_back(eram_write{ address & m_eram_mask, true, cell });
 	cell = narrow((cell & ~bits) | (value & bits));
 }
 

@@ -23,6 +23,7 @@ public:
 	static constexpr u32 CONVERTER_OUT = 0xe0;
 
 	roland_esp_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
+	virtual ~roland_esp_device();
 
 	auto dint0_callback() { return m_dint0_cb.bind(); }
 	auto dint1_callback() { return m_dint1_cb.bind(); }
@@ -83,6 +84,12 @@ protected:
 	static constexpr u32 ERAM_START = 0x040;
 	static constexpr u32 ERAM_DEFERRED = 0x080;
 	static constexpr unsigned ERAM_FORMAT_SHIFT = 8;
+
+	// the fields of a word the host rewrites alone: its coefficient, shift, cell address and memory field
+	static constexpr u8 FIELD_C = 1;
+	static constexpr u8 FIELD_SHIFT = 2;
+	static constexpr u8 FIELD_M = 4;
+	static constexpr u8 FIELD_ERAM = 8;
 
 	struct decoded
 	{
@@ -180,6 +187,25 @@ protected:
 		u8 slots;
 	};
 
+	class recompiler
+	{
+	public:
+		static std::unique_ptr<recompiler> create(roland_esp_device &device);
+		virtual ~recompiler();
+		virtual void *alloc_near(size_t bytes, size_t align) = 0;
+		virtual void reset() = 0;
+		virtual void word_changed(u32 index, u32 old, u32 data) = 0;
+		virtual void patched(u32 index, u8 fields) = 0;
+		virtual void registers_changed() = 0;
+		virtual bool run_frame() = 0;
+	};
+	class recompiler_impl;
+	struct eram_write
+	{
+		u32 address;
+		bool raw;
+		s32 old;
+	};
 	using eram_sink = void (*)(void *param, u32 op, u32 a, u32 b);
 
 	static constexpr s16 NO_JUMP = -1;
@@ -224,6 +250,8 @@ protected:
 	s32 stored(unsigned n, unsigned b) const { return saturate(delayed(n, b)); }
 	s32 coefficient(u32 index, u32 transform) const;
 	void interpret_frame();
+	void dint0_w(int level) { if (m_dint_log) m_dint_log->push_back(level); else m_dint0_cb(level); }
+	void dint1_w(int level) { if (m_dint_log) m_dint_log->push_back(2 | level); else m_dint1_cb(level); }
 
 	void eram_configure();
 	void eram_clock(u32 field, bool accept, bool transfer) { eram_sequence(m_s->ctl, field, accept, transfer, &roland_esp_device::eram_data_sink, this); }
@@ -241,7 +269,10 @@ protected:
 	devcb_write_line m_dint1_cb;
 	std::unique_ptr<u16[]> m_eram;
 	std::unique_ptr<s32[]> m_eram_raw;
+	std::unique_ptr<recompiler> m_recompiler;
 	std::vector<std::unique_ptr<u8[]>> m_heap;
+	std::vector<u8> *m_dint_log;
+	std::vector<eram_write> *m_eram_log;
 	state *m_s;
 	u32 m_frame;
 	u32 m_rotation_clock;
