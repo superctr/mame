@@ -260,7 +260,7 @@ void v850e1_device::sysreg_w(unsigned id, u32 value)
 	case 3: m_fepsw = value & 0x8ff; break;
 	case 5: m_psw = value & 0x8ff; break;
 	case 16: m_ctpc = value; break;
-	case 17: m_ctpsw = value & 0x1f; break;
+	case 17: m_ctpsw = value & 0x8ff; break;
 	case 18: m_dbpc = value; break;
 	case 19: m_dbpsw = value & 0x8ff; break;
 	case 20: m_ctbp = value & ~1U; break;
@@ -885,7 +885,7 @@ void v850e1_device::execute_ext(u16 op, u16 op2)
 			{
 				// CTRET
 				m_pc = m_ctpc & ~1U;
-				m_psw = (m_psw & ~0x1fU) | (m_ctpsw & 0x1f);
+				m_psw = m_ctpsw;
 			}
 			else if (op2 == 0x0146)
 			{
