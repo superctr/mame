@@ -6,7 +6,6 @@
 
     TODO:
     - the row form with W0 bit 14 and W1 bit 15 (V-Synth GT only)
-    - the word width of the external RAM
     - the static-cell link's latency between the cores
     - the voices' input scale from the mix cells
     - the 0x4000 space, words 0x1a-0x1f, 0x21, 0x24, 0x3e, 0x3f
