@@ -460,9 +460,9 @@ void vsynth_state::vsynth(machine_config &config)
 	TC200E06(config, m_ppc, 67.7376_MHz_XTAL / 1536);
 	m_ppc->dreq_callback<0>().set(m_maincpu, FUNC(sh7750r_device::dreq_w<0>));
 	m_ppc->dreq_callback<1>().set(m_maincpu, FUNC(sh7750r_device::dreq_w<1>));
-	m_ppc->trs_callback().set([this] (offs_t offset, u32 data) { m_esp->ser_w(0x20 + 2 * offset, s32(data)); });
+	m_ppc->trs_callback().set([this] (offs_t offset, u32 data) { m_esp->tr_w(0x20 + 2 * offset, s32(data)); });
 	m_ppc->frame_callback().set([this] (int state) { if (!state) m_esp->run_frame(); });
-	m_ppc->trr_callback().set([this] (offs_t offset) { return u32(m_esp->ser_r(offset < 8 ? 0x90 + 2 * offset : 0xa0 + 2 * (offset - 8))); });
+	m_ppc->trr_callback().set([this] (offs_t offset) { return u32(m_esp->tr_r(offset < 8 ? 0x90 + 2 * offset : 0xa0 + 2 * (offset - 8))); });
 	for (int i = 0; i < 2; i++)
 	{
 		FILTER_RC(config, m_outcap[i]).set_rc(filter_rc_device::HIGHPASS, RES_2_PARALLEL(RES_K(10), RES_K(5.6)), 0, 0, CAP_U(100));
