@@ -56,7 +56,7 @@
     (every fourth); ESP4 words 82-ae/b2-de return to 2e0-2eb/2f0-2fb.
 
     TODO:
-    - the PPC beyond its control words; USB; the panel CPU's answers
+    - the PPC's A/D line from SDO3; USB; the panel CPU's answers
     - the BA's SDRAM and the DIMM on the XV's wave bus
     - the SRX slot's ID EEPROM
 
@@ -69,6 +69,7 @@
 
 #include "emu.h"
 
+#include "tc200e06.h"
 #include "wavecard.h"
 
 #include "bus/midi/midi.h"
@@ -160,6 +161,7 @@ public:
 		, m_lcdc(*this, "lcdc")
 		, m_xv(*this, "xv")
 		, m_esp(*this, "esp")
+		, m_ppc(*this, "ppc")
 		, m_panel(*this, "panel")
 		, m_srx(*this, "srx")
 		, m_waverom(*this, "waverom%u", 0U)
@@ -194,8 +196,6 @@ private:
 	u8 nand_r();
 	void nand_w(u8 data);
 	void latch_w(u8 data);
-	u32 ppc_r(offs_t offset, u32 mem_mask);
-	void ppc_w(offs_t offset, u32 data, u32 mem_mask);
 	u32 ba_r(offs_t offset);
 	void ba_w(offs_t offset, u32 data);
 	u16 usb_r(offs_t offset);
@@ -211,6 +211,7 @@ private:
 	required_device<m66273_device> m_lcdc;
 	required_device<roland_xv_device> m_xv;
 	required_device<roland_esp4_device> m_esp;
+	required_device<tc200e06_device> m_ppc;
 	required_device<mc909_panel_device> m_panel;
 	required_device<roland_srx_slot_device> m_srx;
 	required_region_ptr_array<u16, 2> m_waverom;
@@ -219,7 +220,6 @@ private:
 	u8 m_ctrl;
 	u8 m_latch;
 	int m_lcdenb;
-	u32 m_ppc[0x40];
 	std::unique_ptr<u32[]> m_smpl;
 	u32 m_ba_index;
 	u32 m_ba_reg[16];
@@ -233,7 +233,6 @@ void mc909_state::machine_start()
 	save_item(NAME(m_ctrl));
 	save_item(NAME(m_latch));
 	save_item(NAME(m_lcdenb));
-	save_item(NAME(m_ppc));
 	m_smpl = std::make_unique<u32[]>(0x1000000 / 4);
 	save_pointer(NAME(m_smpl), 0x1000000 / 4);
 	save_item(NAME(m_ba_index));
@@ -249,7 +248,6 @@ void mc909_state::machine_reset()
 {
 	m_ctrl = 0;
 	m_latch = 0;
-	std::fill(std::begin(m_ppc), std::end(m_ppc), 0);
 	m_ba_index = 0;
 	std::fill(std::begin(m_ba_reg), std::end(m_ba_reg), 0);
 	m_ba_pos = 0;
@@ -297,6 +295,7 @@ void mc909_state::xv_sync_w(int state)
 		m_esp->run_frame();
 		m_frame++;
 	}
+	m_ppc->sync_w(state);
 }
 
 void mc909_state::xv_w(offs_t offset, u8 data)
@@ -350,19 +349,6 @@ void mc909_state::latch_w(u8 data)
 	if (data != m_latch)
 		LOGMASKED(LOG_LATCH, "%s: latch %02x\n", machine().describe_context(), data);
 	m_latch = data;
-}
-
-u32 mc909_state::ppc_r(offs_t offset, u32 mem_mask)
-{
-	if (!machine().side_effects_disabled())
-		LOGMASKED(LOG_PPC, "%s: ppc read %05x & %08x\n", machine().describe_context(), offset << 2, mem_mask);
-	return m_ppc[offset & 0x3f];
-}
-
-void mc909_state::ppc_w(offs_t offset, u32 data, u32 mem_mask)
-{
-	LOGMASKED(LOG_PPC, "%s: ppc write %05x = %08x & %08x\n", machine().describe_context(), offset << 2, data, mem_mask);
-	COMBINE_DATA(&m_ppc[offset & 0x3f]);
 }
 
 u32 mc909_state::ba_r(offs_t offset)
@@ -465,7 +451,7 @@ void mc909_state::main_map(address_map &map)
 	map(0x00000000, 0x1fffffff).rw(FUNC(mc909_state::unknown_r), FUNC(mc909_state::unknown_w));
 	map(0x00000000, 0x001fffff).rom().region("boot", 0);
 	map(0x00800000, 0x00803fff).rw(FUNC(mc909_state::esp_r), FUNC(mc909_state::esp_w));
-	map(0x08000000, 0x0803ffff).rw(FUNC(mc909_state::ppc_r), FUNC(mc909_state::ppc_w));
+	map(0x08000000, 0x0803ffff).m(m_ppc, FUNC(tc200e06_device::map));
 	map(0x08040000, 0x0804000b).mirror(0x3fff0).rw(FUNC(mc909_state::ba_r), FUNC(mc909_state::ba_w));
 	map(0x0c000000, 0x0cffffff).ram().share("sdram");
 	map(0x10000000, 0x10000000).w(FUNC(mc909_state::ctrl_w));
@@ -546,6 +532,10 @@ void mc909_state::mc909(machine_config &config)
 	ROLAND_ESP4(config, m_esp, 16.9344_MHz_XTAL * 4);
 	m_esp->set_eram_size(0x80000);
 	m_esp->set_external_sync(true);
+
+	TC200E06(config, m_ppc, 16.9344_MHz_XTAL / 384);
+	m_ppc->set_external_sync(true);
+	m_ppc->dreq_callback<0>().set(m_maincpu, FUNC(sh7709_device::dreq_w<0>));
 }
 
 INPUT_PORTS_START(mc909)
