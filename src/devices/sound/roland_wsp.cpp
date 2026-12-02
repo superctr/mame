@@ -53,22 +53,13 @@ roland_wsp_core_device::roland_wsp_core_device(const machine_config &mconfig, co
 	m_pram_end = SPACE_PRAM + 4 * ROWS;
 	m_eram_mask = (1 << ERAM_BITS) - 1;
 	m_wide_records = true;
-	m_recompile = false;
 	m_voice_from_mix = true;
 	std::fill(std::begin(m_high), std::end(m_high), 0);
 	m_high[HIGH_QUARTER] = 0x20'0000;
 	m_high[HIGH_HALF] = 0x40'0000;
 	m_high[HIGH_ZERO] = 0;
-	m_high_cells = m_high;
-	std::fill(std::begin(m_static_out), std::end(m_static_out), 0);
-}
-
-void roland_wsp_core_device::device_start()
-{
-	if (m_peer)
-		m_static_link = m_peer->m_static_out;
-	roland_xv_device::device_start();
-	save_item(NAME(m_static_out));
+	m_high_constants = m_high;
+	m_static_linked = true;
 }
 
 void roland_wsp_core_device::row_written(int n, u16 w0, u16 w1)
@@ -80,14 +71,15 @@ void roland_wsp_core_device::row_written(int n, u16 w0, u16 w1)
 void roland_wsp_core_device::snapshot()
 {
 	for (int i = 0; i < STATIC_LINKS; i++)
-		m_static_out[i] = util::sext(m_iram[IBUS_STATIC + 2 * i], 24);
+		m_peer->m_static_link[i] = util::sext(m_iram[IBUS_STATIC + 2 * i], 24);
 }
 
 void roland_wsp_core_device::before_frames()
 {
+	if (!m_peer)
+		return;
 	snapshot();
-	if (m_peer)
-		m_peer->snapshot();
+	m_peer->snapshot();
 }
 
 void roland_wsp_core_device::serial_out()

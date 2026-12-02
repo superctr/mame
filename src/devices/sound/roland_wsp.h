@@ -33,8 +33,6 @@ public:
 	void set_shared(s32 *eram, roland_wsp_core_device *peer) { m_eram_cells = eram; m_peer = peer; }
 
 protected:
-	virtual void device_start() override ATTR_COLD;
-
 	virtual void serial_out() override;
 	virtual void before_frames() override;
 	virtual void row_written(int n, u16 w0, u16 w1) override;
@@ -43,8 +41,7 @@ private:
 	void snapshot();
 
 	roland_wsp_core_device *m_peer;
-	s32 m_static_out[STATIC_LINKS];
-	s32 m_high[0x40];
+	s32 m_high[HIGH_CELLS];
 };
 
 class roland_wsp_device : public device_t, public device_mixer_interface
