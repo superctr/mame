@@ -7,6 +7,8 @@
 #pragma once
 
 #include <algorithm>
+#include <memory>
+#include <vector>
 
 class roland_esp_device : public cpu_device
 {
@@ -32,8 +34,8 @@ public:
 
 	u8 host_r(offs_t offset);
 	void host_w(offs_t offset, u8 data);
-	void ser_w(u32 word, s32 sample) { if (word < SERIAL_WORDS) m_serial_in[word] = narrow(sample); }
-	s32 ser_r(u32 word) const { return word >= 0x80 && word < 0x80 + SERIAL_WORDS ? m_serial_out[word - 0x80] : 0; }
+	void ser_w(u32 word, s32 sample) { if (word < SERIAL_WORDS) m_s->serial_in[word] = narrow(sample); }
+	s32 ser_r(u32 word) const { return word >= 0x80 && word < 0x80 + SERIAL_WORDS ? m_s->serial_out[word - 0x80] : 0; }
 	void run_frame();
 
 protected:
@@ -67,6 +69,21 @@ protected:
 		SP_DINT, SP_IRQ1, SP_FINE, SP_VARIABLE, SP_MAILBOX = 10, SP_WRITE_LATCH, SP_READ_LATCH
 	};
 
+	// the external memory's data operations, called for by the controller's sequencing
+	enum eram_op : u8
+	{
+		ERAM_VAR_CLEAR, ERAM_VAR_ADD, ERAM_FORMED, ERAM_LOW, ERAM_HIGH_BYTE, ERAM_RAW_DONE, ERAM_RAW_LOW, ERAM_RAW_HIGH, ERAM_TESTED
+	};
+	static constexpr u32 ERAM_TRANSFER = 0x001;
+	static constexpr u32 ERAM_VARIABLE = 0x002;
+	static constexpr u32 ERAM_WRITE = 0x004;
+	static constexpr u32 ERAM_SHORT = 0x008;
+	static constexpr u32 ERAM_GAP = 0x010;
+	static constexpr u32 ERAM_HIGH = 0x020;
+	static constexpr u32 ERAM_START = 0x040;
+	static constexpr u32 ERAM_DEFERRED = 0x080;
+	static constexpr unsigned ERAM_FORMAT_SHIFT = 8;
+
 	struct decoded
 	{
 		u8 op;
@@ -82,7 +99,88 @@ protected:
 		bool store_b;
 		bool shared;
 		bool k_from_b;
+		u8 pad[3];
 	};
+
+	// the external-memory controller's sequencing, which depends on no data
+	struct eram_control
+	{
+		u64 cycle;
+		u64 next_command;
+		u64 start[2];
+		u64 commit;
+		u32 offset;
+		u32 high;
+		u8 active[2];
+		u8 is_short[2];
+		u8 mode[2];
+		u8 deferred;
+		u8 format;
+		u8 spacing;
+	};
+
+	struct eram_state
+	{
+		u32 pos;
+		s32 var;
+		s32 write_latch;
+		s32 read_raw;
+		u32 var_next;
+		u32 address;
+		u32 low_address;
+		s32 write_latch_next;
+		s32 raw_next;
+		u16 read_code;
+		u16 write_code_next;
+		u16 read_code_next;
+	};
+
+	struct state
+	{
+		u32 words[2][PROGRAM_SIZE];
+		decoded ops[2][PROGRAM_SIZE];
+		s32 cells[2][MEMORY_SIZE];
+		s32 shared[MEMORY_SIZE];
+		s32 k[8];
+		s32 acc[2][2];
+		s32 history[2][2][3];
+		s32 last_x[2];
+		s32 serial_in[SERIAL_WORDS];
+		s32 serial_out[SERIAL_WORDS];
+		u32 mailbox;
+		eram_control ctl;
+		eram_state eram;
+		u16 pc[2];
+		s16 jump_at[2];
+		u16 jump_to[2];
+		u16 gate_positive[2];
+		u16 gate_negative[2];
+		s16 host_tail[2];
+		u16 cycle;
+		u8 head[2];
+		u8 pos[2];
+		u8 shared_pos;
+		u8 last_transform[2];
+		u8 last_k[2];
+		u8 sign_ready[2];
+		u8 sign_value[2];
+		u8 compare_pending[2];
+		u8 negative[2];
+		u8 clear[2];
+		u8 dint_level[2];
+		u8 irq1_sign[2];
+		u8 reg[8];
+		u8 staging[4];
+		u8 dint0;
+		u8 irq1_history;
+		u8 irq1_request;
+		u8 dint1_low;
+		u8 run[2];
+		u8 conditional;
+		u8 slots;
+	};
+
+	using eram_sink = void (*)(void *param, u32 op, u32 a, u32 b);
 
 	static constexpr s16 NO_JUMP = -1;
 	static constexpr s16 NO_TAIL = -1;
@@ -94,22 +192,25 @@ protected:
 	static u16 pack(s32 value);
 	static s32 unpack(u16 code) { return s32(s16(code << 2) >> 2) << (4 + 2 * (code >> 14)); }
 	static u32 hold_position(u32 position, u32 mask);
+	static void eram_sequence(eram_control &e, u32 field, bool accept, bool transfer, eram_sink sink, void *param);
+	static void eram_formed_sequence(eram_control &e, u64 c, u32 field, bool accept, bool transfer, eram_sink sink, void *param);
 
+	void *alloc_near(size_t bytes, size_t align);
 	void program_map(address_map &map) ATTR_COLD;
 	u32 program_r(offs_t offset);
 	void program_w(offs_t offset, u32 data, u32 mem_mask = ~u32(0));
-	u32 word_r(u32 index) const { return m_words[BIT(index, 10)][index & 0x3ff]; }
+	u32 word_r(u32 index) const { return m_s->words[BIT(index, 10)][index & 0x3ff]; }
 	void word_w(u32 index, u32 data);
 	void register_w(u32 index, u8 data);
 	void commit(u32 index);
 	u32 host_value() const;
 
-	bool clocked() const { return m_external_sync || BIT(m_reg[2], 7); }
+	bool clocked() const { return m_external_sync || BIT(m_s->reg[2], 7); }
 	void clock();
 	void begin_frame();
 	void end_frame();
 	void rotate();
-	void receive(u32 word) { m_shared[u8(word + m_shared_pos)] = m_serial_in[word]; }
+	void receive(u32 word) { m_s->shared[u8(word + m_s->shared_pos)] = m_s->serial_in[word]; }
 	int fetch(unsigned n) const;
 	void publish(unsigned n, const decoded &d);
 	void step(unsigned n, u32 word, const decoded &d);
@@ -118,99 +219,35 @@ protected:
 	void idle(unsigned n);
 	void condition(unsigned n, bool compare);
 	void pipeline(unsigned n);
-	s32 delayed(unsigned n, unsigned b) const { return m_clear[n] ? 0 : m_history[n][b][m_head[n]]; }
+	s32 delayed(unsigned n, unsigned b) const { return m_s->clear[n] ? 0 : m_s->history[n][b][m_s->head[n]]; }
 	s32 stored(unsigned n, unsigned b) const { return saturate(delayed(n, b)); }
 	s32 coefficient(u32 index, u32 transform) const;
+	void interpret_frame();
 
 	void eram_configure();
-	void eram_clock(u32 field, bool accept, bool transfer);
-	void eram_address_formed(u64 c, u32 field, bool accept, bool transfer);
-	void eram_raw_clock(u64 c, bool write, bool transfer);
-	void eram_raw_start(bool transfer);
+	void eram_clock(u32 field, bool accept, bool transfer) { eram_sequence(m_s->ctl, field, accept, transfer, &roland_esp_device::eram_data_sink, this); }
+	static void eram_data_sink(void *param, u32 op, u32 a, u32 b) { static_cast<roland_esp_device *>(param)->eram_data(op, a, b); }
+	void eram_data(u32 op, u32 a, u32 b);
+	void eram_formed(u32 offset, u32 flags);
 	u16 eram_code(u32 address) const { return m_eram_fitted ? m_eram[address & m_eram_mask] : 0; }
 	void eram_write_byte(u32 address, bool high, s32 value);
 	s32 eram_raw(u32 address) const { return m_eram_fitted ? m_eram_raw[address & m_eram_mask] : 0; }
 	void eram_raw_write(u32 address, u32 bits, s32 value);
-	s32 eram_read_latch() const { return m_eram_format >= 2 ? unpack(m_eram_read_code) : m_eram_read_raw; }
+	s32 eram_read_latch() const { return m_s->ctl.format >= 2 ? unpack(m_s->eram.read_code) : m_s->eram.read_raw; }
 
 	address_space_config m_program_config;
 	devcb_write_line m_dint0_cb;
 	devcb_write_line m_dint1_cb;
 	std::unique_ptr<u16[]> m_eram;
 	std::unique_ptr<s32[]> m_eram_raw;
-	std::unique_ptr<decoded[]> m_ops;
+	std::vector<std::unique_ptr<u8[]>> m_heap;
+	state *m_s;
 	u32 m_frame;
 	u32 m_rotation_clock;
 	u32 m_eram_mask;
 	bool m_eram_fitted;
 	bool m_external_sync;
 	bool m_serial_connected;
-
-	u32 m_words[2][PROGRAM_SIZE];
-	s32 m_cells[2][MEMORY_SIZE];
-	s32 m_shared[MEMORY_SIZE];
-	s32 m_k[8];
-	s32 m_acc[2][2];
-	s32 m_history[2][2][3];
-	u8 m_head[2];
-	u8 m_pos[2];
-	u8 m_shared_pos;
-	u16 m_pc[2];
-	s16 m_jump_at[2];
-	u16 m_jump_to[2];
-	s32 m_last_x[2];
-	u8 m_last_transform[2];
-	bool m_last_k[2];
-	u16 m_gate_positive[2];
-	u16 m_gate_negative[2];
-	u8 m_sign_ready[2];
-	u8 m_sign_value[2];
-	bool m_compare_pending[2];
-	bool m_negative[2];
-	bool m_clear[2];
-	u8 m_dint_level[2];
-	bool m_irq1_sign[2];
-	s16 m_host_tail[2];
-
-	u32 m_mailbox;
-	u8 m_reg[8];
-	u8 m_staging[4];
-	s32 m_serial_in[SERIAL_WORDS];
-	s32 m_serial_out[SERIAL_WORDS];
-	u8 m_dint0;
-	bool m_irq1_history;
-	bool m_irq1_request;
-	bool m_dint1_low;
-
-	u16 m_cycle;
-	bool m_run[2];
-	bool m_conditional;
-	bool m_slots;
-
-	u32 m_eram_pos;
-	s32 m_eram_var;
-	s32 m_eram_write_latch;
-	u16 m_eram_read_code;
-	s32 m_eram_read_raw;
-	u64 m_eram_cycle;
-	u64 m_eram_next_command;
-	u64 m_eram_start[2];
-	u64 m_eram_commit;
-	bool m_eram_active[2];
-	bool m_eram_short[2];
-	u8 m_eram_mode[2];
-	u8 m_eram_deferred;
-	u32 m_eram_offset;
-	u32 m_eram_var_next;
-	u32 m_eram_high;
-	u32 m_eram_address;
-	u32 m_eram_low_address;
-	s32 m_eram_write_latch_next;
-	u16 m_eram_write_code_next;
-	u16 m_eram_read_code_next;
-	s32 m_eram_raw_next;
-	u8 m_eram_format;
-	u8 m_eram_spacing;
 
 	u16 m_state_pc;
 	bool m_stepping;
