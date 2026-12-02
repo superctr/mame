@@ -164,7 +164,7 @@ void v850e2_disassembler::format_system_reg(std::ostream &stream, u8 sreg)
 
 void v850_disassembler::format_imm5_signed(std::ostream &stream, u8 imm5)
 {
-	if (imm5 >= 0x20)
+	if (imm5 >= 0x10)
 	{
 		stream << '-';
 		imm5 = 0x20 - imm5;
@@ -369,7 +369,7 @@ offs_t v850_disassembler::dasm_010x(std::ostream &stream, u16 opcode, offs_t pc,
 {
 	u8 imm5 = BIT(opcode, 0, 5);
 	util::stream_format(stream, "%-8s", s_imm5_ops[BIT(opcode, 5, 3)]);
-	if (BIT(opcode, 7) && (opcode & 0x00c0) != 0x00c0)
+	if (BIT(opcode, 7) && (opcode & 0x00e0) != 0x00e0)
 		util::stream_format(stream, "%d", imm5);
 	else
 		format_imm5_signed(stream, imm5);
