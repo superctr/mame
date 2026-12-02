@@ -712,7 +712,7 @@ offs_t v850es_disassembler::dasm_extended(std::ostream &stream, u16 opcode1, u16
 	{
 		u16 imm9 = (opcode1 & 0x001f) | (opcode2 & 0x003c) << 3;
 		util::stream_format(stream, "%-8s", BIT(opcode2, 1) ? "mulu" : "mul");
-		if (imm9 >= 0x100)
+		if (imm9 >= 0x100 && !BIT(opcode2, 1))
 		{
 			stream << '-';
 			imm9 = 0x200 - imm9;
