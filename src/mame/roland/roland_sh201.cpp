@@ -54,20 +54,52 @@ public:
 		, m_maincpu(*this, "maincpu")
 		, m_wsp(*this, "wsp")
 		, m_eeprom(*this, "eeprom")
+		, m_sdram(*this, "sdram")
 	{ }
 
 	void sh201(machine_config &config) ATTR_COLD;
 
+protected:
+	virtual void machine_start() override ATTR_COLD;
+
 private:
+	static constexpr u32 IDLE_LOOP_CYCLES = 31;
+
 	void main_map(address_map &map) ATTR_COLD;
+	void idle_poll(u32 data, u32 mem_mask);
 
 	required_device<upd703111a_device> m_maincpu;
 	required_device<roland_wsp_device> m_wsp;
 	required_device<i2c_24c08_device> m_eeprom;
+	required_shared_ptr<u32> m_sdram;
+	u64 m_idle_last = 0;
 
 	u16 port_cm_r();
 	void port_cm_w(u16 data);
 };
+
+void sh201_state::machine_start()
+{
+	m_maincpu->space(AS_PROGRAM).install_read_tap(0x08831b8, 0x08831bb, "idle", [this] (offs_t offset, u32 &data, u32 mem_mask) { idle_poll(data, mem_mask); });
+	save_item(NAME(m_idle_last));
+}
+
+// speedup: the main loop at 800a02 polls 8831b9 and, while it is zero, the tick count at 883134 against
+// 87f3ac every 31 cycles; whole idle laps that would end inside this timeslice are skipped
+void sh201_state::idle_poll(u32 data, u32 mem_mask)
+{
+	if (m_maincpu->pc() != 0x080082c || machine().side_effects_disabled())
+		return;
+	const u64 now = m_maincpu->total_cycles();
+	const u32 ticks = m_sdram[(0x0883134 - 0x0800000) / 4] - m_sdram[(0x087f3ac - 0x0800000) / 4];
+	if (!BIT(data, 8, 8) && ticks < 1001 && now - m_idle_last == IDLE_LOOP_CYCLES)
+	{
+		const s32 left = m_maincpu->cycles_remaining();
+		if (left > s32(IDLE_LOOP_CYCLES))
+			m_maincpu->eat_cycles((left - 1) / IDLE_LOOP_CYCLES * IDLE_LOOP_CYCLES);
+	}
+	m_idle_last = m_maincpu->total_cycles();
+}
 
 u16 sh201_state::port_cm_r()
 {
@@ -86,7 +118,7 @@ void sh201_state::main_map(address_map &map)
 	map(0x0400000, 0x04fffff).rom().region("flash", 0x000000);
 	map(0x0500000, 0x05fffff).rom().region("flash", 0x100000);
 	map(0x0600000, 0x06003ff).mirror(0x1ffc00).rw(m_wsp, FUNC(roland_wsp_device::host_r), FUNC(roland_wsp_device::host_w));
-	map(0x0800000, 0x0ffffff).ram();
+	map(0x0800000, 0x0ffffff).ram().share(m_sdram);
 	map(0x4000000, 0x400000f).noprw();
 }
 
