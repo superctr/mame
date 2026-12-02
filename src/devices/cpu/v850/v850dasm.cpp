@@ -543,7 +543,7 @@ offs_t v850es_disassembler::dasm_11110(std::ostream &stream, u16 opcode1, u16 op
 
 		case 0b11010:
 			// 32-bit immediate data to EP
-			util::stream_format(stream, "0x%08X", opcodes.r32(pc + 4));
+			util::stream_format(stream, ", 0x%08X", opcodes.r32(pc + 4));
 			return 8 | SUPPORTED;
 		}
 	}
