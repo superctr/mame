@@ -63,7 +63,7 @@ protected:
 	virtual void machine_start() override ATTR_COLD;
 
 private:
-	static constexpr u32 IDLE_LOOP_CYCLES = 31;
+	static constexpr u32 IDLE_LOOP_CYCLES = 37;
 
 	void main_map(address_map &map) ATTR_COLD;
 	void idle_poll(u32 data, u32 mem_mask);
@@ -85,7 +85,7 @@ void sh201_state::machine_start()
 }
 
 // speedup: the main loop at 800a02 polls 8831b9 and, while it is zero, the tick count at 883134 against
-// 87f3ac every 31 cycles; whole idle laps that would end inside this timeslice are skipped
+// 87f3ac every 37 cycles; whole idle laps that would end inside this timeslice are skipped
 void sh201_state::idle_poll(u32 data, u32 mem_mask)
 {
 	if (m_maincpu->pc() != 0x080082c || machine().side_effects_disabled())
