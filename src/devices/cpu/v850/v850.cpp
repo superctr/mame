@@ -347,11 +347,7 @@ void v850e1_device::exception(u16 code, u32 handler, u32 return_pc, bool nmi)
 void v850e1_device::illegal(u32 return_pc)
 {
 	LOGMASKED(LOG_UNHANDLED, "%08x: illegal instruction %04x\n", m_pc, fetch16(m_pc));
-	m_dbpc = return_pc;
-	m_dbpsw = m_psw;
-	m_ecr = (m_ecr & 0xffff0000) | 0x60;
-	m_psw |= PSW_NP | PSW_EP | PSW_ID;
-	m_pc = 0x60;
+	debug_trap(return_pc);
 }
 
 void v850e1_device::debug_trap(u32 return_pc)
