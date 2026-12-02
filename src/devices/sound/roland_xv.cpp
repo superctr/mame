@@ -85,9 +85,11 @@ roland_xv_device::roland_xv_device(const machine_config &mconfig, device_type ty
 	, m_wide_records(false)
 	, m_recompile(true)
 	, m_voice_from_mix(false)
+	, m_high_constants(nullptr)
+	, m_static_linked(false)
+	, m_eram_cells(nullptr)
 	, m_high_cells(nullptr)
 	, m_static_link(nullptr)
-	, m_eram_cells(nullptr)
 	, m_link(*this, finder_base::DUMMY_TAG)
 	, m_wave_config("wave", ENDIANNESS_LITTLE, 16, 28, -1)
 	, m_int_callback(*this)
@@ -146,6 +148,17 @@ void roland_xv_device::device_start()
 	m_tap_delay = static_cast<s32 *>(alloc_near(sizeof(s32) * TAPS, alignof(s32)));
 	m_tap_slot = static_cast<u16 *>(alloc_near(sizeof(u16) * TAPS, alignof(u16)));
 	m_late_cell = static_cast<u16 *>(alloc_near(sizeof(u16) * 2, alignof(u16)));
+	if (m_high_constants)
+	{
+		m_high_cells = static_cast<s32 *>(alloc_near(sizeof(s32) * HIGH_CELLS, alignof(s32)));
+		std::copy_n(m_high_constants, HIGH_CELLS, m_high_cells);
+	}
+	if (m_static_linked)
+	{
+		m_static_link = static_cast<s32 *>(alloc_near(sizeof(s32) * (IBUS_MIX - IBUS_STATIC) / 2, alignof(s32)));
+		std::fill_n(m_static_link, (IBUS_MIX - IBUS_STATIC) / 2, 0);
+		save_pointer(NAME(m_static_link), (IBUS_MIX - IBUS_STATIC) / 2);
+	}
 	m_bus = m_work;
 	m_bus_other = m_work + WORK_CELLS;
 

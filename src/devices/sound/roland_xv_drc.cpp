@@ -66,9 +66,8 @@ private:
 	using dsp_fields = roland_xv_device::dsp_fields;
 	using dsp_state = roland_xv_device::dsp_state;
 
-	static constexpr int ROWS = dev::DSP_ROWS;
+	static constexpr int ROWS = dev::MAX_ROWS;
 	static constexpr int PAGES = ROWS / PAGE;
-	static constexpr int LAST_ROW = dev::DSP_ROWS_MAPPED - 1;
 
 	struct near_state
 	{
@@ -152,6 +151,10 @@ private:
 	void dump_program();
 
 	roland_xv_device &m_device;
+	const int m_rows_mapped;
+	const int m_last_row;
+	const u32 m_budget;
+	const u16 m_pc_mask;
 	drc_cache m_cache;
 	std::unique_ptr<drcuml_state> m_drcuml;
 	code_handle *m_entry_handle;
@@ -189,6 +192,10 @@ std::unique_ptr<roland_xv_device::dsp_recompiler> roland_xv_device::dsp_recompil
 
 roland_xv_device::dsp_recompiler_impl::dsp_recompiler_impl(roland_xv_device &device)
 	: m_device(device)
+	, m_rows_mapped(device.m_rows_mapped)
+	, m_last_row(device.m_rows_mapped - 1)
+	, m_budget(device.m_row_budget)
+	, m_pc_mask(device.m_pc_mask)
 	, m_cache(CACHE_SIZE)
 	, m_entry_handle(nullptr)
 	, m_nocode(nullptr)
@@ -207,7 +214,7 @@ roland_xv_device::dsp_recompiler_impl::dsp_recompiler_impl(roland_xv_device &dev
 	m_cache.allocate_cache(device.mconfig().options().drc_rwx());
 	m_near = static_cast<near_state *>(m_cache.alloc_near(sizeof(near_state), std::align_val_t(alignof(near_state))));
 	*m_near = near_state();
-	m_drcuml = std::make_unique<drcuml_state>(device, m_cache, 0, MODES, 10, 0, 0);
+	m_drcuml = std::make_unique<drcuml_state>(device, m_cache, 0, MODES, 11, 0, 0);
 	std::fill(&m_compiled[0][0], &m_compiled[0][0] + MODES * PAGES, false);
 	std::fill(&m_signature[0][0], &m_signature[0][0] + MODES * PAGES, 0);
 }
@@ -309,7 +316,7 @@ void roland_xv_device::dsp_recompiler_impl::execute()
 	for (;;)
 	{
 		const int result = m_drcuml->execute(*m_entry_handle);
-		if (result == EXECUTE_MISSING_CODE && m_near->pc <= LAST_ROW)
+		if (result == EXECUTE_MISSING_CODE && m_near->pc <= u32(m_last_row))
 			compile(m_near->pc / PAGE, m_near->mode);
 		else
 		{
@@ -488,7 +495,7 @@ void roland_xv_device::dsp_recompiler_impl::refresh()
 	{
 		const dsp_row &r = d.m_rows[n];
 		if (r.kind == dev::ROW_BRANCH)
-			m_entry[(n + 1 + r.displacement) & (ROWS - 1)] = true;
+			m_entry[(n + 1 + r.displacement) & m_pc_mask] = true;
 		else if (r.kind == dev::ROW_JUMP)
 			m_entry[r.target] = true;
 	}
@@ -594,9 +601,9 @@ void roland_xv_device::dsp_recompiler_impl::walk(int page, int mode, drcuml_bloc
 			c.last_hold = HOLD_SET;
 			emit_materialize(b, c);
 			dsp_state &s = *m_device.m_dsp;
-			UML_ADD(b, REG_X, mem(&s.steps), m_steps_pending + dev::DSP_ROWS_MAPPED - n);
-			UML_CMP(b, REG_X, dev::DSP_ROW_BUDGET);
-			UML_MOVc(b, COND_A, REG_X, dev::DSP_ROW_BUDGET);
+			UML_ADD(b, REG_X, mem(&s.steps), m_steps_pending + m_rows_mapped - n);
+			UML_CMP(b, REG_X, m_budget);
+			UML_MOVc(b, COND_A, REG_X, m_budget);
 			UML_MOV(b, mem(&s.steps), REG_X);
 			m_steps_pending = 0;
 			UML_EXH(b, *m_exit, 0);
@@ -616,7 +623,7 @@ void roland_xv_device::dsp_recompiler_impl::walk(int page, int mode, drcuml_bloc
 		}
 
 		emit_any_row(b, c, n, mode);
-		if (n == LAST_ROW)
+		if (n == m_last_row)
 		{
 			emit_merge(b, c);
 			c.last_hold = HOLD_SET;
@@ -651,7 +658,7 @@ void roland_xv_device::dsp_recompiler_impl::open_segment(sink &b, const context 
 	{
 		dsp_state &s = *m_device.m_dsp;
 		const code_label ok = m_label++;
-		UML_CMP(b, mem(&s.steps), dev::DSP_ROW_BUDGET - 1 - length);
+		UML_CMP(b, mem(&s.steps), m_budget - 1 - length);
 		UML_JMPc(b, COND_BE, ok);
 		emit_materialize(b, c);
 		UML_EXH(b, *m_handback, n);
@@ -674,14 +681,14 @@ int roland_xv_device::dsp_recompiler_impl::emit_branch(sink &b, context &c, int 
 	const dsp_row &r = d.m_rows[n];
 	const int slot = n + 1;
 
-	if (slot >= LAST_ROW || d.m_rows[slot].kind == dev::ROW_BRANCH || d.m_rows[slot].kind == dev::ROW_JUMP)
+	if (slot >= m_last_row || d.m_rows[slot].kind == dev::ROW_BRANCH || d.m_rows[slot].kind == dev::ROW_JUMP)
 	{
 		emit_handback(b, c, n);
 		reachable = false;
 		return slot;
 	}
 
-	const int target = r.kind == dev::ROW_JUMP ? r.target : (n + 1 + r.displacement) & (ROWS - 1);
+	const int target = r.kind == dev::ROW_JUMP ? r.target : (n + 1 + r.displacement) & m_pc_mask;
 	const bool dynamic = r.kind == dev::ROW_BRANCH && r.condition > 1;
 	if (dynamic)
 	{
@@ -705,7 +712,7 @@ int roland_xv_device::dsp_recompiler_impl::emit_branch(sink &b, context &c, int 
 			UML_JMPc(b, COND_Z, go);
 		}
 		emit_materialize(b, c);
-		UML_MOV(b, mem(&s.steps), dev::DSP_ROW_BUDGET);
+		UML_MOV(b, mem(&s.steps), m_budget);
 		m_steps_pending = 0;
 		UML_EXH(b, *m_exit, 0);
 		UML_LABEL(b, go);
@@ -1208,7 +1215,10 @@ void roland_xv_device::dsp_recompiler_impl::emit_cell_read(sink &b, u16 address,
 	}
 	else if (address < dev::IBUS_MIX)
 	{
-		UML_BFXS(b, REG_X, mem(&d.m_iram[address]), 0, 24);
+		if (d.m_static_link && BIT(address, 0))
+			UML_MOV(b, REG_X, mem(&d.m_static_link[(address - dev::IBUS_STATIC) >> 1]));
+		else
+			UML_BFXS(b, REG_X, mem(&d.m_iram[address]), 0, 24);
 	}
 	else if (address < dev::IBUS_BANK)
 		UML_MOV(b, REG_X, mem(&d.m_work[bus_mode * dev::WORK_CELLS + address - dev::IBUS_MIX]));
@@ -1220,6 +1230,8 @@ void roland_xv_device::dsp_recompiler_impl::emit_cell_read(sink &b, u16 address,
 		UML_CMP(b, REG_Y, dev::bank_slot(index));
 		UML_MOVc(b, COND_AE, REG_X, mem(&d.m_bank_next[index]));
 	}
+	else if (d.m_high_cells)
+		UML_MOV(b, REG_X, mem(&d.m_high_cells[address - dev::IBUS_BANK_END]));
 	else
 		UML_MOV(b, REG_X, 0);
 }
@@ -1392,7 +1404,7 @@ void roland_xv_device::dsp_recompiler_impl::emit_charge(sink &b)
 
 void roland_xv_device::dsp_recompiler_impl::emit_goto(sink &b, int target, int mode, int start, int end)
 {
-	if (target > LAST_ROW)
+	if (target > m_last_row)
 		UML_EXH(b, *m_handback, target);
 	else if (target >= start && target < end)
 		UML_JMP(b, LABEL_ROW + target);

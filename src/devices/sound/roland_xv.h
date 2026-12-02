@@ -38,6 +38,7 @@ public:
 	static constexpr int ERAM_CELLS = 1 << 19;
 	static constexpr int TAPS = 2 * 768;
 	static constexpr int IORAM_WORDS = 0x100;
+	static constexpr int HIGH_CELLS = 0x40;
 	static constexpr int SERIAL_OUTS = 5;
 	static constexpr int OUTPUTS = 2 * SERIAL_OUTS;
 	static constexpr u32 ADDRESS_MASK = 0x0fff'ffff;
@@ -322,9 +323,11 @@ protected:
 	bool m_wide_records;
 	bool m_recompile;
 	bool m_voice_from_mix;
-	const s32 *m_high_cells;
-	const s32 *m_static_link;
+	const s32 *m_high_constants;
+	bool m_static_linked;
 	s32 *m_eram_cells;
+	s32 *m_high_cells;
+	s32 *m_static_link;
 
 	optional_device<roland_xv_device> m_link;
 	std::unique_ptr<u32[]> m_space;
