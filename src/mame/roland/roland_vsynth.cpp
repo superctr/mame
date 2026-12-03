@@ -114,6 +114,7 @@
 #include "sound/beep.h"
 #include "sound/flt_rc.h"
 #include "sound/roland_esp.h"
+#include "video/hd44780.h"
 #include "video/m66273.h"
 
 #include "emupal.h"
@@ -194,6 +195,11 @@ constexpr u8 XT_POWERON_SWITCHES[8][8] =
 	{ 0x02, 0x00, 0x00, 0x00, 0x02 },
 };
 
+constexpr u8 VARIOS_POWERON_SWITCHES[8][8] =
+{
+	{ },
+};
+
 constexpr u8 KEY_SPEED[4][2] =
 {
 	{ 186, 198 },
@@ -243,7 +249,7 @@ protected:
 	void latch_w(u8 data);
 	void esp_w(offs_t offset, u8 data);
 
-	void sub_w(u8 data);
+	virtual void sub_w(u8 data);
 	void sub_message(const u8 *message);
 	void sub_send(u8 b0, u8 b1, u8 b2, u8 b3);
 	u8 sub_switch_row(int row) const;
@@ -263,14 +269,14 @@ protected:
 	TIMER_CALLBACK_MEMBER(midi_rx_bit);
 	TIMER_CALLBACK_MEMBER(midi_tx_bit);
 
-	u64 porta_r();
+	virtual u64 porta_r();
 
 	u16 card_r(offs_t offset, u16 mem_mask);
 	u16 card_space_r(offs_t offset, u16 mem_mask);
 	void card_w(offs_t offset, u16 data, u16 mem_mask);
 	u8 card_reg_r(int reg);
 	void card_reg_w(int reg, u8 data);
-	void porta_w(u64 data);
+	virtual void porta_w(u64 data);
 	u64 portb_r();
 	void portb_w(u64 data);
 
@@ -375,6 +381,107 @@ private:
 	u16 m_sub_pad_xy[2];
 	int m_lcdenb;
 };
+
+class varios_state : public vsynth_base_state
+{
+public:
+	varios_state(const machine_config &mconfig, device_type type, const char *tag)
+		: vsynth_base_state(mconfig, type, tag)
+		, m_flash(*this, "flash")
+		, m_lcdc(*this, "lcdc")
+		, m_leds(*this, "led%u", 0U)
+	{
+		m_card_detect = 0x0200;
+		m_poweron_switches = VARIOS_POWERON_SWITCHES;
+		m_led_positions = ~u64(0);
+	}
+
+	void varios(machine_config &config) ATTR_COLD;
+
+protected:
+	virtual void machine_start() override ATTR_COLD;
+	virtual void machine_reset() override ATTR_COLD;
+
+	virtual u64 porta_r() override;
+	virtual void porta_w(u64 data) override;
+	virtual void sub_led_w(int position, int state) override { m_leds[position] = state; }
+
+private:
+	void main_map(address_map &map) ATTR_COLD;
+
+	u64 flash_r(offs_t offset, u64 mem_mask);
+	void flash_w(offs_t offset, u64 data, u64 mem_mask);
+
+	void lcd_palette(palette_device &palette) const ATTR_COLD;
+	HD44780_PIXEL_UPDATE(lcd_pixel_update);
+
+	required_device<sharp_lh28f320bf_device> m_flash;
+	required_device<hd44780_device> m_lcdc;
+	output_finder<64> m_leds;
+
+	u8 m_lcd_data;
+};
+
+void varios_state::machine_start()
+{
+	vsynth_base_state::machine_start();
+	save_item(NAME(m_lcd_data));
+}
+
+void varios_state::machine_reset()
+{
+	vsynth_base_state::machine_reset();
+	m_lcd_data = 0;
+}
+
+u64 varios_state::porta_r()
+{
+	u64 data = vsynth_base_state::porta_r() & ~u64(0x0100);
+	if (!BIT(m_porta, 15) && !BIT(m_porta, 12) && !machine().side_effects_disabled())
+		data |= u64(BIT(BIT(m_porta, 13) ? m_lcdc->control_r() : m_lcdc->data_r(), 7)) << 8;
+	return data;
+}
+
+void varios_state::porta_w(u64 data)
+{
+	const u16 old = m_porta;
+	vsynth_base_state::porta_w(data);
+	if (BIT(m_porta, 15) && !BIT(old, 12) && BIT(m_porta, 12))
+	{
+		if (BIT(m_porta, 13))
+			m_lcdc->control_w(m_lcd_data);
+		else
+			m_lcdc->data_w(m_lcd_data);
+	}
+}
+
+u64 varios_state::flash_r(offs_t offset, u64 mem_mask)
+{
+	u64 data = 0;
+	for (int i = 0; i < 4; i++)
+		if (u16(mem_mask >> (16 * i)))
+			data |= u64(m_flash->read(offset * 4 + i)) << (16 * i);
+	return data;
+}
+
+void varios_state::flash_w(offs_t offset, u64 data, u64 mem_mask)
+{
+	for (int i = 0; i < 4; i++)
+		if (u16(mem_mask >> (16 * i)))
+			m_flash->write(offset * 4 + i, u16(data >> (16 * i)));
+}
+
+void varios_state::lcd_palette(palette_device &palette) const
+{
+	palette.set_pen_color(0, rgb_t(0x30, 0x40, 0xd0));
+	palette.set_pen_color(1, rgb_t(0xf0, 0xf8, 0xff));
+}
+
+HD44780_PIXEL_UPDATE(varios_state::lcd_pixel_update)
+{
+	if (x < 5 && y < 8 && line < 2 && pos < 16)
+		bitmap.pix(line * 9 + y, pos * 6 + x) = state;
+}
 
 class vsynthxt_state : public vsynth_base_state
 {
@@ -1123,6 +1230,22 @@ void vsynthxt_state::main_map(address_map &map)
 	map(0x18000000, 0x1801ffff).mirror(0x03fe0000).rw(FUNC(vsynthxt_state::lcdc_r), FUNC(vsynthxt_state::lcdc_w));
 }
 
+void varios_state::main_map(address_map &map)
+{
+	common_map(map);
+	map(0x00000000, 0x003fffff).rw(FUNC(varios_state::flash_r), FUNC(varios_state::flash_w));
+	map(0x04000000, 0x0400007f).lrw16(
+			NAME([this] (offs_t offset) -> u16 { if (!machine().side_effects_disabled()) LOGMASKED(LOG_USB, "%s: usb read %02x\n", machine().describe_context(), offset << 1); return 0; }),
+			NAME([this] (offs_t offset, u16 data) { LOGMASKED(LOG_USB, "%s: usb write %02x = %04x\n", machine().describe_context(), offset << 1, data); }));
+	map(0x08000000, 0x0803ffff).m(m_ppc, FUNC(tc200e06_device::map));
+	map(0x0c000000, 0x0fffffff).ram().share(m_sdram);
+	map(0x11000000, 0x11000000).w(FUNC(varios_state::latch_w));
+	map(0x13800000, 0x13800000).lw8(NAME([this] (u8 data) { m_lcd_data = data; }));
+	map(0x18000000, 0x1bffffff).lrw8(
+			NAME([this] (offs_t offset) -> u8 { if (!machine().side_effects_disabled()) LOGMASKED(LOG_UNKNOWN, "%s: area 6 read %07x\n", machine().describe_context(), offset); return 0xff; }),
+			NAME([this] (offs_t offset, u8 data) { LOGMASKED(LOG_UNKNOWN, "%s: area 6 write %07x = %02x\n", machine().describe_context(), offset, data); }));
+}
+
 void vsynth_base_state::io_map(address_map &map)
 {
 	map(SH4_IOPORT_16, SH4_IOPORT_16 + 7).rw(FUNC(vsynth_base_state::porta_r), FUNC(vsynth_base_state::porta_w));
@@ -1521,6 +1644,27 @@ static INPUT_PORTS_START( vsynthxt )
 INPUT_PORTS_END
 
 
+static INPUT_PORTS_START( varios )
+	PORT_START("SW0")
+	PORT_START("SW1")
+	PORT_START("SW2")
+	PORT_START("SW3")
+	PORT_START("SW4")
+	PORT_START("SW5")
+	PORT_START("SW6")
+	PORT_START("SW7")
+
+	PORT_START("DIAL")
+	PORT_BIT(0xff, 0x00, IPT_POSITIONAL) PORT_NAME("Value Dial") PORT_POSITIONS(256) PORT_WRAPS PORT_SENSITIVITY(15) PORT_KEYDELTA(1)
+
+	PORT_START("TOUCH_X")
+	PORT_START("TOUCH_Y")
+	PORT_START("TOUCH")
+
+	PORT_START("CONFIG")
+INPUT_PORTS_END
+
+
 static void vsynth_cards(device_slot_interface &device)
 {
 	device.option_add("cf", ATA_FLASH_PCCARD);
@@ -1625,6 +1769,32 @@ void vsynthxt_state::vsynthxt(machine_config &config)
 }
 
 
+void varios_state::varios(machine_config &config)
+{
+	vsynth_common(config);
+	m_maincpu->set_addrmap(AS_PROGRAM, &varios_state::main_map);
+
+	SHARP_LH28F320BF(config, m_flash);
+	SAMSUNG_K9F5608U0B(config, m_nand);
+	I2C_24C32(config, m_eeprom);
+
+	screen_device &screen(SCREEN(config, "screen").set_lcd());
+	screen.set_refresh_hz(60);
+	screen.set_size(16 * 6 - 1, 2 * 9 - 1);
+	screen.set_visarea_full();
+	screen.set_screen_update(m_lcdc, FUNC(hd44780_device::screen_update));
+	screen.set_palette("palette");
+	PALETTE(config, "palette", FUNC(varios_state::lcd_palette), 2);
+
+	HD44780(config, m_lcdc, 270'000);
+	m_lcdc->set_lcd_size(2, 16);
+	m_lcdc->set_pixel_update_cb(FUNC(varios_state::lcd_pixel_update));
+
+	m_ppc->add_route(0, "speaker", 1.0, 0);
+	m_ppc->add_route(1, "speaker", 1.0, 1);
+}
+
+
 ROM_START( vsynth )
 	ROM_REGION16_LE( 0x400000, "flash", 0 )
 	ROM_LOAD( "v-synth_2.00.ic21", 0x000000, 0x400000, CRC(b7d681c7) SHA1(213eaa993809ef1fbc73f45033163d763dac759f) )
@@ -1647,8 +1817,17 @@ ROM_START( vsynthxt )
 	ROM_LOAD( "hd6433061g45.ic19", 0x00000, 0x18000, NO_DUMP )
 ROM_END
 
+ROM_START( varios )
+	ROM_REGION16_LE( 0x400000, "flash", 0 )
+	ROM_LOAD( "varios_1.07.bin", 0x000000, 0x400000, CRC(1bc0cad1) SHA1(58f05fd9dd4515b607f2d7e8c475b2cfb97e107a) )
+
+	ROM_REGION( 0x18000, "subcpu", 0 )
+	ROM_LOAD( "subcpu", 0x00000, 0x18000, NO_DUMP )
+ROM_END
+
 } // anonymous namespace
 
 
 SYST( 2003, vsynth,   0,      0, vsynth_state::vsynth,     vsynth,   vsynth_state,   empty_init, "Roland", "V-Synth",    0 )
+SYST( 2003, varios,   0,      0, varios_state::varios,     varios,   varios_state,   empty_init, "Roland", "VariOS",     MACHINE_NOT_WORKING )
 SYST( 2005, vsynthxt, 0,      0, vsynthxt_state::vsynthxt, vsynthxt, vsynthxt_state, empty_init, "Roland", "V-Synth XT", 0 )
