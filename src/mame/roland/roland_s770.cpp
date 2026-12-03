@@ -1112,7 +1112,7 @@ INPUT_CHANGED_MEMBER(roland_dj70_state::key_changed)
 
 void roland_s7_mix_state::monitor_update()
 {
-	const float gain = m_monitor ? 1.0f : 0.0f;
+	const float gain = m_monitor ? 0.244f : 0.0f;
 	for (int c = 0; c != 2; c++)
 		m_adc->set_route_gain(c, m_speaker, c, gain);
 }
