@@ -20,6 +20,7 @@
     - IC2 HD6433061G45 (H8/3061, mask ROM, not dumped): panel, analog
       controllers and the keyboard, on the main CPU's SCIF
     - IC5 SSC1080 keyboard scan gate array
+    - SP1 PKM22EP-2001 piezo buzzer, driven by the sub CPU
 
     00000000-003fffff  flash (area 0, 16 bits)
     02000000-02007fff  LCD controller; VRAM bytes swapped in each 16-bit word
@@ -46,7 +47,7 @@
 
     Sub CPU stand-in, 4-byte messages on the SCIF:
     - from the CPU: F0 reports on/off, A0/A1 version,
-      A2 switch rows, 97 LEDs (off, on, blinking)
+      A2 switch rows, 96 beep, 97 LEDs (off, on, blinking)
     - to the CPU: B0-B2 replies, 90/91 switches, 92/93 keys, 94 analog
       inputs, 95 the VALUE dial, CB/CC/CD touch panel and Time Trip pad
 
@@ -65,7 +66,7 @@
       the ESP4's clock (x6 of 256 fs) and SYNC come from the TUSB3200
     - PC card slot
     - IVB board: IC19 HD6433061G45 sub CPU (not dumped), 26 switches,
-      17 LEDs, CTRL1-8, LCD contrast
+      17 LEDs, CTRL1-8, LCD contrast, SP1 PKM13EPYH4002-B0 piezo buzzer
 
     00000000-007fffff  flash
     02000000-0200007f  USB controller
@@ -84,9 +85,9 @@
     run 00-7F.
 
     TODO:
-    - the sub CPU: its version bytes, the beeper (96), the test mode's
-      requests (A3-A8); the bender's, D Beam's and pedals' resting values;
-      the XT's 9B
+    - the sub CPU: its version bytes, the beep's tone value (96) beyond the
+      touch beep, the test mode's requests (A3-A8); the bender's, D Beam's
+      and pedals' resting values; the XT's 9B
     - the PPC's A/D lines (ESP4 words 10-16), so the XT's VC-2 hears no
       microphone; which converter each DA line feeds
     - USB, PC card; the XT's TUSB3200 (on the UART's other side)
@@ -103,6 +104,7 @@
 #include "machine/ins8250.h"
 #include "machine/intelfsh.h"
 #include "machine/nandflash.h"
+#include "sound/beep.h"
 #include "sound/flt_rc.h"
 #include "sound/roland_esp.h"
 #include "video/m66273.h"
@@ -141,6 +143,8 @@ constexpr u8 LCD_REVISION = 0x24;
 
 const attotime SUB_SCAN = attotime::from_msec(4);
 const attotime SUB_BLINK = attotime::from_msec(250);
+const attotime BEEP_LENGTH = attotime::from_msec(25);
+constexpr u32 BEEP_PITCH = 1983;
 
 constexpr u64 LED_POSITIONS = 0xffffff1f'7f5f5f7f;
 
@@ -204,6 +208,7 @@ public:
 		, m_ppc(*this, "ppc")
 		, m_sdram(*this, "sdram")
 		, m_mdout(*this, "mdout")
+		, m_beeper(*this, "beeper")
 		, m_switches(*this, "SW%u", 0U)
 		, m_analog(*this, "AN%u", 0U)
 		, m_dial(*this, "DIAL")
@@ -240,6 +245,7 @@ protected:
 	TIMER_CALLBACK_MEMBER(sub_tx);
 	TIMER_CALLBACK_MEMBER(sub_scan);
 	TIMER_CALLBACK_MEMBER(sub_blink);
+	TIMER_CALLBACK_MEMBER(beep_off);
 
 	void midi_rxd_w(int state);
 	void midi_tx_w(u8 data);
@@ -258,6 +264,7 @@ protected:
 	required_device<tc200e06_device> m_ppc;
 	required_shared_ptr<u64> m_sdram;
 	required_device<midi_port_device> m_mdout;
+	required_device<beep_device> m_beeper;
 	required_ioport_array<8> m_switches;
 	optional_ioport_array<40> m_analog;
 	required_ioport m_dial;
@@ -280,6 +287,7 @@ protected:
 	emu_timer *m_sub_tx_timer;
 	emu_timer *m_sub_scan_timer;
 	emu_timer *m_sub_blink_timer;
+	emu_timer *m_beep_timer;
 	std::deque<u8> m_sub_tx_queue;
 	bool m_sub_reports;
 	bool m_sub_poweron;
@@ -505,6 +513,7 @@ void vsynth_base_state::machine_start()
 	m_sub_blink_timer = timer_alloc(FUNC(vsynth_base_state::sub_blink), this);
 	m_sub_scan_timer->adjust(SUB_SCAN, 0, SUB_SCAN);
 	m_sub_blink_timer->adjust(SUB_BLINK, 0, SUB_BLINK);
+	m_beep_timer = timer_alloc(FUNC(vsynth_base_state::beep_off), this);
 	m_sub_blink = false;
 	std::fill(std::begin(m_sub_leds), std::end(m_sub_leds), 0);
 	save_item(NAME(m_sub_message));
@@ -554,6 +563,8 @@ void vsynth_base_state::machine_reset()
 		m_sub_leds[i] = 0;
 		sub_led(i);
 	}
+	m_beeper->set_state(0);
+	m_beep_timer->adjust(attotime::never);
 	m_latch = 0;
 	m_porta = 0;
 }
@@ -689,6 +700,11 @@ void vsynth_base_state::sub_message(const u8 *message)
 		}
 		break;
 
+	case 0x96:
+		m_beeper->set_state(1);
+		m_beep_timer->adjust(BEEP_LENGTH);
+		break;
+
 	case 0x97:
 		if (message[1] < 8 && message[2] < 8)
 		{
@@ -697,6 +713,11 @@ void vsynth_base_state::sub_message(const u8 *message)
 		}
 		break;
 	}
+}
+
+TIMER_CALLBACK_MEMBER(vsynth_base_state::beep_off)
+{
+	m_beeper->set_state(0);
 }
 
 void vsynth_base_state::sub_send(u8 b0, u8 b1, u8 b2, u8 b3)
@@ -1446,6 +1467,10 @@ void vsynth_base_state::vsynth_common(machine_config &config)
 	m_ppc->trr_callback().set([this] (offs_t offset) { return u32(m_esp->tr_r(offset < 8 ? 0x90 + 2 * offset : 0xa0 + 2 * (offset - 8))); });
 
 	SPEAKER(config, "speaker", 2).front();
+
+	BEEP(config, m_beeper, BEEP_PITCH);
+	m_beeper->add_route(ALL_OUTPUTS, "beep", 0.25);
+	SPEAKER(config, "beep").front_center();
 }
 
 void vsynth_state::vsynth(machine_config &config)
