@@ -118,6 +118,7 @@
 #include "video/m66273.h"
 
 #include "emupal.h"
+#include "multibyte.h"
 #include "screen.h"
 #include "speaker.h"
 
@@ -427,18 +428,125 @@ private:
 	output_finder<64> m_leds;
 
 	u8 m_lcd_data;
+
+	u8 usb_r(offs_t offset);
+	void usb_w(offs_t offset, u8 data);
+	void usb_message();
+	void usb_irq();
+
+	std::unique_ptr<u8[]> m_usb_ram;
+	u8 m_usb_tag;
+	u8 m_usb_count;
+	u8 m_usb_got;
+	u8 m_usb_message[32];
+	bool m_usb_ack;
+	u8 m_usb_body;
+	std::deque<u8> m_usb_reply;
 };
 
 void varios_state::machine_start()
 {
 	vsynth_base_state::machine_start();
 	save_item(NAME(m_lcd_data));
+	m_usb_ram = std::make_unique<u8[]>(0x10000);
+	std::fill_n(&m_usb_ram[0], 0x10000, 0);
+	put_u16le(&m_usb_ram[0xc8], 0x0200);
+	put_u16le(&m_usb_ram[0xca], 0x0300);
+	put_u16le(&m_usb_ram[0xcc], 0x0400);
+	save_pointer(NAME(m_usb_ram), 0x10000);
+	save_item(NAME(m_usb_tag));
+	save_item(NAME(m_usb_count));
+	save_item(NAME(m_usb_got));
+	save_item(NAME(m_usb_message));
+	save_item(NAME(m_usb_ack));
+	save_item(NAME(m_usb_body));
 }
 
 void varios_state::machine_reset()
 {
 	vsynth_base_state::machine_reset();
 	m_lcd_data = 0;
+	m_usb_tag = 0;
+	m_usb_count = 0;
+	m_usb_got = 0;
+	m_usb_ack = false;
+	m_usb_body = 0;
+	m_usb_reply.clear();
+	usb_irq();
+}
+
+void varios_state::usb_irq()
+{
+	m_maincpu->set_input_line(SH4_IRL2, (m_usb_ack || !m_usb_reply.empty()) ? ASSERT_LINE : CLEAR_LINE);
+}
+
+u8 varios_state::usb_r(offs_t offset)
+{
+	switch (offset)
+	{
+	case 0:
+	case 1:
+	{
+		if (m_usb_reply.empty())
+			return 0;
+		const u8 data = m_usb_reply.front();
+		if (!machine().side_effects_disabled())
+		{
+			m_usb_reply.pop_front();
+			if (m_usb_body)
+				m_usb_body--;
+			else if (BIT(data, 6) && !BIT(data, 7))
+				m_usb_body = (data & 0x1f) + 1;
+			usb_irq();
+		}
+		return data;
+	}
+	case 2:
+		if (m_usb_ack && !machine().side_effects_disabled())
+		{
+			m_usb_ack = false;
+			usb_irq();
+		}
+		return (m_usb_body ? 0x06 : 0x00) | (m_usb_reply.empty() ? 0x02 : 0x00);
+	}
+	return 0;
+}
+
+void varios_state::usb_w(offs_t offset, u8 data)
+{
+	if (offset == 1)
+	{
+		m_usb_tag = data >> 6;
+		m_usb_count = m_usb_tag == 1 ? (data & 0x1f) + 1 : 0;
+		m_usb_got = 0;
+		m_usb_ack = true;
+		usb_irq();
+		LOGMASKED(LOG_USB, "%s: usb message %02x\n", machine().describe_context(), data);
+		return;
+	}
+	if (offset != 0 || m_usb_got >= m_usb_count)
+		return;
+	m_usb_message[m_usb_got++] = data;
+	if (m_usb_got == m_usb_count)
+		usb_message();
+}
+
+void varios_state::usb_message()
+{
+	const u16 address = m_usb_message[1] | m_usb_message[2] << 8;
+	if (BIT(m_usb_message[0], 7))
+	{
+		for (int i = 3; i < m_usb_count; i++)
+			m_usb_ram[u16(address + i - 3)] = m_usb_message[i];
+		LOGMASKED(LOG_USB, "usb write %04x, %d bytes\n", address, m_usb_count - 3);
+		return;
+	}
+	const int length = std::clamp<int>(m_usb_message[3], 1, 32);
+	LOGMASKED(LOG_USB, "usb read %04x, %d bytes\n", address, length);
+	m_usb_reply.push_back(0x40 | (length - 1));
+	for (int i = 0; i < length; i++)
+		m_usb_reply.push_back(m_usb_ram[u16(address + i)]);
+	usb_irq();
 }
 
 u64 varios_state::porta_r()
@@ -465,6 +573,7 @@ void varios_state::porta_w(u64 data)
 	vsynth_base_state::porta_w(data);
 	if (BIT(m_porta, 15) && !BIT(old, 12) && BIT(m_porta, 12))
 	{
+		LOGMASKED(LOG_LCD, "%s: lcd %s %02x\n", machine().describe_context(), BIT(m_porta, 13) ? "command" : "data", m_lcd_data);
 		if (BIT(m_porta, 13))
 			m_lcdc->control_w(m_lcd_data);
 		else
@@ -1258,7 +1367,7 @@ void varios_state::main_map(address_map &map)
 			NAME([this] (offs_t offset, u16 data) { LOGMASKED(LOG_USB, "%s: usb write %02x = %04x\n", machine().describe_context(), offset << 1, data); }));
 	map(0x08000000, 0x0803ffff).m(m_ppc, FUNC(tc200e06_device::map));
 	map(0x0c000000, 0x0fffffff).ram().share(m_sdram);
-	map(0x11000000, 0x11000000).w(FUNC(varios_state::latch_w));
+	map(0x11000000, 0x11000002).rw(FUNC(varios_state::usb_r), FUNC(varios_state::usb_w));
 	map(0x13800000, 0x13800000).lw8(NAME([this] (u8 data) { m_lcd_data = data; }));
 	map(0x18000000, 0x1bffffff).lrw8(
 			NAME([this] (offs_t offset) -> u8 { if (!machine().side_effects_disabled()) LOGMASKED(LOG_UNKNOWN, "%s: area 6 read %07x\n", machine().describe_context(), offset); return 0xff; }),
