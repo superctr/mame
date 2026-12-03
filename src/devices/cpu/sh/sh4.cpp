@@ -126,6 +126,7 @@ void sh4_base_device::sh4_internal_map(address_map &map)
 	map(0x1E000000, 0x1E000FFF).ram().mirror(0x01FFF000);
 	map(0xE0000000, 0xE000003F).ram().mirror(0x03FFFFC0); // todo: store queues should be write only on DC's SH4, executing PREFM shouldn't cause an actual memory read access!
 
+	map(0xF0000000, 0xF0FFFFFF).lr64(NAME([] () -> u64 { return 0; })).w(FUNC(sh4_base_device::sh4_ic_address_array_w));
 	map(0xF6000000, 0xF6FFFFFF).rw(FUNC(sh4_base_device::sh4_utlb_address_array_r), FUNC(sh4_base_device::sh4_utlb_address_array_w));
 	map(0xF7000000, 0xF77FFFFF).rw(FUNC(sh4_base_device::sh4_utlb_data_array1_r), FUNC(sh4_base_device::sh4_utlb_data_array1_w));
 	map(0xF7800000, 0xF7FFFFFF).rw(FUNC(sh4_base_device::sh4_utlb_data_array2_r), FUNC(sh4_base_device::sh4_utlb_data_array2_w));

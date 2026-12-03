@@ -799,6 +799,22 @@ void sh4_base_device::ccr_w(offs_t offset, uint32_t data, uint32_t mem_mask)
 {
 	COMBINE_DATA(&m_ccr);
 	logerror("ccr_w: Unmapped write %08x @ %08x\n", data, mem_mask);
+	if (BIT(m_ccr, 11))
+	{
+		m_ccr &= ~(1 << 11);
+		sh4_code_invalidate();
+	}
+}
+
+void sh4_base_device::sh4_ic_address_array_w(offs_t offset, uint64_t data)
+{
+	sh4_code_invalidate();
+}
+
+void sh4_base_device::sh4_code_invalidate()
+{
+	m_cache_dirty = true;
+	abort_timeslice();
 }
 
 uint32_t sh4_base_device::tra_r(offs_t offset, uint32_t mem_mask)
