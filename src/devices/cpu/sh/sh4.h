@@ -1577,6 +1577,7 @@ protected:
 	void increment_rtc_time(int mode);
 	uint32_t compute_ticks_refresh_timer(emu_timer* timer, int hertz, int base, int divisor);
 	void sh4_refresh_timer_recompute();
+	void sh4_refresh_irq_update();
 	virtual void LDTLB(const uint16_t opcode) override;
 
 	virtual uint32_t get_remap(uint32_t address) override;

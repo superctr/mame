@@ -517,6 +517,19 @@ TIMER_CALLBACK_MEMBER(sh4_base_device::sh4_refresh_timer_callback)
 			m_rtcsr |= 4;
 		}
 	}
+	sh4_refresh_irq_update();
+}
+
+void sh4_base_device::sh4_refresh_irq_update()
+{
+	if ((m_rtcsr & 0xc0) == 0xc0)
+		sh4_exception_request(SH4_INTC_RCMI);
+	else
+		sh4_exception_unrequest(SH4_INTC_RCMI);
+	if ((m_rtcsr & 0x06) == 0x06)
+		sh4_exception_request(SH4_INTC_ROVI);
+	else
+		sh4_exception_unrequest(SH4_INTC_ROVI);
 }
 
 void sh4_base_device::increment_rtc_time(int mode)
@@ -1073,7 +1086,7 @@ void sh4_base_device::rtcsr_w(offs_t offset, uint16_t data, uint16_t mem_mask)
 	// Memory refresh
 	uint16_t old = m_rtcsr;
 	COMBINE_DATA(&m_rtcsr);
-	m_rtcsr &= 255;
+	m_rtcsr = (m_rtcsr & 0x7b) | (old & m_rtcsr & 0x84);
 	if ((old >> 3) & 7)
 		m_rtcnt = compute_ticks_refresh_timer(m_refresh_timer, m_bus_clock, m_refresh_timer_base, rtcnt_div[(old >> 3) & 7]) & 0xff;
 	if ((m_rtcsr >> 3) & 7)
@@ -1084,6 +1097,7 @@ void sh4_base_device::rtcsr_w(offs_t offset, uint16_t data, uint16_t mem_mask)
 	{
 		m_refresh_timer->adjust(attotime::never);
 	}
+	sh4_refresh_irq_update();
 }
 
 uint16_t sh4_base_device::rtcnt_r(offs_t offset, uint16_t mem_mask)
