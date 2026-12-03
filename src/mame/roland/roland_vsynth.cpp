@@ -33,9 +33,12 @@
     11000000           output latch
     12000000           NAND data
     13000000           NAND control latch: ALE, chip enable, CLE, write enable
-    14000000-1bffffff  PC card (areas 5 and 6), IRL2
+    14000000-17ffffff  PC card (area 5, its space by PTEA), IRL2
+    18000000-1bffffff  area 6, CE1B: a second ATA interface the service menu
+                       calls IDE
 
-    Port A: PC card detect (8, 12), NAND ready (14); port B: EEPROM SCL, SDA.
+    Port A: PC card detect (8, clear with a card in; 12 its kind), card
+    power (10), NAND ready (14); port B: EEPROM SCL, SDA.
     SCI: MIDI.  SCIF: the sub CPU, 4-byte messages.  DMA channel 2: the LCD.
 
     Audio, a frame of eight 32-bit slots each way at 44.1 kHz (ESP4 SYNC):
@@ -91,8 +94,8 @@
       the XT's 9B
     - the PPC's A/D lines (ESP4 words 10-16), so the XT's VC-2 hears no
       microphone; which converter each DA line feeds
-    - USB; the V-Synth's PC card; the XT's card power (port A bit 11) and
-      interrupt; the XT's TUSB3200 (on the UART's other side)
+    - USB; the card's power and interrupt; port A bit 12's card kind; the
+      XT's TUSB3200 (on the UART's other side)
 
 ****************************************************************************/
 
@@ -219,6 +222,9 @@ public:
 		, m_dial(*this, "DIAL")
 		, m_touch(*this, { "TOUCH_X", "TOUCH_Y", "TOUCH" })
 		, m_config(*this, "CONFIG")
+		, m_card(*this, "card")
+		, m_card_detect(0x0100)
+		, m_card_cd(1)
 	{
 	}
 
@@ -257,7 +263,13 @@ protected:
 	TIMER_CALLBACK_MEMBER(midi_rx_bit);
 	TIMER_CALLBACK_MEMBER(midi_tx_bit);
 
-	virtual u64 porta_r();
+	u64 porta_r();
+
+	u16 card_r(offs_t offset, u16 mem_mask);
+	u16 card_space_r(offs_t offset, u16 mem_mask);
+	void card_w(offs_t offset, u16 data, u16 mem_mask);
+	u8 card_reg_r(int reg);
+	void card_reg_w(int reg, u8 data);
 	void porta_w(u64 data);
 	u64 portb_r();
 	void portb_w(u64 data);
@@ -307,6 +319,10 @@ protected:
 	u8 m_nand_ctrl;
 	u8 m_latch;
 	u16 m_porta;
+
+	required_device<pccard_slot_device> m_card;
+	u16 m_card_detect;
+	int m_card_cd;
 };
 
 class vsynth_state : public vsynth_base_state
@@ -366,10 +382,9 @@ public:
 	vsynthxt_state(const machine_config &mconfig, device_type type, const char *tag)
 		: vsynth_base_state(mconfig, type, tag)
 		, m_uart(*this, "uart")
-		, m_card(*this, "card")
 		, m_leds(*this, XT_LED_NAMES)
-		, m_card_cd(1)
 	{
+		m_card_detect = 0x0200;
 		m_poweron_switches = XT_POWERON_SWITCHES;
 		m_led_positions = XT_LED_POSITIONS;
 	}
@@ -392,15 +407,7 @@ private:
 
 	void uart_w(offs_t offset, u8 data);
 
-	virtual u64 porta_r() override;
-	u16 card_r(offs_t offset, u16 mem_mask);
-	u16 card_space_r(offs_t offset, u16 mem_mask);
-	void card_w(offs_t offset, u16 data, u16 mem_mask);
-	u8 card_reg_r(int reg);
-	void card_reg_w(int reg, u8 data);
-
 	required_device<ns16550_device> m_uart;
-	required_device<pccard_slot_device> m_card;
 	output_finder<std::size(XT_LED_NAMES)> m_leds;
 
 	std::unique_ptr<u8[]> m_lcd_vram;
@@ -408,7 +415,6 @@ private:
 	u8 m_lcd_lut[0x100][3];
 	u8 m_lcd_lut_index;
 	u8 m_lcd_lut_phase;
-	int m_card_cd;
 };
 
 void vsynthxt_state::machine_start()
@@ -425,30 +431,24 @@ void vsynthxt_state::machine_start()
 	save_item(NAME(m_lcd_lut));
 	save_item(NAME(m_lcd_lut_index));
 	save_item(NAME(m_lcd_lut_phase));
-	save_item(NAME(m_card_cd));
-}
-
-u64 vsynthxt_state::porta_r()
-{
-	return (vsynth_base_state::porta_r() & ~u64(0x0200)) | (m_card_cd ? 0x0200 : 0);
 }
 
 static constexpr s8 CARD_ATA_REG[16] = { 0, 1, 2, 3, 4, 5, 6, 7, 0, -1, -1, -1, -1, 1, 14, 15 };
 
-u8 vsynthxt_state::card_reg_r(int reg)
+u8 vsynth_base_state::card_reg_r(int reg)
 {
 	const int index = CARD_ATA_REG[reg & 15];
 	return index < 0 ? 0xff : u8(m_card->read_memory(index, 0x00ff));
 }
 
-void vsynthxt_state::card_reg_w(int reg, u8 data)
+void vsynth_base_state::card_reg_w(int reg, u8 data)
 {
 	const int index = CARD_ATA_REG[reg & 15];
 	if (index >= 0)
 		m_card->write_memory(index, data, 0x00ff);
 }
 
-u16 vsynthxt_state::card_r(offs_t offset, u16 mem_mask)
+u16 vsynth_base_state::card_r(offs_t offset, u16 mem_mask)
 {
 	const u16 data = card_space_r(offset, mem_mask);
 	if (!machine().side_effects_disabled())
@@ -456,7 +456,7 @@ u16 vsynthxt_state::card_r(offs_t offset, u16 mem_mask)
 	return data;
 }
 
-u16 vsynthxt_state::card_space_r(offs_t offset, u16 mem_mask)
+u16 vsynth_base_state::card_space_r(offs_t offset, u16 mem_mask)
 {
 	const u32 space = m_maincpu->pcmcia_space() & 7;
 	if (space >= 6)
@@ -475,7 +475,7 @@ u16 vsynthxt_state::card_space_r(offs_t offset, u16 mem_mask)
 	return data;
 }
 
-void vsynthxt_state::card_w(offs_t offset, u16 data, u16 mem_mask)
+void vsynth_base_state::card_w(offs_t offset, u16 data, u16 mem_mask)
 {
 	LOGMASKED(LOG_CARD, "%s: card %x write %07x = %04x & %04x\n", machine().describe_context(), m_maincpu->pcmcia_space(), offset << 1, data, mem_mask);
 	const u32 space = m_maincpu->pcmcia_space() & 7;
@@ -623,6 +623,7 @@ void vsynth_base_state::machine_start()
 	save_item(NAME(m_nand_ctrl));
 	save_item(NAME(m_latch));
 	save_item(NAME(m_porta));
+	save_item(NAME(m_card_cd));
 }
 
 void vsynth_state::machine_start()
@@ -1050,7 +1051,7 @@ TIMER_CALLBACK_MEMBER(vsynth_base_state::midi_tx_bit)
 
 u64 vsynth_base_state::porta_r()
 {
-	return 0x4100;
+	return (0x4100 & ~m_card_detect) | (m_card_cd ? m_card_detect : 0);
 }
 
 void vsynth_base_state::porta_w(u64 data)
@@ -1089,6 +1090,7 @@ void vsynth_base_state::common_map(address_map &map)
 	map(0x10000000, 0x10003fff).r(m_esp, FUNC(roland_esp_device::host_r)).w(FUNC(vsynth_base_state::esp_w));
 	map(0x12000000, 0x12000007).rw(FUNC(vsynth_base_state::nand_data_r), FUNC(vsynth_base_state::nand_data_w));
 	map(0x13000000, 0x13000000).w(FUNC(vsynth_base_state::nand_ctrl_w));
+	map(0x14000000, 0x17ffffff).rw(FUNC(vsynth_base_state::card_r), FUNC(vsynth_base_state::card_w));
 }
 
 void vsynth_state::main_map(address_map &map)
@@ -1102,12 +1104,9 @@ void vsynth_state::main_map(address_map &map)
 	map(0x08000000, 0x0803ffff).m(m_ppc, FUNC(tc200e06_device::map));
 	map(0x0c000000, 0x0fffffff).ram().share(m_sdram);
 	map(0x11000000, 0x11000000).w(FUNC(vsynth_state::latch_w));
-	map(0x14000000, 0x17ffffff).lrw8(
-			NAME([this] (offs_t offset) -> u8 { if (!machine().side_effects_disabled()) LOGMASKED(LOG_UNKNOWN, "%s: card read %07x\n", machine().describe_context(), offset); return 0xff; }),
-			NAME([this] (offs_t offset, u8 data) { LOGMASKED(LOG_UNKNOWN, "%s: card write %07x = %02x\n", machine().describe_context(), offset, data); }));
 	map(0x18000000, 0x1bffffff).lrw8(
-			NAME([this] (offs_t offset) -> u8 { if (!machine().side_effects_disabled()) LOGMASKED(LOG_UNKNOWN, "%s: card io read %07x\n", machine().describe_context(), offset); return 0xff; }),
-			NAME([this] (offs_t offset, u8 data) { LOGMASKED(LOG_UNKNOWN, "%s: card io write %07x = %02x\n", machine().describe_context(), offset, data); }));
+			NAME([this] (offs_t offset) -> u8 { if (!machine().side_effects_disabled()) LOGMASKED(LOG_UNKNOWN, "%s: area 6 read %07x\n", machine().describe_context(), offset); return 0xff; }),
+			NAME([this] (offs_t offset, u8 data) { LOGMASKED(LOG_UNKNOWN, "%s: area 6 write %07x = %02x\n", machine().describe_context(), offset, data); }));
 }
 
 void vsynthxt_state::main_map(address_map &map)
@@ -1120,7 +1119,6 @@ void vsynthxt_state::main_map(address_map &map)
 	map(0x04000000, 0x0403ffff).m(m_ppc, FUNC(tc200e06_device::map));
 	map(0x08000000, 0x0fffffff).ram().share(m_sdram);
 	map(0x11000000, 0x11000007).r(m_uart, FUNC(ns16550_device::ins8250_r)).w(FUNC(vsynthxt_state::uart_w));
-	map(0x14000000, 0x17ffffff).rw(FUNC(vsynthxt_state::card_r), FUNC(vsynthxt_state::card_w));
 	map(0x13800000, 0x13800000).lw8(NAME([this] (u8 data) { LOGMASKED(LOG_LATCH, "%s: latch 2 %02x\n", machine().describe_context(), data); }));
 	map(0x18000000, 0x1801ffff).mirror(0x03fe0000).rw(FUNC(vsynthxt_state::lcdc_r), FUNC(vsynthxt_state::lcdc_w));
 }
@@ -1561,6 +1559,9 @@ void vsynth_base_state::vsynth_common(machine_config &config)
 
 	SPEAKER(config, "speaker", 2).front();
 
+	PCCARD_SLOT(config, m_card, vsynth_cards, nullptr);
+	m_card->cd1().set([this] (int state) { m_card_cd = state; });
+
 	BEEP(config, m_beeper, 0);
 	m_beeper->add_route(ALL_OUTPUTS, "beep", 0.25);
 	SPEAKER(config, "beep").front_center();
@@ -1610,9 +1611,6 @@ void vsynthxt_state::vsynthxt(machine_config &config)
 
 	NS16550(config, m_uart, 6_MHz_XTAL);
 	m_uart->out_int_callback().set_inputline(m_maincpu, SH4_IRL2);
-
-	PCCARD_SLOT(config, m_card, vsynth_cards, nullptr);
-	m_card->cd1().set([this] (int state) { m_card_cd = state; });
 
 	screen_device &screen(SCREEN(config, "screen").set_lcd());
 	screen.set_refresh_hz(60);
