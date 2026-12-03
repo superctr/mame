@@ -47,7 +47,7 @@
 
     Sub CPU stand-in, 4-byte messages on the SCIF:
     - from the CPU: F0 reports on/off, A0/A1 version,
-      A2 switch rows, 96 beep, 97 LEDs (off, on, blinking)
+      A2 switch rows, 96 beep (tone value: 2, 7 and 2 bits), 97 LEDs (off, on, blinking)
     - to the CPU: B0-B2 replies, 90/91 switches, 92/93 keys, 94 analog
       inputs, 95 the VALUE dial, CB/CC/CD touch panel and Time Trip pad
 
@@ -85,9 +85,10 @@
     run 00-7F.
 
     TODO:
-    - the sub CPU: its version bytes, the beep's tone value (96) beyond the
-      touch beep, the test mode's requests (A3-A8); the bender's, D Beam's
-      and pedals' resting values; the XT's 9B
+    - the sub CPU: its version bytes, the beep's tone value as a period
+      and its length (96, measured on the touch beep only), the test mode's
+      requests (A3-A8); the bender's, D Beam's and pedals' resting values;
+      the XT's 9B
     - the PPC's A/D lines (ESP4 words 10-16), so the XT's VC-2 hears no
       microphone; which converter each DA line feeds
     - USB, PC card; the XT's TUSB3200 (on the UART's other side)
@@ -144,7 +145,7 @@ constexpr u8 LCD_REVISION = 0x24;
 const attotime SUB_SCAN = attotime::from_msec(4);
 const attotime SUB_BLINK = attotime::from_msec(250);
 const attotime BEEP_LENGTH = attotime::from_msec(25);
-constexpr u32 BEEP_PITCH = 1983;
+constexpr u32 BEEP_TONE_CLOCK = 2508242;
 
 constexpr u64 LED_POSITIONS = 0xffffff1f'7f5f5f7f;
 
@@ -701,6 +702,8 @@ void vsynth_base_state::sub_message(const u8 *message)
 		break;
 
 	case 0x96:
+		if (const u16 tone = (message[1] & 0x7f) << 9 | (message[2] & 0x7f) << 2 | (message[3] & 3))
+			m_beeper->set_clock((BEEP_TONE_CLOCK + tone / 2) / tone);
 		m_beeper->set_state(1);
 		m_beep_timer->adjust(BEEP_LENGTH);
 		break;
@@ -1468,7 +1471,7 @@ void vsynth_base_state::vsynth_common(machine_config &config)
 
 	SPEAKER(config, "speaker", 2).front();
 
-	BEEP(config, m_beeper, BEEP_PITCH);
+	BEEP(config, m_beeper, 0);
 	m_beeper->add_route(ALL_OUTPUTS, "beep", 0.25);
 	SPEAKER(config, "beep").front_center();
 }
