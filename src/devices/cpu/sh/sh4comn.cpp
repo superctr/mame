@@ -1828,7 +1828,11 @@ uint16_t sh4_base_device::iprd_r(offs_t offset, uint16_t mem_mask)
 void sh4_base_device::iprd_w(offs_t offset, uint16_t data, uint16_t mem_mask)
 {
 	COMBINE_DATA(&m_iprd);
-	logerror("iprd_w: Unmapped write %04x @ %04x\n", data, mem_mask);
+	m_exception_priority[SH4_INTC_IRL0] = INTPRI((m_iprd & 0xf000) >> 12, SH4_INTC_IRL0);
+	m_exception_priority[SH4_INTC_IRL1] = INTPRI((m_iprd & 0x0f00) >> 8, SH4_INTC_IRL1);
+	m_exception_priority[SH4_INTC_IRL2] = INTPRI((m_iprd & 0x00f0) >> 4, SH4_INTC_IRL2);
+	m_exception_priority[SH4_INTC_IRL3] = INTPRI(m_iprd & 0x000f, SH4_INTC_IRL3);
+	sh4_exception_recompute();
 }
 
 // INTC 7750R
