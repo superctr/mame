@@ -1,11 +1,13 @@
 <?xml version="1.0"?>
 <!--
 license:CC0-1.0
-copyright-holders:superctr
+copyright-holders:superctr, m1macrophage
 
 The V-Synth control section.  The display is the 320 x 240 dot touch panel; the keys are tied to
-SW0-SW7, the lamps are the driver's led_<name>.  The knobs, the sliders, the VALUE dial, the pad
-and the D Beam are drawn but not tied to anything.
+SW0-SW7, the lamps are the driver's led_<name>.  With the layout plugin (-plugin layout) the mouse
+turns the knobs (AN*), moves the TVA sliders, turns the VALUE dial (DIAL), and touches the display
+(TOUCH*), the Time Trip pad (PAD*) and the D Beam (AN2, AN3).  The VOLUME slider and the INPUT
+LEVEL knob are drawn only.  The slider and knob library is m1macrophage's, from oberheim_xpander.lay.
 Coordinates are tenths of a millimetre on the 1001.2 x 240.6 mm face.
 -->
 <mamelayout version="2">
@@ -51,7 +53,8 @@ Coordinates are tenths of a millimetre on the 1001.2 x 240.6 mm face.
 	<element name="label_r"><text string="R"><color red="0.902" green="0.906" blue="0.910"/></text></element>
 	<element name="dot_red" defstate="0"><disk state="0"><color red="0.361" green="0.204" blue="0.212"/></disk><disk state="1"><color red="1.000" green="0.231" blue="0.165"/></disk></element>
 	<element name="label_level"><text string="LEVEL"><color red="0.902" green="0.906" blue="0.910"/></text></element>
-	<element name="knob"><disk><color red="0.055" green="0.055" blue="0.063"/></disk><disk><bounds x="0.1" y="0.1" width="0.8" height="0.8"/><color red="0.165" green="0.165" blue="0.180"/></disk><disk><bounds x="0.2" y="0.2" width="0.12" height="0.12"/><color red="0.925" green="0.925" blue="0.925"/></disk></element>
+	<element name="knob"><disk><color red="0.055" green="0.055" blue="0.063"/></disk><disk><bounds x="0.1" y="0.1" width="0.8" height="0.8"/><color red="0.165" green="0.165" blue="0.180"/></disk></element>
+	<element name="knob_dot"><disk><color red="0.925" green="0.925" blue="0.925"/></disk></element>
 	<element name="label_d_beam"><text string="D BEAM"><color red="0.361" green="0.714" blue="0.933"/></text></element>
 	<element name="label_time"><text string="TIME"><color red="0.902" green="0.906" blue="0.910"/></text></element>
 	<element name="label_trip"><text string="TRIP"><color red="0.902" green="0.906" blue="0.910"/></text></element>
@@ -92,6 +95,7 @@ Coordinates are tenths of a millimetre on the 1001.2 x 240.6 mm face.
 	<element name="glass"><rect><color red="0.173" green="0.204" blue="0.169"/></rect></element>
 	<element name="label_value"><text string="VALUE"><color red="0.902" green="0.906" blue="0.910"/></text></element>
 	<element name="dial"><disk><color red="0.047" green="0.047" blue="0.055"/></disk><disk><bounds x="0.09" y="0.09" width="0.82" height="0.82"/><color red="0.137" green="0.137" blue="0.149"/></disk></element>
+	<element name="dial_dot"><disk><color red="0.235" green="0.235" blue="0.255"/></disk></element>
 	<element name="label_dec"><text string="DEC/-"><color red="0.902" green="0.906" blue="0.910"/></text></element>
 	<element name="label_inc"><text string="INC/+"><color red="0.902" green="0.906" blue="0.910"/></text></element>
 	<element name="label_mode"><text string="MODE"><color red="0.902" green="0.906" blue="0.910"/></text></element>
@@ -138,6 +142,9 @@ Coordinates are tenths of a millimetre on the 1001.2 x 240.6 mm face.
 	<element name="label_d"><text string="D"><color red="0.902" green="0.906" blue="0.910"/></text></element>
 	<element name="label_s"><text string="S"><color red="0.902" green="0.906" blue="0.910"/></text></element>
 
+	<element name="slider_area"><rect><color red="0" green="0" blue="0" alpha="0"/></rect></element>
+	<element name="plugin_warning" defstate="1"><rect state="1"><color red="1" green="1" blue="0" alpha="0.2"/></rect><text state="1" string="*** to control knobs with a mouse, enable the layout plugin ***"><color red="0.9" green="0.9" blue="0.9"/></text></element>
+
 	<view name="Front Panel">
 		<bounds x="0" y="0" width="10012" height="2406"/>
 		<element ref="panel"><bounds x="0" y="0" width="10012" height="2406"/></element>
@@ -163,7 +170,7 @@ Coordinates are tenths of a millimetre on the 1001.2 x 240.6 mm face.
 		<element ref="rule"><bounds x="3132.389" y="163.028" width="82.271" height="2.5"/></element>
 		<element ref="rule"><bounds x="3305.925" y="162.499" width="121.158" height="2.5"/></element>
 		<element ref="bezel"><bounds x="326.704" y="571.136" width="1194.387" height="1095.185"/></element>
-		<element ref="pad"><bounds x="475.903" y="670.867" width="896.253" height="895.724"/></element>
+		<element ref="pad" id="pad"><bounds x="475.903" y="670.867" width="896.253" height="895.724"/></element>
 		<element ref="section"><bounds x="1658.915" y="1165.817" width="243.11" height="824.828"/></element>
 		<element ref="label_time_trip"><bounds x="1579.18" y="1181.249" width="267.4" height="40.04"/></element>
 		<element ref="label_pad"><bounds x="1579.355" y="1215.903" width="107.8" height="40.04"/></element>
@@ -202,9 +209,10 @@ Coordinates are tenths of a millimetre on the 1001.2 x 240.6 mm face.
 		<element name="led_level_2" ref="dot_red"><bounds x="2938.483" y="757.635" width="29.628" height="29.628"/></element>
 		<element ref="label_level"><bounds x="2848.841" y="851.232" width="115" height="28.6"/></element>
 		<element ref="knob"><bounds x="2850.392" y="916.358" width="110.048" height="110.048"/></element>
+		<element ref="knob_dot"><bounds x="2898.813" y="927.363" width="13.206" height="13.206"/></element>
 		<element ref="section"><bounds x="3090.063" y="556.851" width="859.747" height="560.82"/></element>
 		<element ref="label_d_beam"><bounds x="3137.526" y="570.961" width="187.6" height="40.04"/></element>
-		<element ref="bezel"><bounds x="3361.478" y="588.596" width="461.882" height="138.618"/></element>
+		<element ref="bezel" id="d_beam"><bounds x="3361.478" y="588.596" width="461.882" height="138.618"/></element>
 		<element name="led_d_beam_l" ref="dot_blue"><bounds x="3397.984" y="757.106" width="30.686" height="30.686"/></element>
 		<element name="led_d_beam_r" ref="dot_blue"><bounds x="3756.433" y="757.106" width="30.686" height="30.686"/></element>
 		<element ref="label_time"><bounds x="3305.145" y="867.633" width="96" height="28.6"/></element>
@@ -233,13 +241,16 @@ Coordinates are tenths of a millimetre on the 1001.2 x 240.6 mm face.
 		<element ref="label_control"><bounds x="2364.738" y="1216.168" width="214.2" height="40.04"/></element>
 		<element ref="label_c1"><bounds x="2316.389" y="1309.675" width="58" height="28.6"/></element>
 		<element ref="label_c2"><bounds x="2557.912" y="1309.675" width="58" height="28.6"/></element>
-		<element ref="knob"><bounds x="2293.011" y="1374.537" width="110.048" height="110.048"/></element>
-		<element ref="knob"><bounds x="2532.153" y="1374.537" width="110.048" height="110.048"/></element>
+		<element ref="knob" id="knob_AN13"><bounds x="2293.011" y="1374.537" width="110.048" height="110.048"/></element>
+		<element ref="knob_dot" id="knob_AN13_dot"><bounds x="2341.432" y="1385.542" width="13.206" height="13.206"/></element>
+		<element ref="knob" id="knob_AN14"><bounds x="2532.153" y="1374.537" width="110.048" height="110.048"/></element>
+		<element ref="knob_dot" id="knob_AN14_dot"><bounds x="2580.574" y="1385.542" width="13.206" height="13.206"/></element>
 		<element ref="section"><bounds x="2755.687" y="1165.817" width="619.282" height="391.78"/></element>
 		<element ref="label_arpeggio"><bounds x="2943.738" y="1181.514" width="240.8" height="40.04"/></element>
 		<element ref="label_tempo"><bounds x="2847.651" y="1283.486" width="115" height="28.6"/></element>
 		<element ref="label_120"><bounds x="2868.767" y="1310.734" width="77" height="28.6"/></element>
-		<element ref="knob"><bounds x="2850.392" y="1374.537" width="110.048" height="110.048"/></element>
+		<element ref="knob" id="knob_AN12"><bounds x="2850.392" y="1374.537" width="110.048" height="110.048"/></element>
+		<element ref="knob_dot" id="knob_AN12_dot"><bounds x="2898.813" y="1385.542" width="13.206" height="13.206"/></element>
 		<element ref="label_40"><bounds x="2809.752" y="1512.047" width="58" height="28.6"/></element>
 		<element ref="label_240"><bounds x="2948.525" y="1512.047" width="77" height="28.6"/></element>
 		<element ref="label_on_off"><bounds x="3052.561" y="1350.433" width="154.1" height="32.89"/></element>
@@ -303,9 +314,10 @@ Coordinates are tenths of a millimetre on the 1001.2 x 240.6 mm face.
 		<element ref="cover"><bounds x="4151.916" y="457.385" width="1787.48" height="1393.848"/></element>
 		<element ref="bezel"><bounds x="4422.802" y="635.684" width="1245.972" height="952.335"/></element>
 		<element ref="glass"><bounds x="4462.483" y="672.983" width="1166.61" height="877.735"/></element>
-		<screen index="0"><bounds x="4462.483" y="674.372" width="1166.61" height="874.958"/></screen>
+		<screen index="0" id="screen"><bounds x="4462.483" y="674.372" width="1166.61" height="874.958"/></screen>
 		<element ref="label_value"><bounds x="6344.043" y="580.081" width="115" height="28.6"/></element>
-		<element ref="dial"><bounds x="6190.707" y="635.419" width="423.26" height="423.26"/></element>
+		<element ref="dial" id="dial"><bounds x="6190.707" y="635.419" width="423.26" height="423.26"/></element>
+		<element ref="dial_dot" id="dial_dot"><bounds x="6389.639" y="694.675" width="25.396" height="25.396"/></element>
 		<element ref="label_dec"><bounds x="6185.585" y="1356.234" width="115" height="28.6"/></element>
 		<element ref="label_inc"><bounds x="6504.75" y="1356.234" width="115" height="28.6"/></element>
 		<element ref="key" inputtag="SW3" inputmask="0x20"><bounds x="6196.262" y="1401.52" width="93.646" height="60.844"/></element>
@@ -406,67 +418,87 @@ Coordinates are tenths of a millimetre on the 1001.2 x 240.6 mm face.
 		<element ref="rule_5a5d64"><bounds x="7154.417" y="1292.53" width="10.052" height="451.83"/></element>
 		<element ref="label_pitch_2"><bounds x="6744.156" y="1287.19" width="115" height="28.6"/></element>
 		<element ref="label_pitch"><bounds x="6743.759" y="1314.437" width="115" height="28.6"/></element>
-		<element ref="knob"><bounds x="6745.706" y="1379.563" width="110.048" height="110.048"/></element>
+		<element ref="knob" id="knob_AN32"><bounds x="6745.706" y="1379.563" width="110.048" height="110.048"/></element>
+		<element ref="knob_dot" id="knob_AN32_dot"><bounds x="6794.127" y="1390.568" width="13.206" height="13.206"/></element>
 		<element ref="label_lfo_dp1"><bounds x="6721.849" y="1543.527" width="153" height="28.6"/></element>
-		<element ref="knob"><bounds x="6745.706" y="1608.388" width="110.048" height="110.048"/></element>
+		<element ref="knob" id="knob_AN35"><bounds x="6745.706" y="1608.388" width="110.048" height="110.048"/></element>
+		<element ref="knob_dot" id="knob_AN35_dot"><bounds x="6794.127" y="1619.393" width="13.206" height="13.206"/></element>
 		<element ref="label_time_2"><bounds x="6991.607" y="1287.19" width="96" height="28.6"/></element>
 		<element ref="label_pw"><bounds x="7012.062" y="1314.437" width="58" height="28.6"/></element>
-		<element ref="knob"><bounds x="6984.584" y="1379.563" width="110.048" height="110.048"/></element>
+		<element ref="knob" id="knob_AN33"><bounds x="6984.584" y="1379.563" width="110.048" height="110.048"/></element>
+		<element ref="knob_dot" id="knob_AN33_dot"><bounds x="7033.005" y="1390.568" width="13.206" height="13.206"/></element>
 		<element ref="label_lfo_dp2"><bounds x="6963.24" y="1543.527" width="153" height="28.6"/></element>
-		<element ref="knob"><bounds x="6984.584" y="1608.388" width="110.048" height="110.048"/></element>
+		<element ref="knob" id="knob_AN36"><bounds x="6984.584" y="1608.388" width="110.048" height="110.048"/></element>
+		<element ref="knob_dot" id="knob_AN36_dot"><bounds x="7033.005" y="1619.393" width="13.206" height="13.206"/></element>
 		<element ref="label_formant"><bounds x="7203.837" y="1287.19" width="153" height="28.6"/></element>
 		<element ref="label_fat"><bounds x="7241.44" y="1314.437" width="77" height="28.6"/></element>
-		<element ref="knob"><bounds x="7223.461" y="1379.563" width="110.048" height="110.048"/></element>
+		<element ref="knob" id="knob_AN34"><bounds x="7223.461" y="1379.563" width="110.048" height="110.048"/></element>
+		<element ref="knob_dot" id="knob_AN34_dot"><bounds x="7271.882" y="1390.568" width="13.206" height="13.206"/></element>
 		<element ref="label_lfo_dp3"><bounds x="7202.249" y="1543.527" width="153" height="28.6"/></element>
-		<element ref="knob"><bounds x="7223.461" y="1608.388" width="110.048" height="110.048"/></element>
+		<element ref="knob" id="knob_AN37"><bounds x="7223.461" y="1608.388" width="110.048" height="110.048"/></element>
+		<element ref="knob_dot" id="knob_AN37_dot"><bounds x="7271.882" y="1619.393" width="13.206" height="13.206"/></element>
 		<element ref="label_lfo_rate"><bounds x="6714.995" y="1772.616" width="172" height="28.6"/></element>
 		<element ref="label_level"><bounds x="6982.901" y="1772.351" width="115" height="28.6"/></element>
-		<element ref="knob"><bounds x="6745.706" y="1837.477" width="110.048" height="110.048"/></element>
-		<element ref="knob"><bounds x="6984.584" y="1837.477" width="110.048" height="110.048"/></element>
+		<element ref="knob" id="knob_AN38"><bounds x="6745.706" y="1837.477" width="110.048" height="110.048"/></element>
+		<element ref="knob_dot" id="knob_AN38_dot"><bounds x="6794.127" y="1848.482" width="13.206" height="13.206"/></element>
+		<element ref="knob" id="knob_AN39"><bounds x="6984.584" y="1837.477" width="110.048" height="110.048"/></element>
+		<element ref="knob_dot" id="knob_AN39_dot"><bounds x="7033.005" y="1848.482" width="13.206" height="13.206"/></element>
 		<element ref="label_osc2_2"><bounds x="7709.012" y="1181.514" width="134.4" height="40.04"/></element>
 		<element name="led_osc2" ref="dot_orange"><bounds x="7759.679" y="1240.416" width="29.628" height="29.628"/></element>
 		<element ref="rule_5a5d64"><bounds x="7652.276" y="1292.53" width="10.052" height="451.83"/></element>
 		<element ref="rule_5a5d64"><bounds x="7891.154" y="1292.53" width="10.052" height="451.83"/></element>
 		<element ref="label_pitch_2"><bounds x="7480.893" y="1287.19" width="115" height="28.6"/></element>
 		<element ref="label_pitch"><bounds x="7480.496" y="1314.437" width="115" height="28.6"/></element>
-		<element ref="knob"><bounds x="7482.443" y="1379.563" width="110.048" height="110.048"/></element>
+		<element ref="knob" id="knob_AN24"><bounds x="7482.443" y="1379.563" width="110.048" height="110.048"/></element>
+		<element ref="knob_dot" id="knob_AN24_dot"><bounds x="7530.864" y="1390.568" width="13.206" height="13.206"/></element>
 		<element ref="label_lfo_dp1"><bounds x="7458.586" y="1543.527" width="153" height="28.6"/></element>
-		<element ref="knob"><bounds x="7482.443" y="1608.388" width="110.048" height="110.048"/></element>
+		<element ref="knob" id="knob_AN27"><bounds x="7482.443" y="1608.388" width="110.048" height="110.048"/></element>
+		<element ref="knob_dot" id="knob_AN27_dot"><bounds x="7530.864" y="1619.393" width="13.206" height="13.206"/></element>
 		<element ref="label_time_2"><bounds x="7728.344" y="1287.19" width="96" height="28.6"/></element>
 		<element ref="label_pw"><bounds x="7748.799" y="1314.437" width="58" height="28.6"/></element>
-		<element ref="knob"><bounds x="7721.321" y="1379.563" width="110.048" height="110.048"/></element>
+		<element ref="knob" id="knob_AN25"><bounds x="7721.321" y="1379.563" width="110.048" height="110.048"/></element>
+		<element ref="knob_dot" id="knob_AN25_dot"><bounds x="7769.742" y="1390.568" width="13.206" height="13.206"/></element>
 		<element ref="label_lfo_dp2"><bounds x="7699.977" y="1543.527" width="153" height="28.6"/></element>
-		<element ref="knob"><bounds x="7721.321" y="1608.388" width="110.048" height="110.048"/></element>
+		<element ref="knob" id="knob_AN28"><bounds x="7721.321" y="1608.388" width="110.048" height="110.048"/></element>
+		<element ref="knob_dot" id="knob_AN28_dot"><bounds x="7769.742" y="1619.393" width="13.206" height="13.206"/></element>
 		<element ref="label_formant"><bounds x="7940.706" y="1287.19" width="153" height="28.6"/></element>
 		<element ref="label_fat"><bounds x="7978.177" y="1314.437" width="77" height="28.6"/></element>
-		<element ref="knob"><bounds x="7960.198" y="1379.563" width="110.048" height="110.048"/></element>
+		<element ref="knob" id="knob_AN26"><bounds x="7960.198" y="1379.563" width="110.048" height="110.048"/></element>
+		<element ref="knob_dot" id="knob_AN26_dot"><bounds x="8008.619" y="1390.568" width="13.206" height="13.206"/></element>
 		<element ref="label_lfo_dp3"><bounds x="7938.986" y="1543.527" width="153" height="28.6"/></element>
-		<element ref="knob"><bounds x="7960.198" y="1608.388" width="110.048" height="110.048"/></element>
+		<element ref="knob" id="knob_AN29"><bounds x="7960.198" y="1608.388" width="110.048" height="110.048"/></element>
+		<element ref="knob_dot" id="knob_AN29_dot"><bounds x="8008.619" y="1619.393" width="13.206" height="13.206"/></element>
 		<element ref="label_lfo_rate"><bounds x="7690.609" y="1772.616" width="172" height="28.6"/></element>
 		<element ref="label_level"><bounds x="7958.515" y="1772.351" width="115" height="28.6"/></element>
-		<element ref="knob"><bounds x="7721.321" y="1837.477" width="110.048" height="110.048"/></element>
-		<element ref="knob"><bounds x="7960.462" y="1837.477" width="110.048" height="110.048"/></element>
+		<element ref="knob" id="knob_AN30"><bounds x="7721.321" y="1837.477" width="110.048" height="110.048"/></element>
+		<element ref="knob_dot" id="knob_AN30_dot"><bounds x="7769.742" y="1848.482" width="13.206" height="13.206"/></element>
+		<element ref="knob" id="knob_AN31"><bounds x="7960.462" y="1837.477" width="110.048" height="110.048"/></element>
+		<element ref="knob_dot" id="knob_AN31_dot"><bounds x="8008.883" y="1848.482" width="13.206" height="13.206"/></element>
 		<element ref="section"><bounds x="8164.95" y="1164.494" width="552.619" height="827.473"/></element>
 		<element ref="label_cosm1_2"><bounds x="8210.238" y="1181.514" width="161" height="40.04"/></element>
 		<element name="led_cosm1" ref="dot_orange"><bounds x="8279.23" y="1240.416" width="29.628" height="29.628"/></element>
 		<element ref="label_width"><bounds x="8235.751" y="1286.925" width="115" height="28.6"/></element>
 		<element ref="label_cutoff"><bounds x="8227.177" y="1314.437" width="134" height="28.6"/></element>
 		<element ref="label_p1"><bounds x="8173.25" y="1352.266" width="58" height="28.6"/></element>
-		<element ref="knob"><bounds x="8239.02" y="1379.563" width="110.048" height="110.048"/></element>
+		<element ref="knob" id="knob_AN16"><bounds x="8239.02" y="1379.563" width="110.048" height="110.048"/></element>
+		<element ref="knob_dot" id="knob_AN16_dot"><bounds x="8287.441" y="1390.568" width="13.206" height="13.206"/></element>
 		<element ref="label_detune"><bounds x="8227.573" y="1521.041" width="134" height="28.6"/></element>
 		<element ref="label_reso"><bounds x="8246.309" y="1548.553" width="96" height="28.6"/></element>
 		<element ref="label_p2"><bounds x="8175.631" y="1581.355" width="58" height="28.6"/></element>
-		<element ref="knob"><bounds x="8239.02" y="1608.388" width="110.048" height="110.048"/></element>
+		<element ref="knob" id="knob_AN18"><bounds x="8239.02" y="1608.388" width="110.048" height="110.048"/></element>
+		<element ref="knob_dot" id="knob_AN18_dot"><bounds x="8287.441" y="1619.393" width="13.206" height="13.206"/></element>
 		<element ref="label_cosm2_2"><bounds x="8512.075" y="1181.514" width="161" height="40.04"/></element>
 		<element name="led_cosm2" ref="dot_orange"><bounds x="8578.158" y="1240.416" width="29.628" height="29.628"/></element>
 		<element ref="label_width"><bounds x="8534.414" y="1286.925" width="115" height="28.6"/></element>
 		<element ref="label_cutoff"><bounds x="8525.839" y="1314.437" width="134" height="28.6"/></element>
 		<element ref="label_p1"><bounds x="8471.913" y="1352.266" width="58" height="28.6"/></element>
-		<element ref="knob"><bounds x="8537.948" y="1379.563" width="110.048" height="110.048"/></element>
+		<element ref="knob" id="knob_AN17"><bounds x="8537.948" y="1379.563" width="110.048" height="110.048"/></element>
+		<element ref="knob_dot" id="knob_AN17_dot"><bounds x="8586.369" y="1390.568" width="13.206" height="13.206"/></element>
 		<element ref="label_detune"><bounds x="8526.236" y="1521.041" width="134" height="28.6"/></element>
 		<element ref="label_reso"><bounds x="8544.972" y="1548.553" width="96" height="28.6"/></element>
 		<element ref="label_p2"><bounds x="8474.293" y="1581.355" width="58" height="28.6"/></element>
-		<element ref="knob"><bounds x="8537.948" y="1608.388" width="110.048" height="110.048"/></element>
+		<element ref="knob" id="knob_AN19"><bounds x="8537.948" y="1608.388" width="110.048" height="110.048"/></element>
+		<element ref="knob_dot" id="knob_AN19_dot"><bounds x="8586.369" y="1619.393" width="13.206" height="13.206"/></element>
 		<element ref="label_sbf"><bounds x="8383.965" y="1770.128" width="119.35" height="44.33"/></element>
 		<element ref="label_tvf"><bounds x="8383.414" y="1813.638" width="110.4" height="32.89"/></element>
 		<element ref="section"><bounds x="8747.462" y="1164.494" width="781.708" height="827.473"/></element>
@@ -498,7 +530,12 @@ Coordinates are tenths of a millimetre on the 1001.2 x 240.6 mm face.
 		<element ref="rule"><bounds x="8949.304" y="1766.669" width="23.808" height="3"/></element>
 		<element ref="rule"><bounds x="8949.304" y="1795.561" width="23.808" height="5"/></element>
 		<element ref="slot"><bounds x="8848.779" y="1453.898" width="45.765" height="389.135"/></element>
-		<element ref="slider_cap"><bounds x="8811.876" y="1598.865" width="119.571" height="99.466"/></element>
+		<element ref="slider_area" id="slider_AN20"><bounds x="8811.876" y="1453.898" width="119.571" height="389.135"/></element>
+		<element ref="slider_cap" id="slider_AN20_knob">
+			<animate inputtag="AN20" inputmask="0xff"/>
+			<bounds state="100" x="8811.876" y="1453.898" width="119.571" height="99.466"/>
+			<bounds state="0" x="8811.876" y="1743.567" width="119.571" height="99.466"/>
+		</element>
 		<element ref="rule"><bounds x="9128.528" y="1496.634" width="23.808" height="5"/></element>
 		<element ref="rule"><bounds x="9128.528" y="1527.527" width="23.808" height="3"/></element>
 		<element ref="rule"><bounds x="9128.528" y="1557.419" width="23.808" height="3"/></element>
@@ -511,7 +548,12 @@ Coordinates are tenths of a millimetre on the 1001.2 x 240.6 mm face.
 		<element ref="rule"><bounds x="9128.528" y="1766.669" width="23.808" height="3"/></element>
 		<element ref="rule"><bounds x="9128.528" y="1795.561" width="23.808" height="5"/></element>
 		<element ref="slot"><bounds x="9028.004" y="1453.898" width="45.765" height="389.135"/></element>
-		<element ref="slider_cap"><bounds x="8991.101" y="1598.865" width="119.571" height="99.466"/></element>
+		<element ref="slider_area" id="slider_AN21"><bounds x="8991.101" y="1453.898" width="119.571" height="389.135"/></element>
+		<element ref="slider_cap" id="slider_AN21_knob">
+			<animate inputtag="AN21" inputmask="0xff"/>
+			<bounds state="100" x="8991.101" y="1453.898" width="119.571" height="99.466"/>
+			<bounds state="0" x="8991.101" y="1743.567" width="119.571" height="99.466"/>
+		</element>
 		<element ref="rule"><bounds x="9307.752" y="1496.634" width="23.808" height="5"/></element>
 		<element ref="rule"><bounds x="9307.752" y="1527.527" width="23.808" height="3"/></element>
 		<element ref="rule"><bounds x="9307.752" y="1557.419" width="23.808" height="3"/></element>
@@ -524,9 +566,531 @@ Coordinates are tenths of a millimetre on the 1001.2 x 240.6 mm face.
 		<element ref="rule"><bounds x="9307.752" y="1766.669" width="23.808" height="3"/></element>
 		<element ref="rule"><bounds x="9307.752" y="1795.561" width="23.808" height="5"/></element>
 		<element ref="slot"><bounds x="9207.228" y="1453.898" width="45.765" height="389.135"/></element>
-		<element ref="slider_cap"><bounds x="9170.325" y="1598.865" width="119.571" height="99.466"/></element>
+		<element ref="slider_area" id="slider_AN22"><bounds x="9170.325" y="1453.898" width="119.571" height="389.135"/></element>
+		<element ref="slider_cap" id="slider_AN22_knob">
+			<animate inputtag="AN22" inputmask="0xff"/>
+			<bounds state="100" x="9170.325" y="1453.898" width="119.571" height="99.466"/>
+			<bounds state="0" x="9170.325" y="1743.567" width="119.571" height="99.466"/>
+		</element>
 		<element ref="slot"><bounds x="9386.452" y="1453.898" width="45.765" height="389.135"/></element>
-		<element ref="slider_cap"><bounds x="9349.549" y="1598.865" width="119.571" height="99.466"/></element>
+		<element ref="slider_area" id="slider_AN23"><bounds x="9349.549" y="1453.898" width="119.571" height="389.135"/></element>
+		<element ref="slider_cap" id="slider_AN23_knob">
+			<animate inputtag="AN23" inputmask="0xff"/>
+			<bounds state="100" x="9349.549" y="1453.898" width="119.571" height="99.466"/>
+			<bounds state="0" x="9349.549" y="1743.567" width="119.571" height="99.466"/>
+		</element>
+		<element ref="plugin_warning" id="plugin_warning"><bounds x="3506" y="40" width="3000" height="70"/></element>
 	</view>
+
+	<script><![CDATA[
+		file:set_resolve_tags_callback(
+			function()
+				local view = file.views["Front Panel"]
+				local mgr = slider_manager:new(view)
+				for _, port in ipairs({ "AN12", "AN13", "AN14", "AN16", "AN17", "AN18", "AN19", "AN24", "AN25", "AN26", "AN27", "AN28", "AN29", "AN30", "AN31", "AN32", "AN33", "AN34", "AN35", "AN36", "AN37", "AN38", "AN39" }) do
+					mgr:add_knob("knob_" .. port, port, 10, VERTICAL, "knob_" .. port .. "_dot")
+				end
+				for _, port in ipairs({ "AN20", "AN21", "AN22", "AN23" }) do
+					mgr:add_slider("slider_" .. port, "slider_" .. port .. "_knob", port)
+				end
+				mgr:add_encoder("dial", "DIAL", 10, VERTICAL, "dial_dot")
+				install_panel_pointers(view, mgr)
+				mgr:get_layout_item("plugin_warning"):set_state(0)
+			end)
+
+		-- The display's touch panel, the Time Trip pad and the D Beam; the rest goes to the library.
+		function install_panel_pointers(view, mgr)
+			local areas = {}
+			local held = {}
+
+			local tx, ty, tt = mgr:get_port_field("TOUCH_X"), mgr:get_port_field("TOUCH_Y"), mgr:get_port_field("TOUCH")
+			table.insert(areas, {
+				item = mgr:get_layout_item("screen"),
+				move = function(u, v)
+					tx:set_value(mgr:clamp(math.floor(u * 320), 0, 319))
+					ty:set_value(mgr:clamp(math.floor(v * 240), 0, 239))
+					tt:set_value(1)
+				end,
+				release = function() tt:clear_value() end })
+
+			local px, py, pp = mgr:get_port_field("PAD_X"), mgr:get_port_field("PAD_Y"), mgr:get_port_field("PAD")
+			table.insert(areas, {
+				item = mgr:get_layout_item("pad"),
+				move = function(u, v)
+					px:set_value(math.floor(u * 0x3ff + 0.5))
+					py:set_value(math.floor(v * 0x3ff + 0.5))
+					pp:set_value(1)
+				end,
+				release = function() pp:clear_value() end })
+
+			local bl, br = mgr:get_port_field("AN2"), mgr:get_port_field("AN3")
+			table.insert(areas, {
+				item = mgr:get_layout_item("d_beam"),
+				move = function(u, v)
+					local value = math.floor((1 - v) * 100 + 0.5)
+					bl.user_value = value
+					br.user_value = value
+				end,
+				release = function()
+					bl.user_value = bl.defvalue
+					br.user_value = br.defvalue
+				end })
+
+			local function release(id)
+				local area = held[id]
+				held[id] = nil
+				if area and area.release then
+					area.release()
+				end
+			end
+
+			local function pointer_updated(type, id, dev, x, y, btn, dn, up, cnt)
+				if held[id] == nil and dn & 1 ~= 0 then
+					for i = 1, #areas do
+						if areas[i].item.bounds:includes(x, y) then
+							held[id] = areas[i]
+							break
+						end
+					end
+				end
+				local area = held[id]
+				if area == nil then
+					mgr:pointer_updated(type, id, dev, x, y, btn, dn, up, cnt)
+				elseif btn & 1 == 0 then
+					release(id)
+				elseif area.move then
+					local b = area.item.bounds
+					area.move(mgr:clamp((x - b.x0) / b.width, 0, 1), mgr:clamp((y - b.y0) / b.height, 0, 1))
+				end
+			end
+
+			view:set_pointer_updated_callback(pointer_updated)
+			view:set_pointer_left_callback(
+				function(type, id, dev, x, y, up, cnt)
+					release(id)
+					mgr:pointer_left(type, id, dev, x, y, up, cnt)
+				end)
+			view:set_pointer_aborted_callback(
+				function(type, id, dev, x, y, up, cnt)
+					release(id)
+					mgr:pointer_aborted(type, id, dev, x, y, up, cnt)
+				end)
+			view:set_forget_pointers_callback(
+				function()
+					for id, _ in pairs(held) do
+						release(id)
+					end
+					mgr:forget_pointers()
+				end)
+		end
+
+		-----------------------------------------------------------------------
+		-- Slider and knob library starts.
+		-- Can be copied as-is to other layouts.
+		-- version: 13
+		-----------------------------------------------------------------------
+
+		-- Constants.
+		VERTICAL = 0
+		HORIZONTAL = 1
+
+		-- slider_manager class.
+		slider_manager = {}
+
+		function slider_manager:new(view)
+			local obj = {
+				-- Configuration. Can be overwritten in the resolve_tags callback.
+				KNOB_DOT_ANGLE_SPAN = 150,  -- -/+ 150 degrees from top center.
+				UPDATE_CLICK_STATE = true,
+
+				view = view,
+				widgets = {},   -- Stores slider and knob information.
+				pointers = {},  -- Tracks pointer state.
+				frame_id = 0,   -- Current frame identifier.
+
+				-- No setmetatable in the layout plugin. Manually copy methods.
+
+				add_slider = self.add_slider,
+				add_sprung_slider = self.add_sprung_slider,
+				add_knob = self.add_knob,
+				add_encoder = self.add_encoder,
+				add_slider_internal = self.add_slider_internal,
+				add_knob_internal = self.add_knob_internal,
+
+				get_layout_item = self.get_layout_item,
+				get_port_field = self.get_port_field,
+				clamp = self.clamp,
+
+				set_click_state = self.set_click_state,
+				release_pointer = self.release_pointer,
+				pointer_updated = self.pointer_updated,
+
+				get_knob_dot_bounds = self.get_knob_dot_bounds,
+				configure_knob_dots = self.configure_knob_dots,
+
+				pointer_left = self.pointer_left,
+				pointer_aborted = self.pointer_aborted,
+				forget_pointers = self.forget_pointers,
+				track_frame_id = self.track_frame_id }
+
+			view:set_prepare_items_callback(
+				function()
+					obj:track_frame_id()
+				end)
+
+			view:set_recomputed_callback(
+				function()
+					obj:configure_knob_dots()
+				end)
+
+			view:set_pointer_updated_callback(
+				function(type, id, dev, x, y, btn, dn, up, cnt)
+					obj:pointer_updated(type, id, dev, x, y, btn, dn, up, cnt)
+				end)
+
+			view:set_pointer_left_callback(
+				function(type, id, dev, x, y, up, cnt)
+					obj:pointer_left(type, id, dev, x, y, up, cnt)
+				end)
+
+			view:set_pointer_aborted_callback(
+				function(type, id, dev, x, y, up, cnt)
+					obj:pointer_aborted(type, id, dev, x, y, up, cnt)
+				end)
+
+			view:set_forget_pointers_callback(
+				function()
+					obj:forget_pointers()
+				end)
+
+			return obj
+		end
+
+		-- The knob's Y position must be animated using <animate inputtag="{port_name}">.
+		-- The click area's vertical size must exactly span the range of the
+		-- knob's movement.
+		function slider_manager:add_slider(clickarea_id, knob_id, port_name)
+			local field = self:get_port_field(port_name)
+			if not field or field.is_analog or field.analog_wraps then
+				emu.print_error("Slider port '" .. port_name .. "' must be " ..
+					"an IPT_ADJUSTER. It must not use PORT_WRAPS.")
+				return
+			end
+			self:add_slider_internal(clickarea_id, knob_id, field)
+		end
+
+		-- A spring-loaded slider or wheel.
+		-- See docs for `add_slider()`.
+		function slider_manager:add_sprung_slider(clickarea_id, knob_id, port_name)
+			local field = self:get_port_field(port_name)
+			if not field or not field.is_analog or not field.centerdelta or field.centerdelta == 0 or field.analog_wraps then
+				emu.print_error("Slider port '" .. port_name .. "' must be " ..
+					"an analog port that auto-centers. It must not use PORT_WRAPS.")
+				return
+			end
+			self:add_slider_internal(clickarea_id, knob_id, field)
+		end
+
+		-- A sweep between the attached field's min and max values requires
+		-- moving the pointer by `scale * clickarea.height` pixels, when drag
+		-- direction is VERTICAL. Replace `height` with `width` when HORIZONTAL.
+		--
+		-- `dot_id` is optional. If not nil, this script will take control of the
+		-- element's position as the knob rotates. The distance of the dot from
+		-- the center of `clickarea` will be preserved during rotation.
+		-- It is suggested you place the dot at the top-center of the knob.
+		function slider_manager:add_knob(clickarea_id, port_name, scale, drag_direction, dot_id)
+			local field = self:get_port_field(port_name)
+			if not field or field.is_analog or field.analog_wraps then
+				emu.print_error("Knob port '" .. port_name .."' must be an " ..
+					"IPT_ADJUSTER and must not use PORT_WRAPS.")
+				return
+			end
+			self:add_knob_internal(clickarea_id, field, scale, drag_direction, dot_id)
+		end
+
+		-- See `add_knob()` for info on `scale` and `dot_id`.
+		-- It is assumed a full turn of the encoder changes the port value by:
+		-- (maxvalue - minvalue).
+		function slider_manager:add_encoder(clickarea_id, port_name, scale, drag_direction, dot_id)
+			local field = self:get_port_field(port_name)
+			if not field or not field.analog_wraps then
+				emu.print_error("Encoder port '" .. port_name .."' must either be " ..
+					"an IPT_ADJUSTER or IPT_POSITIONAL[_V], and it must use PORT_WRAPS.")
+				return
+			end
+			self:add_knob_internal(clickarea_id, field, scale, drag_direction, dot_id)
+		end
+
+		function slider_manager:add_slider_internal(clickarea_id, knob_id, field)
+			table.insert(self.widgets, {
+				clickarea   = self:get_layout_item(clickarea_id),
+				slider_knob = self:get_layout_item(knob_id),
+				field       = field,
+				is_knob     = false })
+		end
+
+		function slider_manager:add_knob_internal(clickarea_id, field, scale, drag_direction, dot_id)
+			table.insert(self.widgets, {
+				clickarea     = self:get_layout_item(clickarea_id),
+				field         = field,
+				is_knob       = true,
+				scale         = scale,
+				is_horizontal = (drag_direction == HORIZONTAL),
+				knob_dot      = dot_id and self:get_layout_item(dot_id) })
+		end
+
+		function slider_manager:get_layout_item(item_id)
+			local item = self.view.items[item_id]
+			if item == nil then
+				emu.print_error("Layout element: '" .. item_id .. "' not found.")
+			end
+			return item
+		end
+
+		function slider_manager:get_port_field(port_name)
+			local port = file.device:ioport(port_name)
+			if port == nil then
+				emu.print_error("Port: '" .. port_name .. "' not found.")
+				return nil
+			end
+			local field = nil
+			local num_fields = 0
+			for k, val in pairs(port.fields) do
+				field = val
+				num_fields = num_fields + 1
+			end
+			if not field then
+				emu.print_error("Port '" .. port_name .. "' does not contain a field.")
+				return null
+			end
+			if num_fields > 1 then
+				emu.print_error("Port '" .. port_name .. "' contains more than 1 field.")
+				return nil
+			end
+			return field
+		end
+
+		function slider_manager:clamp(x, minval, maxval)
+			if x < minval then
+				return minval
+			elseif x > maxval then
+				return maxval
+			else
+				return x
+			end
+		end
+
+		function slider_manager:set_click_state(widget, state)
+			if self.UPDATE_CLICK_STATE then
+				if widget.is_knob then
+					widget.clickarea:set_state(state)
+				else
+					widget.slider_knob:set_state(state)
+				end
+			end
+		end
+
+		function slider_manager:release_pointer(pointer_id)
+			if self.pointers[pointer_id] then
+				local widget = self.widgets[self.pointers[pointer_id].selected_widget]
+				self:set_click_state(widget, 0)
+				local field = widget.field
+				if field.is_analog and not field.analog_wraps then
+					field:clear_value()
+				end
+			end
+			self.pointers[pointer_id] = nil
+		end
+
+		function slider_manager:pointer_updated(type, id, dev, x, y, btn, dn, up, cnt)
+			-- If a button is not pressed, reset the state of the current pointer.
+			if btn & 1 == 0 then
+				self:release_pointer(id)
+				return
+			end
+
+			-- If a button was just pressed, find the affected widget, if any.
+			if dn & 1 ~= 0 then
+				for i = 1, #self.widgets do
+					local found, relative
+					if self.widgets[i].slider_knob and self.widgets[i].slider_knob.bounds:includes(x, y) then
+						found = true
+						relative = true
+					elseif self.widgets[i].clickarea.bounds:includes(x, y) then
+						found = true
+						relative = false
+					end
+					if found then
+						self:set_click_state(self.widgets[i], 1)
+						local start_value = self.widgets[i].field.port:read()
+						self.pointers[id] = {
+							selected_widget = i,
+							relative = relative,
+							start_x = x,
+							start_y = y,
+							start_value = start_value,
+							last_frame_value = start_value,
+							last_frame_id = self.frame_id }
+						break
+					end
+				end
+			end
+
+			-- If there is no widget selected by the current pointer, we are done.
+			if self.pointers[id] == nil then
+				return
+			end
+
+			-- A widget is selected. Update its state based on the pointer's position.
+
+			local pointer = self.pointers[id]
+			local widget = self.widgets[pointer.selected_widget]
+
+			local min_value = widget.field.minvalue
+			local max_value = widget.field.maxvalue
+			local value_range = max_value - min_value
+
+			local new_value
+			if widget.is_knob then
+				if widget.is_horizontal then
+					local step_x = value_range / (widget.scale * widget.clickarea.bounds.width)
+					new_value = pointer.start_value + (x - pointer.start_x) * step_x
+				else
+					local step_y = value_range / (widget.scale * widget.clickarea.bounds.height)
+					new_value = pointer.start_value + (pointer.start_y - y) * step_y
+				end
+
+				-- Limit large changes for encoder inputs on a single frame, to ensure
+				-- that the direction of change is not ambiguous to the driver.
+				if widget.field.analog_wraps then
+					-- If frame tracking was perfect, the limit could be (value_range / 2 - 1).
+					-- But, occasionally, the frame boundary won't exactly match the change of
+					-- frame_id. Using the max_delta below ensures there is no ambiguity even
+					-- in those cases.
+					local max_delta = (value_range / 2.0 - 1.0) / 2.0
+					new_value = self:clamp(new_value, pointer.last_frame_value - max_delta, pointer.last_frame_value + max_delta)
+
+					if self.frame_id ~= pointer.last_frame_id then
+						pointer.last_frame_id = self.frame_id
+						pointer.last_frame_value = new_value
+					end
+				end
+			else
+				local knob_half_height = widget.slider_knob.bounds.height / 2
+				local min_y = widget.clickarea.bounds.y0 + knob_half_height
+				local max_y = widget.clickarea.bounds.y1 - knob_half_height
+
+				if pointer.relative then
+					-- User clicked on the knob. The new value will depend on how
+					--  much the knob was dragged.
+					new_value = pointer.start_value - value_range * (y - pointer.start_y) / (max_y - min_y)
+				else
+					-- User clicked elsewhere on the slider. The new value will depend on
+					-- the absolute position of the click.
+					new_value = max_value - value_range * (y - min_y) / (max_y - min_y)
+				end
+			end
+
+			new_value = math.floor(new_value + 0.5)
+			if widget.field.analog_wraps then
+				new_value = (new_value - min_value) % (value_range + 1) + min_value
+			else
+				new_value = self:clamp(new_value, min_value, max_value)
+			end
+
+			if widget.field.is_analog then
+				widget.field:set_value(new_value)
+			else
+				widget.field.user_value = new_value
+			end
+		end
+
+		-- Rotates the position of the knob indicator around the knob's center.
+		-- This will only work well for circular indicators (dots), since the
+		-- indicator itself is not being rotated.
+		function slider_manager:get_knob_dot_bounds(widget)
+			local dot = widget.knob_dot_cache
+			local value = (widget.field.port:read() - dot.value_min) / dot.value_range
+			local angle = dot.angle_min + value * dot.angle_range
+			local rx = -dot.center_y * math.sin(angle) * dot.aspect
+			local ry = dot.center_y * math.cos(angle)
+			local x = rx + dot.dx
+			local y = ry + dot.dy
+			return emu.render_bounds(x, y, x + dot.width, y + dot.height)
+		end
+
+		function slider_manager:configure_knob_dots()
+			for i = 1, #self.widgets do
+				local dot = self.widgets[i].knob_dot
+				if dot then
+					-- Remove bounds callback, since we need to access the
+					-- configured bounds.
+					dot:set_bounds_callback(nil)
+
+					local field = self.widgets[i].field
+					local knob_bounds = self.widgets[i].clickarea.bounds
+					local dot_bounds = dot.bounds
+
+					local angle_max, angle_min
+					if field.analog_wraps then
+						angle_max = 2.0 * math.pi
+						angle_min = 0
+					else
+						angle_max = self.KNOB_DOT_ANGLE_SPAN * 2.0 * math.pi / 360.0
+						angle_min = -angle_max
+					end
+
+					-- Compute the distance of the knob dot from the knob center.
+					local dot_x = dot_bounds.x0 + dot_bounds.width / 2.0
+					local dot_y = dot_bounds.y0 + dot_bounds.height / 2.0
+					local knob_x = knob_bounds.x0 + knob_bounds.width / 2.0
+					local knob_y = knob_bounds.y0 + knob_bounds.height / 2.0
+					local radius = math.sqrt((dot_y - knob_y) ^ 2 + (dot_x - knob_x) ^ 2)
+
+					self.widgets[i].knob_dot_cache = {
+						width       = dot_bounds.width,
+						height      = dot_bounds.height,
+						aspect      = dot_bounds.aspect,
+						value_min   = field.minvalue,
+						value_range = field.maxvalue - field.minvalue,
+						angle_min   = angle_min,
+						angle_range = angle_max - angle_min,
+						center_y    = -radius,
+						dx = knob_bounds.x0 + (knob_bounds.width - dot_bounds.width) / 2.0,
+						dy = knob_bounds.y0 + (knob_bounds.height - dot_bounds.height) / 2.0 }
+
+					dot:set_bounds_callback(
+						function()
+							return self:get_knob_dot_bounds(self.widgets[i])
+						end)
+				end
+			end
+		end
+
+		function slider_manager:pointer_left(type, id, dev, x, y, up, cnt)
+			self:release_pointer(id)
+		end
+
+		function slider_manager:pointer_aborted(type, id, dev, x, y, up, cnt)
+			self:release_pointer(id)
+		end
+
+		function slider_manager:forget_pointers()
+			for id, pointer in pairs(self.pointers) do
+				self:release_pointer(id)
+			end
+			self.pointers = {}
+		end
+
+		function slider_manager:track_frame_id()
+			self.frame_id = (self.frame_id + 1) % 1000000
+			-- 1M is arbitrary. Just need to ensure the same frame ID does not
+			-- repeat between a pointer press and release.
+		end
+		-----------------------------------------------------------------------
+		-- Slider and knob library ends.
+		-----------------------------------------------------------------------
+	]]></script>
 
 </mamelayout>
