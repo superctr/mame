@@ -55,7 +55,7 @@
       requests (A3-A8); the bender's, D Beam's and pedals' resting values
     - the PPC's A/D lines (ESP4 words 10-16); which converter each DA line
       feeds
-    - the touch panel, USB, PC card
+    - USB, PC card
 
 ****************************************************************************/
 
@@ -1087,4 +1087,4 @@ ROM_END
 } // anonymous namespace
 
 
-SYST( 2003, vsynth, 0, 0, vsynth_state::vsynth, vsynth, vsynth_state, empty_init, "Roland", "V-Synth", MACHINE_NOT_WORKING )
+SYST( 2003, vsynth, 0, 0, vsynth_state::vsynth, vsynth, vsynth_state, empty_init, "Roland", "V-Synth", 0 )
