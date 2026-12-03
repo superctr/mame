@@ -52,44 +52,57 @@ void ata_flash_pccard_device::device_reset()
 		m_cis[10] = 0x00; // Card ID
 		m_cis[11] = 0x00;
 
-		m_cis[12] = CISTPL_FUNCID;
-		m_cis[13] = 0x02; // TPL_LINK
-		m_cis[14] = 0x04; // TPLFID_FUNCTION
-		m_cis[15] = 0x01; // TPLFID_SYSINIT
+		static const uint8_t tuples[] =
+		{
+			CISTPL_FUNCID,
+			0x02, // TPL_LINK
+			0x04, // TPLFID_FUNCTION
+			0x01, // TPLFID_SYSINIT
 
-		m_cis[16] = CISTPL_CONFIG;
-		m_cis[17] = 0x05; // TPL_LINK
-		m_cis[18] = 0x01; // Size of Fields Byte (2:TPCC_RFSZ 4:TPCC_RMSZ 2:TPCC_RASZ)
-		m_cis[19] = 0x03; // TPCC_LAST (2:RFU 6:Last Index) (count of 0x1b?)
-		m_cis[20] = 0x00; // TPCC_RADR
-		m_cis[21] = 0x02; // TPCC_RADR
-		m_cis[22] = 0x0f; // TPCC_RMSK
+			CISTPL_FUNCE,
+			0x02, // TPL_LINK
+			0x01, // TPLFE_TYPE: disk device interface
+			0x01, // TPLFE_DATA: PC Card ATA
 
-		m_cis[23] = CISTPL_VERS_1;
-		m_cis[24] = 0x14; // TPL_LINK
-		m_cis[25] = 0x05; // major version
-		m_cis[26] = 0x01; // minor version
-		m_cis[27] = 'M';
-		m_cis[28] = 'A';
-		m_cis[29] = 'M';
-		m_cis[30] = 'E';
-		m_cis[31] = '\0';
-		m_cis[32] = 'A';
-		m_cis[33] = 'T';
-		m_cis[34] = ' ';
-		m_cis[35] = 'F';
-		m_cis[36] = 'L';
-		m_cis[37] = 'A';
-		m_cis[38] = 'S';
-		m_cis[39] = 'H';
-		m_cis[40] = '\0';
-		m_cis[41] = '1';
-		m_cis[42] = '.';
-		m_cis[43] = '0';
-		m_cis[44] = '\0';
+			CISTPL_FUNCE,
+			0x03, // TPL_LINK
+			0x02, // TPLFE_TYPE: basic PC Card ATA interface
+			0x04, // TPLFE_DATA (3:RFU 1:D 1:U 1:S 2:V): silicon device
+			0x0f, // TPLFE_DATA (1:RFU 1:I 1:E 1:N 4:P3-P0): auto, idle, standby and sleep
 
-		m_cis[45] = CISTPL_END;
-		m_cis[46] = 0xff; // TPL_LINK
+			CISTPL_CONFIG,
+			0x05, // TPL_LINK
+			0x01, // Size of Fields Byte (2:TPCC_RFSZ 4:TPCC_RMSZ 2:TPCC_RASZ)
+			0x03, // TPCC_LAST (2:RFU 6:Last Index) (count of 0x1b?)
+			0x00, // TPCC_RADR
+			0x02, // TPCC_RADR
+			0x0f, // TPCC_RMSK
+
+			CISTPL_CFTABLE_ENTRY,
+			0x09, // TPL_LINK
+			0xc0, // TPCE_INDX (1:interface 1:default 6:index): memory mapped
+			0x40, // TPCE_IF (1:MWait 1:RdyBsy 1:WP 1:BVDs 4:type): memory, ready/busy
+			0xa1, // TPCE_FS (1:misc 2:memory 1:IRQ 1:I/O 1:timing 2:power): Vcc, one memory window
+			0x21, // power parameter selection: nominal voltage, peak current
+			0x55, // 5 V
+			0x06, // 100 mA
+			0x08, // TPCE_MS: length 0x0800
+			0x00,
+			0x20, // TPCE_MI: power down
+
+			CISTPL_VERS_1,
+			0x14, // TPL_LINK
+			0x05, // major version
+			0x01, // minor version
+			'M', 'A', 'M', 'E', '\0',
+			'A', 'T', ' ', 'F', 'L', 'A', 'S', 'H', '\0',
+			'1', '.', '0', '\0',
+
+			CISTPL_END,
+			0xff, // TPL_LINK
+		};
+
+		std::copy(std::begin(tuples), std::end(tuples), m_cis.begin() + 12);
 	}
 
 	if (VERBOSE & LOG_CIS)
