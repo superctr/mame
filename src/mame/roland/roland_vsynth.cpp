@@ -253,7 +253,7 @@ protected:
 	required_device<sh7750r_device> m_maincpu;
 	required_device<nand_device> m_nand;
 	required_device<i2cmem_device> m_eeprom;
-	required_device<roland_esp4_device> m_esp;
+	required_device<roland_esp_device> m_esp;
 	required_device<tc200e06_device> m_ppc;
 	required_shared_ptr<u64> m_sdram;
 	required_device<midi_port_device> m_mdout;
@@ -968,7 +968,7 @@ void vsynth_base_state::esp_w(offs_t offset, u8 data)
 
 void vsynth_base_state::common_map(address_map &map)
 {
-	map(0x10000000, 0x10003fff).r(m_esp, FUNC(roland_esp4_device::host_r)).w(FUNC(vsynth_base_state::esp_w));
+	map(0x10000000, 0x10003fff).r(m_esp, FUNC(roland_esp_device::host_r)).w(FUNC(vsynth_base_state::esp_w));
 	map(0x12000000, 0x12000007).rw(FUNC(vsynth_base_state::nand_data_r), FUNC(vsynth_base_state::nand_data_w));
 	map(0x13000000, 0x13000000).w(FUNC(vsynth_base_state::nand_ctrl_w));
 	map(0x14000000, 0x17ffffff).lrw8(
@@ -1425,7 +1425,7 @@ void vsynth_base_state::vsynth_common(machine_config &config)
 	mdin.rxd_handler().set(FUNC(vsynth_base_state::midi_rxd_w));
 	MIDI_PORT(config, m_mdout, midiout_slot, "midiout");
 
-	ROLAND_ESP4(config, m_esp, 67.7376_MHz_XTAL);
+	ROLAND_ESP(config, m_esp, 67.7376_MHz_XTAL);
 	m_esp->set_eram_size(0x40000);
 
 	TC200E06(config, m_ppc, 67.7376_MHz_XTAL / 1536);

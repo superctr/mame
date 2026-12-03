@@ -52,8 +52,6 @@ protected:
 	virtual void device_reset() override ATTR_COLD;
 	virtual void device_post_load() override ATTR_COLD;
 
-	void set_host_deferred(bool deferred) { m_host_deferred = deferred; }
-
 	// device_execute_interface implementation
 	virtual u32 execute_min_cycles() const noexcept override { return 1; }
 	virtual u32 execute_max_cycles() const noexcept override { return 1; }
@@ -291,7 +289,6 @@ protected:
 	bool m_eram_fitted;
 	bool m_external_sync;
 	bool m_serial_connected;
-	bool m_host_deferred;
 
 	u16 m_pending_index[PENDING];
 	u8 m_pending_mode[PENDING];
@@ -304,13 +301,6 @@ protected:
 	int m_icount;
 };
 
-class roland_esp4_device : public roland_esp_device
-{
-public:
-	roland_esp4_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
-};
-
 DECLARE_DEVICE_TYPE(ROLAND_ESP, roland_esp_device)
-DECLARE_DEVICE_TYPE(ROLAND_ESP4, roland_esp4_device)
 
 #endif // MAME_SOUND_ROLAND_ESP_H

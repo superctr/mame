@@ -2,7 +2,8 @@
 // copyright-holders:superctr
 // thanks-to: giulioz
 /*
- * Roland ESP (Toshiba TC170C140AF, "ESP2"), two-core effects and synthesis processor
+ * Roland ESP (Toshiba TC170C140AF, "ESP2"; TC223C080AF, "ESP4"), two-core effects and
+ * synthesis processor
  *
  * - two cores in lockstep, 1024 program words each (768 executable), 24 bits and on core 1 a
  *   five-bit external-memory field above them
@@ -16,15 +17,14 @@
  * - converter port: AD0-AD3 in, two slots each (ADk at 60+2k and 68+2k); DA0-DA7 out, odd lines
  *   two slots each (DA(2k+1) from e(4k) and e(4k+2)), silent while 2001 bit 7 is set
  * - host port, eight bits wide: 0000-0fff core 0's program, 1000-1fff core 1's, 2000-2007 the
- *   configuration registers; the fourth byte of a word commits it
- * - ESP4 (TC223C080): a commit against running cores is served at the frame's end, one a frame,
- *   and byte 3 bit 7 of the port reads set until it is
+ *   configuration registers; the fourth byte of a word commits it; against running cores a
+ *   commit is served at the frame's end, one a frame, and byte 3 bit 7 reads set until it is
  * - DINT0 a level and DINT1 a pulse, set by either core
  * - the debugger's program space: core 0 at 000, core 1 at 400
  *
  * TODO:
  * - the half-rate frame's tail and serial slots, the pause bit
- * - whether the ESP2 serves its host port as the ESP4 is taken to
+ * - what the ESP4 does that the ESP2 does not
  * - the external-memory schedules of 2003 bits 6:5 = 11 and 2005 bit 4
  * - the read register's sub-word states during a transfer
  * - the registers' and memories' power-on state
@@ -37,17 +37,10 @@
 #include "roland_espd.h"
 
 DEFINE_DEVICE_TYPE(ROLAND_ESP, roland_esp_device, "roland_esp", "Roland ESP")
-DEFINE_DEVICE_TYPE(ROLAND_ESP4, roland_esp4_device, "roland_esp4", "Roland ESP4 (TC223C080)")
 
 roland_esp_device::roland_esp_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
 	: roland_esp_device(mconfig, ROLAND_ESP, tag, owner, clock)
 {
-}
-
-roland_esp4_device::roland_esp4_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
-	: roland_esp_device(mconfig, ROLAND_ESP4, tag, owner, clock)
-{
-	set_host_deferred(true);
 }
 
 roland_esp_device::roland_esp_device(const machine_config &mconfig, device_type type, const char *tag, device_t *owner, u32 clock)
@@ -64,7 +57,6 @@ roland_esp_device::roland_esp_device(const machine_config &mconfig, device_type 
 	, m_eram_fitted(true)
 	, m_external_sync(false)
 	, m_serial_connected(true)
-	, m_host_deferred(false)
 	, m_pending_head(0)
 	, m_pending_count(0)
 {
@@ -482,7 +474,7 @@ void roland_esp_device::register_w(u32 index, u8 data)
 void roland_esp_device::commit(u32 index)
 {
 	const state &s = *m_s;
-	if (!m_host_deferred || (!m_pending_count && !decoding()))
+	if (!m_pending_count && !decoding())
 	{
 		apply(index, s.reg[3], s.staging);
 		return;

@@ -210,7 +210,7 @@ private:
 	required_device<toshiba_tc58256aft_device> m_nand;
 	required_device<m66273_device> m_lcdc;
 	required_device<roland_xv_device> m_xv;
-	required_device<roland_esp4_device> m_esp;
+	required_device<roland_esp_device> m_esp;
 	required_device<tc200e06_device> m_ppc;
 	required_device<mc909_panel_device> m_panel;
 	required_device<roland_srx_slot_device> m_srx;
@@ -529,7 +529,7 @@ void mc909_state::mc909(machine_config &config)
 	ROLAND_SRX_SLOT(config, m_srx, 0).set_image_names("srx", "srx").set_open(0xffff);
 	SOFTWARE_LIST(config, "srx_list").set_original("roland_srx");
 
-	ROLAND_ESP4(config, m_esp, 16.9344_MHz_XTAL * 4);
+	ROLAND_ESP(config, m_esp, 16.9344_MHz_XTAL * 4);
 	m_esp->set_eram_size(0x80000);
 	m_esp->set_external_sync(true);
 
