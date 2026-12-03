@@ -2143,6 +2143,7 @@ void sh4_base_device::scscr2_w(offs_t offset, uint16_t data, uint16_t mem_mask)
 	{
 		m_scif_tx_count = 0;
 		m_scif_tx_timer->adjust(attotime::never);
+		m_scfsr2 |= 0x0040;
 	}
 	scif_update();
 }
@@ -2174,6 +2175,8 @@ void sh4_base_device::scfsr2_w(offs_t offset, uint16_t data, uint16_t mem_mask)
 {
 	// ER, TEND, TDFE, BRK, RDF and DR are cleared by writing zero; the FIFO levels set them again
 	m_scfsr2 &= data | 0xff0c;
+	if (!BIT(m_scscr2, 5))
+		m_scfsr2 |= 0x0040;
 	scif_update();
 }
 
