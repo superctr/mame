@@ -266,6 +266,12 @@ void sh34_base_device::sh4_dreq_w(int channel, int state)
 	sh4_dmac_check(channel);
 }
 
+TIMER_CALLBACK_MEMBER(sh34_base_device::sh4_dreq_sample)
+{
+	if (m_dreq[param])
+		sh4_dmac_check(param);
+}
+
 bool sh34_base_device::dreq_edge(uint32_t chcr) const
 {
 	return chcr & (m_cpu_type == CPU_TYPE_SH4 ? CHCR_DS : SH3_CHCR_DS);
@@ -331,8 +337,12 @@ void sh34_base_device::sh4_dmac_check(int channel)
 			return;
 		if (!m_dma_timer_active[channel] && !(chcr & CHCR_TE) && !(m_dmaor & (DMAOR_AE | DMAOR_NMIF)))
 		{
-			if (rs < 2 && channel < 2 && dreq_edge(chcr) && (m_cpu_type != CPU_TYPE_SH4 || !(chcr & CHCR_TM)))
+			if (rs < 2 && channel < 2 && (m_cpu_type == CPU_TYPE_SH4 ? !(chcr & CHCR_TM) : dreq_edge(chcr)))
+			{
 				sh3_dma_unit(channel);
+				if (!dreq_edge(chcr))
+					m_dreq_timer[channel]->adjust(attotime::zero, channel);
+			}
 			else if (rs > 3 || rs < 2)
 				sh4_dma_transfer(channel, 1, chcr, &sar, &dar, &dmatcr);
 			else if ((m_dmaor & DMAOR_DDT) == 0)

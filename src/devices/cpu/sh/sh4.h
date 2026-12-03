@@ -179,6 +179,7 @@ public:
 
 	TIMER_CALLBACK_MEMBER(sh4_timer_callback);
 	TIMER_CALLBACK_MEMBER(sh4_dmac_callback);
+	TIMER_CALLBACK_MEMBER(sh4_dreq_sample);
 
 	virtual void set_frt_input(int state) override;
 	void sh4_set_irln_input(int value);
@@ -324,6 +325,7 @@ protected:
 	int     m_internal_irq_vector;
 
 	emu_timer *m_dma_timer[4];
+	emu_timer *m_dreq_timer[2];
 	emu_timer *m_timer[3];
 	int     m_dma_timer_active[4];
 	u8      m_dreq[4];

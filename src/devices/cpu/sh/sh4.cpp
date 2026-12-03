@@ -2678,6 +2678,9 @@ void sh34_base_device::device_reset()
 		if (m_dma_timer[i])
 			m_dma_timer[i]->adjust(attotime::never, i);
 	}
+	for (int i = 0; i < 2; i++)
+		if (m_dreq_timer[i])
+			m_dreq_timer[i]->adjust(attotime::never, i);
 	memset(m_dma_timer_active, 0, sizeof(m_dma_timer_active));
 	memset(m_dma_source, 0, sizeof(m_dma_source));
 	memset(m_dma_destination, 0, sizeof(m_dma_destination));
@@ -3762,6 +3765,8 @@ void sh34_base_device::device_start()
 		m_dma_timer[i] = timer_alloc(FUNC(sh34_base_device::sh4_dmac_callback), this);
 		m_dma_timer[i]->adjust(attotime::never, i);
 	}
+	for (int i = 0; i < 2; i++)
+		m_dreq_timer[i] = timer_alloc(FUNC(sh34_base_device::sh4_dreq_sample), this);
 
 	sh4_parse_configuration();
 
