@@ -44,8 +44,15 @@
     - main out AC-coupled on the panel board: C29/C36 100 uF into VR4 10 kB,
       R41/R50 5.6k wiper to ground (full volume)
 
+    Sub CPU stand-in, 4-byte messages on the SCIF:
+    - from the CPU: F0 reports on/off, FC line speed, A0/A1 version,
+      A2 switch rows, 97 LEDs (off, on, blinking)
+    - to the CPU: B0-B2 replies, 90/91 switches, 92/93 keys, 94 analog
+      inputs, 95 the VALUE dial, CB/CC/CD touch panel and Time Trip pad
+
     TODO:
-    - the sub CPU: panel, keyboard and controllers
+    - the sub CPU: its version bytes, the beeper (96), the test mode's
+      requests (A3-A8); the bender's, D Beam's and pedals' resting values
     - the PPC's A/D lines (ESP4 words 10-16); which converter each DA line
       feeds
     - the touch panel, USB, PC card
@@ -69,6 +76,8 @@
 #include "screen.h"
 #include "speaker.h"
 
+#include <algorithm>
+#include <bit>
 #include <deque>
 
 #define LOG_LATCH   (1U << 2)
@@ -87,6 +96,43 @@ namespace {
 
 constexpr u32 MAIN_CLOCK = 22'166'700;
 
+const attotime SUB_SCAN = attotime::from_msec(4);
+const attotime SUB_BLINK = attotime::from_msec(250);
+
+constexpr u64 LED_POSITIONS = 0xffffff1f'7f5f5f7f;
+
+constexpr const char *const LED_NAMES[] =
+{
+	"led_d_beam_assignable", "led_oct_up", "led_palette_8", "led_palette_4", "led_arpeggio", "led_v_link", "led_d_beam_r",
+	"led_d_beam_pitch", "led_oct_down", "led_palette_7", "led_palette_3", "led_pad_time_trip", "led_d_beam_l",
+	"led_d_beam_time", "led_transpose", "led_palette_6", "led_palette_2", "led_pad_assignable", "led_level_2",
+	"led_d_beam_time_trip", "led_arpeggio_hold", "led_palette_5", "led_palette_1", "led_pad_hold", "led_pad", "led_level_1",
+	"led_mfx", "led_chorus", "led_reverb", "led_cosm2", "led_tva",
+	"led_structure_3", "led_s3_osc1", "led_s3_osc2", "led_s3_cosm1", "led_s3_cosm2", "led_s3_mod", "led_s3_tva", "led_cosm1",
+	"led_structure_2", "led_s2_osc1", "led_s2_osc2", "led_s2_cosm1", "led_s2_mod", "led_s2_cosm2", "led_s2_tva", "led_osc2",
+	"led_structure_1", "led_s1_osc1", "led_s1_osc2", "led_s1_mod", "led_s1_cosm1", "led_s1_cosm2", "led_s1_tva", "led_osc1",
+};
+
+constexpr u8 POWERON_SWITCHES[8][8] =
+{
+	{ },
+	{ 0x00, 0x01 },
+	{ 0x00, 0x03, 0x00, 0x01 },
+	{ 0x00, 0x00, 0x00, 0x02, 0x06 },
+	{ 0x00, 0x80, 0x00, 0xa0 },
+	{ 0x00, 0x20, 0x00, 0xa0 },
+};
+
+constexpr u8 KEY_SPEED[4][2] =
+{
+	{ 186, 198 },
+	{ 227, 234 },
+	{ 241, 243 },
+	{ 247, 248 },
+};
+
+constexpr u8 KEY_RELEASE_SPEED = 203;
+
 class vsynth_state : public driver_device
 {
 public:
@@ -102,6 +148,14 @@ public:
 		, m_outcap(*this, "outcap%u", 0U)
 		, m_sdram(*this, "sdram")
 		, m_mdout(*this, "mdout")
+		, m_switches(*this, "SW%u", 0U)
+		, m_keys(*this, "KEY%u", 0U)
+		, m_analog(*this, "AN%u", 0U)
+		, m_dial(*this, "DIAL")
+		, m_touch(*this, { "TOUCH_X", "TOUCH_Y", "TOUCH" })
+		, m_pad(*this, { "PAD_X", "PAD_Y", "PAD" })
+		, m_config(*this, "CONFIG")
+		, m_leds(*this, LED_NAMES)
 	{
 	}
 
@@ -132,6 +186,15 @@ private:
 
 	void sub_w(u8 data);
 	void sub_message(const u8 *message);
+	void sub_send(u8 b0, u8 b1, u8 b2, u8 b3);
+	u8 sub_switch_row(int row) const;
+	u16 sub_analog(int number) const;
+	void sub_snapshot();
+	void sub_xy(int path, required_ioport_array<3> &port, bool &on, u16 *xy);
+	void sub_led(int position);
+	TIMER_CALLBACK_MEMBER(sub_tx);
+	TIMER_CALLBACK_MEMBER(sub_scan);
+	TIMER_CALLBACK_MEMBER(sub_blink);
 
 	void midi_rxd_w(int state);
 	void midi_tx_w(u8 data);
@@ -153,6 +216,14 @@ private:
 	required_device_array<filter_rc_device, 2> m_outcap;
 	required_shared_ptr<u64> m_sdram;
 	required_device<midi_port_device> m_mdout;
+	required_ioport_array<8> m_switches;
+	required_ioport_array<2> m_keys;
+	optional_ioport_array<40> m_analog;
+	required_ioport m_dial;
+	required_ioport_array<3> m_touch;
+	required_ioport_array<3> m_pad;
+	required_ioport m_config;
+	output_finder<std::size(LED_NAMES)> m_leds;
 
 	emu_timer *m_midi_rx_timer;
 	emu_timer *m_midi_tx_timer;
@@ -164,6 +235,23 @@ private:
 
 	u8 m_sub_message[4];
 	u8 m_sub_count;
+	emu_timer *m_sub_tx_timer;
+	emu_timer *m_sub_scan_timer;
+	emu_timer *m_sub_blink_timer;
+	std::deque<u8> m_sub_tx_queue;
+	bool m_sub_fast;
+	bool m_sub_reports;
+	bool m_sub_poweron;
+	u8 m_sub_switches[8];
+	u64 m_sub_keys;
+	u16 m_sub_analog[40];
+	u8 m_sub_dial;
+	bool m_sub_touch_on;
+	u16 m_sub_touch_xy[2];
+	bool m_sub_pad_on;
+	u16 m_sub_pad_xy[2];
+	u8 m_sub_leds[64];
+	bool m_sub_blink;
 
 	u8 m_nand_ctrl;
 	u8 m_latch;
@@ -175,8 +263,28 @@ void vsynth_state::machine_start()
 {
 	m_midi_rx_timer = timer_alloc(FUNC(vsynth_state::midi_rx_bit), this);
 	m_midi_tx_timer = timer_alloc(FUNC(vsynth_state::midi_tx_bit), this);
+	m_sub_tx_timer = timer_alloc(FUNC(vsynth_state::sub_tx), this);
+	m_sub_scan_timer = timer_alloc(FUNC(vsynth_state::sub_scan), this);
+	m_sub_blink_timer = timer_alloc(FUNC(vsynth_state::sub_blink), this);
+	m_sub_scan_timer->adjust(SUB_SCAN, 0, SUB_SCAN);
+	m_sub_blink_timer->adjust(SUB_BLINK, 0, SUB_BLINK);
+	m_sub_blink = false;
+	std::fill(std::begin(m_sub_leds), std::end(m_sub_leds), 0);
 	save_item(NAME(m_sub_message));
 	save_item(NAME(m_sub_count));
+	save_item(NAME(m_sub_fast));
+	save_item(NAME(m_sub_reports));
+	save_item(NAME(m_sub_poweron));
+	save_item(NAME(m_sub_switches));
+	save_item(NAME(m_sub_keys));
+	save_item(NAME(m_sub_analog));
+	save_item(NAME(m_sub_dial));
+	save_item(NAME(m_sub_touch_on));
+	save_item(NAME(m_sub_touch_xy));
+	save_item(NAME(m_sub_pad_on));
+	save_item(NAME(m_sub_pad_xy));
+	save_item(NAME(m_sub_leds));
+	save_item(NAME(m_sub_blink));
 	m_midi_rxd = 1;
 	m_midi_rx_bit = -1;
 	m_midi_rx_data = 0;
@@ -195,6 +303,17 @@ void vsynth_state::machine_reset()
 {
 	m_nand_ctrl = 0;
 	m_sub_count = 4;
+	m_sub_tx_queue.clear();
+	m_sub_tx_timer->adjust(attotime::never);
+	m_sub_fast = false;
+	m_sub_reports = false;
+	m_sub_poweron = true;
+	sub_snapshot();
+	for (int i = 0; i < 64; i++)
+	{
+		m_sub_leds[i] = 0;
+		sub_led(i);
+	}
 	m_latch = 0;
 	m_porta = 0;
 }
@@ -290,6 +409,201 @@ void vsynth_state::sub_w(u8 data)
 void vsynth_state::sub_message(const u8 *message)
 {
 	LOGMASKED(LOG_SUB, "sub command %02x %02x %02x %02x\n", message[0], message[1], message[2], message[3]);
+	switch (message[0])
+	{
+	case 0xf0:
+		if (message[2] == 0x01)
+		{
+			for (int row = 0; row < 8; row++)
+				for (int bit = 0; bit < 8; bit++)
+					if (BIT(sub_switch_row(row), bit))
+						sub_send(0x91, row, bit, 0x00);
+		}
+		m_sub_reports = message[2] == 0x1f;
+		if (m_sub_reports)
+			sub_snapshot();
+		break;
+
+	case 0xfc:
+		m_sub_fast = true;
+		break;
+
+	case 0xa0:
+		sub_send(0xb0, 0x01, 0x00, 0x00);
+		break;
+
+	case 0xa1:
+		sub_send(0xb1, 0x00, 0x00, 0x00);
+		break;
+
+	case 0xa2:
+		for (int row = message[1]; row <= message[2] && row < 8; row++)
+		{
+			const u8 lines = ~sub_switch_row(row);
+			sub_send(0xb2, row, lines & 0x0f, lines >> 4);
+		}
+		m_sub_poweron = false;
+		break;
+
+	case 0x97:
+		if (message[1] < 8 && message[2] < 8)
+		{
+			m_sub_leds[message[1] * 8 + message[2]] = message[3];
+			sub_led(message[1] * 8 + message[2]);
+		}
+		break;
+	}
+}
+
+void vsynth_state::sub_send(u8 b0, u8 b1, u8 b2, u8 b3)
+{
+	LOGMASKED(LOG_SUB, "sub report %02x %02x %02x %02x\n", b0, b1, b2, b3);
+	m_sub_tx_queue.insert(m_sub_tx_queue.end(), { b0, b1, b2, b3 });
+	if (m_sub_tx_timer->expire().is_never())
+		m_sub_tx_timer->adjust(attotime::zero);
+}
+
+TIMER_CALLBACK_MEMBER(vsynth_state::sub_tx)
+{
+	if (m_sub_tx_queue.empty())
+	{
+		m_sub_tx_timer->adjust(attotime::never);
+		return;
+	}
+	const attotime character = attotime::from_hz(m_sub_fast ? 208'333 : 31'250) * 10;
+	address_space &space = m_maincpu->space(AS_PROGRAM);
+	if (BIT(space.read_word(0xffe80008), 4) && (space.read_word(0xffe8001c) & 0x1f) < 16)
+	{
+		m_maincpu->scif_rx_w(m_sub_tx_queue.front());
+		m_sub_tx_queue.pop_front();
+	}
+	m_sub_tx_timer->adjust(character);
+}
+
+u8 vsynth_state::sub_switch_row(int row) const
+{
+	u8 lines = m_switches[row]->read();
+	if (m_sub_poweron)
+		lines |= POWERON_SWITCHES[(m_config->read() >> 4) & 7][row];
+	return lines;
+}
+
+u16 vsynth_state::sub_analog(int number) const
+{
+	if (!m_analog[number])
+		return 0;
+	const u32 value = m_analog[number]->read();
+	switch (number)
+	{
+	case 7:
+	case 8:
+		return value & 0x3ff;
+	case 9:
+		return BIT(value, 0) ? 0x3ff : 0;
+	default:
+		return std::min<u32>(value, 100) * 0x3ff / 100;
+	}
+}
+
+void vsynth_state::sub_snapshot()
+{
+	for (int row = 0; row < 8; row++)
+		m_sub_switches[row] = m_switches[row]->read();
+	m_sub_keys = m_keys[0]->read() | u64(m_keys[1]->read()) << 32;
+	for (int number = 0; number < 40; number++)
+		m_sub_analog[number] = sub_analog(number);
+	m_sub_dial = m_dial->read();
+	m_sub_touch_on = false;
+	m_sub_pad_on = false;
+	for (int i = 0; i < 2; i++)
+	{
+		m_sub_touch_xy[i] = m_touch[i]->read();
+		m_sub_pad_xy[i] = m_pad[i]->read();
+	}
+}
+
+void vsynth_state::sub_xy(int path, required_ioport_array<3> &port, bool &on, u16 *xy)
+{
+	const bool touched = BIT(port[2]->read(), 0);
+	const u16 x = port[0]->read() & 0x3ff;
+	const u16 y = port[1]->read() & 0x3ff;
+	u8 command;
+	if (touched && !on)
+		command = 0xcc;
+	else if (touched && (x != xy[0] || y != xy[1]))
+		command = 0xcd;
+	else if (!touched && on)
+		command = 0xcb;
+	else
+		return;
+	on = touched;
+	xy[0] = x;
+	xy[1] = y;
+	sub_send(command, (x & 7) | path | (y & 7) << 4, x >> 3, y >> 3);
+}
+
+TIMER_CALLBACK_MEMBER(vsynth_state::sub_scan)
+{
+	if (!m_sub_reports)
+		return;
+
+	for (int row = 0; row < 8; row++)
+	{
+		const u8 lines = m_switches[row]->read();
+		const u8 changed = lines ^ m_sub_switches[row];
+		m_sub_switches[row] = lines;
+		for (int bit = 0; bit < 8; bit++)
+			if (BIT(changed, bit))
+				sub_send(BIT(lines, bit) ? 0x91 : 0x90, row, bit, 0x00);
+	}
+
+	const u64 keys = m_keys[0]->read() | u64(m_keys[1]->read()) << 32;
+	const u64 changed = keys ^ m_sub_keys;
+	m_sub_keys = keys;
+	const u8 *speeds = KEY_SPEED[m_config->read() & 3];
+	for (int key = 0; key < 61; key++)
+	{
+		if (!BIT(changed, key))
+			continue;
+		const bool black = BIT(0x54a, key % 12);
+		const u8 speed = BIT(keys, key) ? speeds[black] : KEY_RELEASE_SPEED;
+		sub_send(BIT(keys, key) ? 0x93 : 0x92, key, speed & 0x0f, speed >> 4);
+	}
+
+	for (int number = 0; number < 40; number++)
+	{
+		const u16 value = sub_analog(number);
+		if (value != m_sub_analog[number])
+		{
+			m_sub_analog[number] = value;
+			sub_send(0x94, number, value & 0x3f, value >> 6);
+		}
+	}
+
+	const u8 dial = m_dial->read();
+	const s8 step = s8(dial - m_sub_dial);
+	m_sub_dial = dial;
+	if (step)
+		sub_send(0x95, 0x00, u8(step) & 0x0f, u8(step) >> 4);
+
+	sub_xy(0x00, m_touch, m_sub_touch_on, m_sub_touch_xy);
+	sub_xy(0x08, m_pad, m_sub_pad_on, m_sub_pad_xy);
+}
+
+void vsynth_state::sub_led(int position)
+{
+	if (!BIT(LED_POSITIONS, position))
+		return;
+	const u8 state = m_sub_leds[position];
+	m_leds[std::popcount(LED_POSITIONS & ((u64(1) << position) - 1))] = state == 3 ? m_sub_blink : state != 0;
+}
+
+TIMER_CALLBACK_MEMBER(vsynth_state::sub_blink)
+{
+	m_sub_blink = !m_sub_blink;
+	for (int i = 0; i < 64; i++)
+		if (m_sub_leds[i] == 3)
+			sub_led(i);
 }
 
 
@@ -412,6 +726,291 @@ void vsynth_state::io_map(address_map &map)
 
 
 static INPUT_PORTS_START( vsynth )
+	PORT_START("SW0")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Palette Bank")
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad Time Trip")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad Assignable")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad Hold")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_UNUSED)
+
+	PORT_START("SW1")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Palette 1")
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Arpeggio On/Off")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("V-LINK")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Patch Assign")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Structure 3 MOD")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Mode")
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Shift")
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Exit")
+
+	PORT_START("SW2")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Palette 5")
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Palette 4")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Palette 3")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Palette 2")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Structure 3 COSM2")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Cursor Left")
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Cursor Down")
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Cursor Right")
+
+	PORT_START("SW3")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Arpeggio Hold")
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Palette 8")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Palette 7")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Palette 6")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Structure 3 COSM1")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Dec")
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Cursor Up")
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Inc")
+
+	PORT_START("SW4")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("D Beam Time Trip")
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("+Oct")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("-Oct")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Transpose")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Structure 3 OSC2")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Structure 3 TVA")
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Chorus")
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Reverb")
+
+	PORT_START("SW5")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("D Beam Assignable")
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("D Beam Pitch")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("D Beam Time")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Structure 1 COSM1")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Structure 3 OSC1")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Structure 3")
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("MFX")
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Structure 2 TVA")
+
+	PORT_START("SW6")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Structure 1 OSC2")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Structure 1 MOD")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Structure 1 TVA")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Structure 2 OSC2")
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Structure 2 COSM1")
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Structure 2 COSM2")
+
+	PORT_START("SW7")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Structure 1 OSC1")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Structure 1")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Structure 1 COSM2")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Structure 2 OSC1")
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Structure 2 MOD")
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Structure 2")
+
+	PORT_START("KEY0")
+	PORT_BIT(0x00000001, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C2")
+	PORT_BIT(0x00000002, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C#2")
+	PORT_BIT(0x00000004, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("D2")
+	PORT_BIT(0x00000008, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("D#2")
+	PORT_BIT(0x00000010, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("E2")
+	PORT_BIT(0x00000020, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("F2")
+	PORT_BIT(0x00000040, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("F#2")
+	PORT_BIT(0x00000080, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("G2")
+	PORT_BIT(0x00000100, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("G#2")
+	PORT_BIT(0x00000200, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("A2")
+	PORT_BIT(0x00000400, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("A#2")
+	PORT_BIT(0x00000800, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("B2")
+	PORT_BIT(0x00001000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C3")
+	PORT_BIT(0x00002000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C#3")
+	PORT_BIT(0x00004000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("D3")
+	PORT_BIT(0x00008000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("D#3")
+	PORT_BIT(0x00010000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("E3")
+	PORT_BIT(0x00020000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("F3")
+	PORT_BIT(0x00040000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("F#3")
+	PORT_BIT(0x00080000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("G3")
+	PORT_BIT(0x00100000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("G#3")
+	PORT_BIT(0x00200000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("A3")
+	PORT_BIT(0x00400000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("A#3")
+	PORT_BIT(0x00800000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("B3")
+	PORT_BIT(0x01000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C4")
+	PORT_BIT(0x02000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C#4")
+	PORT_BIT(0x04000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("D4")
+	PORT_BIT(0x08000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("D#4")
+	PORT_BIT(0x10000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("E4")
+	PORT_BIT(0x20000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("F4")
+	PORT_BIT(0x40000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("F#4")
+	PORT_BIT(0x80000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("G4")
+
+	PORT_START("KEY1")
+	PORT_BIT(0x00000001, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("G#4")
+	PORT_BIT(0x00000002, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("A4")
+	PORT_BIT(0x00000004, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("A#4")
+	PORT_BIT(0x00000008, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("B4")
+	PORT_BIT(0x00000010, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C5")
+	PORT_BIT(0x00000020, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C#5")
+	PORT_BIT(0x00000040, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("D5")
+	PORT_BIT(0x00000080, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("D#5")
+	PORT_BIT(0x00000100, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("E5")
+	PORT_BIT(0x00000200, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("F5")
+	PORT_BIT(0x00000400, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("F#5")
+	PORT_BIT(0x00000800, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("G5")
+	PORT_BIT(0x00001000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("G#5")
+	PORT_BIT(0x00002000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("A5")
+	PORT_BIT(0x00004000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("A#5")
+	PORT_BIT(0x00008000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("B5")
+	PORT_BIT(0x00010000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C6")
+	PORT_BIT(0x00020000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C#6")
+	PORT_BIT(0x00040000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("D6")
+	PORT_BIT(0x00080000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("D#6")
+	PORT_BIT(0x00100000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("E6")
+	PORT_BIT(0x00200000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("F6")
+	PORT_BIT(0x00400000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("F#6")
+	PORT_BIT(0x00800000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("G6")
+	PORT_BIT(0x01000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("G#6")
+	PORT_BIT(0x02000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("A6")
+	PORT_BIT(0x04000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("A#6")
+	PORT_BIT(0x08000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("B6")
+	PORT_BIT(0x10000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C7")
+	PORT_BIT(0xe0000000, IP_ACTIVE_HIGH, IPT_UNUSED)
+
+	PORT_START("AN2")
+	PORT_ADJUSTER(0, "D Beam L")
+
+	PORT_START("AN3")
+	PORT_ADJUSTER(0, "D Beam R")
+
+	PORT_START("AN6")
+	PORT_ADJUSTER(0, "Modulation Lever")
+
+	PORT_START("AN7")
+	PORT_BIT(0x3ff, 0x200, IPT_PADDLE) PORT_NAME("Pitch Bender") PORT_MINMAX(0x000, 0x3ff) PORT_SENSITIVITY(50) PORT_KEYDELTA(32) PORT_CENTERDELTA(64)
+
+	PORT_START("AN8")
+	PORT_BIT(0x3ff, 0x000, IPT_PEDAL) PORT_NAME("Aftertouch") PORT_MINMAX(0x000, 0x3ff) PORT_SENSITIVITY(50) PORT_KEYDELTA(32)
+
+	PORT_START("AN9")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Hold Pedal")
+
+	PORT_START("AN10")
+	PORT_ADJUSTER(0, "CTRL 1 Pedal")
+
+	PORT_START("AN11")
+	PORT_ADJUSTER(0, "CTRL 2 Pedal")
+
+	PORT_START("AN12")
+	PORT_ADJUSTER(50, "Arpeggio Tempo")
+
+	PORT_START("AN13")
+	PORT_ADJUSTER(50, "Assignable Control C1")
+
+	PORT_START("AN14")
+	PORT_ADJUSTER(50, "Assignable Control C2")
+
+	PORT_START("AN16")
+	PORT_ADJUSTER(50, "COSM1 P1")
+
+	PORT_START("AN17")
+	PORT_ADJUSTER(50, "COSM2 P1")
+
+	PORT_START("AN18")
+	PORT_ADJUSTER(50, "COSM1 P2")
+
+	PORT_START("AN19")
+	PORT_ADJUSTER(50, "COSM2 P2")
+
+	PORT_START("AN20")
+	PORT_ADJUSTER(0, "TVA A")
+
+	PORT_START("AN21")
+	PORT_ADJUSTER(50, "TVA D")
+
+	PORT_START("AN22")
+	PORT_ADJUSTER(100, "TVA S")
+
+	PORT_START("AN23")
+	PORT_ADJUSTER(50, "TVA R")
+
+	PORT_START("AN24")
+	PORT_ADJUSTER(50, "OSC2 Pitch")
+
+	PORT_START("AN25")
+	PORT_ADJUSTER(50, "OSC2 Time")
+
+	PORT_START("AN26")
+	PORT_ADJUSTER(50, "OSC2 Formant")
+
+	PORT_START("AN27")
+	PORT_ADJUSTER(0, "OSC2 LFO Depth 1")
+
+	PORT_START("AN28")
+	PORT_ADJUSTER(0, "OSC2 LFO Depth 2")
+
+	PORT_START("AN29")
+	PORT_ADJUSTER(0, "OSC2 LFO Depth 3")
+
+	PORT_START("AN30")
+	PORT_ADJUSTER(50, "OSC2 LFO Rate")
+
+	PORT_START("AN31")
+	PORT_ADJUSTER(100, "OSC2 Level")
+
+	PORT_START("AN32")
+	PORT_ADJUSTER(50, "OSC1 Pitch")
+
+	PORT_START("AN33")
+	PORT_ADJUSTER(50, "OSC1 Time")
+
+	PORT_START("AN34")
+	PORT_ADJUSTER(50, "OSC1 Formant")
+
+	PORT_START("AN35")
+	PORT_ADJUSTER(0, "OSC1 LFO Depth 1")
+
+	PORT_START("AN36")
+	PORT_ADJUSTER(0, "OSC1 LFO Depth 2")
+
+	PORT_START("AN37")
+	PORT_ADJUSTER(0, "OSC1 LFO Depth 3")
+
+	PORT_START("AN38")
+	PORT_ADJUSTER(50, "OSC1 LFO Rate")
+
+	PORT_START("AN39")
+	PORT_ADJUSTER(100, "OSC1 Level")
+
+	PORT_START("DIAL")
+	PORT_BIT(0xff, 0x00, IPT_DIAL) PORT_NAME("Value Dial") PORT_SENSITIVITY(15) PORT_KEYDELTA(1)
+
+	PORT_START("TOUCH_X")
+	PORT_BIT(0x1ff, 160, IPT_LIGHTGUN_X) PORT_NAME("Touch Panel X") PORT_CROSSHAIR(X, 1.0, 0.0, 0) PORT_MINMAX(0, 319) PORT_SENSITIVITY(50) PORT_KEYDELTA(8)
+
+	PORT_START("TOUCH_Y")
+	PORT_BIT(0x0ff, 120, IPT_LIGHTGUN_Y) PORT_NAME("Touch Panel Y") PORT_CROSSHAIR(Y, 1.0, 0.0, 0) PORT_MINMAX(0, 239) PORT_SENSITIVITY(50) PORT_KEYDELTA(8)
+
+	PORT_START("TOUCH")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_BUTTON1) PORT_NAME("Touch Panel")
+
+	PORT_START("PAD_X")
+	PORT_BIT(0x3ff, 0x200, IPT_AD_STICK_X) PORT_NAME("Time Trip Pad X") PORT_MINMAX(0x000, 0x3ff) PORT_SENSITIVITY(50) PORT_KEYDELTA(32)
+
+	PORT_START("PAD_Y")
+	PORT_BIT(0x3ff, 0x200, IPT_AD_STICK_Y) PORT_NAME("Time Trip Pad Y") PORT_MINMAX(0x000, 0x3ff) PORT_SENSITIVITY(50) PORT_KEYDELTA(32)
+
+	PORT_START("PAD")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_BUTTON2) PORT_NAME("Time Trip Pad")
+
+	PORT_START("CONFIG")
+	PORT_CONFNAME(0x03, 0x02, "Key Velocity")
+	PORT_CONFSETTING(0x00, "32")
+	PORT_CONFSETTING(0x01, "64")
+	PORT_CONFSETTING(0x02, "100")
+	PORT_CONFSETTING(0x03, "127")
+	PORT_CONFNAME(0x70, 0x00, "Held at Power-On")
+	PORT_CONFSETTING(0x00, "Nothing")
+	PORT_CONFSETTING(0x10, "[1] (Program Updater)")
+	PORT_CONFSETTING(0x20, "[1] [ARP ON/OFF] [ARP HOLD]")
+	PORT_CONFSETTING(0x30, "[-OCT] [+OCT] [8] (Test Mode)")
+	PORT_CONFSETTING(0x40, "[INC] [DEC] [EXIT]")
+	PORT_CONFSETTING(0x50, "[INC] [DEC] [MODE]")
 INPUT_PORTS_END
 
 
