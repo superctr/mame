@@ -844,6 +844,13 @@ void device_ata_mass_storage_device_interface::process_command()
 		break;
 
 	case IDE_COMMAND_IDLE_IMMEDIATE:
+	case IDE_COMMAND_STANDBY_IMMEDIATE:
+	case IDE_COMMAND_STANDBY:
+		set_irq(ASSERT_LINE);
+		break;
+
+	case IDE_COMMAND_CHECK_POWER_MODE:
+		m_sector_count = 0xff; // active or idle
 		set_irq(ASSERT_LINE);
 		break;
 
