@@ -158,6 +158,7 @@ void tc200e06_device::request()
 TIMER_CALLBACK_MEMBER(tc200e06_device::frame_timer)
 {
 	m_stream->update();
+	frame();
 	request();
 }
 
@@ -165,6 +166,7 @@ void tc200e06_device::sync_w(int state)
 {
 	if (m_external_sync && m_syi && !state)
 	{
+		m_stream->update();
 		frame();
 		request();
 	}
@@ -202,10 +204,6 @@ void tc200e06_device::frame()
 void tc200e06_device::sound_stream_update(sound_stream &stream)
 {
 	for (int sample = 0; sample < stream.samples(); sample++)
-	{
-		if (!m_external_sync)
-			frame();
 		for (u32 n = 0; n < 2 * DA_LINES; n++)
 			stream.put_int_clamp(n, sample, m_da[n], 0x800000);
-	}
 }
