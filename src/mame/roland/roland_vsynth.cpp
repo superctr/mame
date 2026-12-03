@@ -114,6 +114,9 @@
 #include <bit>
 #include <deque>
 
+#include "roland_vsynth.lh"
+#include "roland_vsynthxt.lh"
+
 #define LOG_LATCH   (1U << 2)
 #define LOG_NAND    (1U << 3)
 #define LOG_UNKNOWN (1U << 4)
@@ -1333,7 +1336,7 @@ static INPUT_PORTS_START( vsynthxt )
 	PORT_START("SW5")
 	PORT_BIT(0x0f, IP_ACTIVE_HIGH, IPT_UNUSED)
 	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Mode")
-	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Menu")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Ctrl")
 	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Exit")
 	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_UNUSED)
 
@@ -1457,6 +1460,8 @@ void vsynth_state::vsynth(machine_config &config)
 	m_lcdc->cse_callback().set([this] (int state) { m_maincpu->dreq_w<2>(!state); });
 	m_lcdc->lcdenb_callback().set([this] (int state) { m_lcdenb = state; });
 
+	config.set_default_layout(layout_roland_vsynth);
+
 	for (int i = 0; i < 2; i++)
 	{
 		FILTER_RC(config, m_outcap[i]).set_rc(filter_rc_device::HIGHPASS, RES_2_PARALLEL(RES_K(10), RES_K(5.6)), 0, 0, CAP_U(100));
@@ -1483,6 +1488,8 @@ void vsynthxt_state::vsynthxt(machine_config &config)
 	screen.set_size(320, 240);
 	screen.set_visarea_full();
 	screen.set_screen_update(FUNC(vsynthxt_state::screen_update));
+
+	config.set_default_layout(layout_roland_vsynthxt);
 
 	m_ppc->add_route(0, "speaker", 1.0, 0);
 	m_ppc->add_route(1, "speaker", 1.0, 1);

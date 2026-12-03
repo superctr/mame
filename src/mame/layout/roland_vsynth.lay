@@ -1,0 +1,532 @@
+<?xml version="1.0"?>
+<!--
+license:CC0-1.0
+copyright-holders:superctr
+
+The V-Synth control section.  The display is the 320 x 240 dot touch panel; the keys are tied to
+SW0-SW7, the lamps are the driver's led_<name>.  The knobs, the sliders, the VALUE dial, the pad
+and the D Beam are drawn but not tied to anything.
+Coordinates are tenths of a millimetre on the 1001.2 x 240.6 mm face.
+-->
+<mamelayout version="2">
+
+	<element name="panel"><rect><color red="0.122" green="0.125" blue="0.145"/></rect></element>
+	<element name="slope"><rect><color red="0.039" green="0.043" blue="0.051"/></rect></element>
+	<element name="rule_3a3c42"><rect><color red="0.227" green="0.235" blue="0.259"/></rect></element>
+	<element name="label_phones"><text string="PHONES"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_l_main_out_r"><text string="L-MAIN OUT-R"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_l_dir_out_r"><text string="L-DIR OUT-R"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_l_input_r"><text string="L-INPUT-R"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_gain"><text string="GAIN"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_hold"><text string="HOLD"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_1_ctrl_2"><text string="1-CTRL-2"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_midi_in"><text string="MIDI IN"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_out"><text string="OUT"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_thru"><text string="THRU"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_lcd_cont"><text string="LCD CONT"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_in_coax_out"><text string="IN-COAX-OUT"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_in_opt_out"><text string="IN-OPT-OUT"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_usb"><text string="USB"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_pc_card"><text string="PC CARD"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_ac_in"><text string="AC IN"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_power"><text string="POWER"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="rule"><rect><color red="0.902" green="0.906" blue="0.910"/></rect></element>
+	<element name="bezel"><rect><color red="0.055" green="0.059" blue="0.067"/></rect></element>
+	<element name="pad"><rect><color red="0.188" green="0.192" blue="0.212"/></rect></element>
+	<element name="section"><rect><color red="0.094" green="0.098" blue="0.110"/></rect></element>
+	<element name="label_time_trip"><text string="TIME TRIP"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="label_pad"><text string="PAD"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="dot_blue" defstate="0"><disk state="0"><color red="0.173" green="0.200" blue="0.314"/></disk><disk state="1"><color red="0.290" green="0.490" blue="1.000"/></disk></element>
+	<element name="label_time_trip_2"><text string="TIME TRIP"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="key_clear" defstate="0"><rect><color red="0.553" green="0.580" blue="0.639"/></rect><rect state="0"><bounds x="0.04" y="0.07" width="0.92" height="0.86"/><color red="0.400" green="0.424" blue="0.478"/></rect><rect state="1"><bounds x="0.04" y="0.07" width="0.92" height="0.86"/><color red="0.553" green="0.580" blue="0.639"/></rect></element>
+	<element name="lit_cap" defstate="0"><rect state="0"><color red="0.000" green="0.000" blue="0.000" alpha="0"/></rect><rect state="1"><color red="1.000" green="0.416" blue="0.204" alpha="0.9"/></rect></element>
+	<element name="label_assign"><text string="ASSIGN-"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_able"><text string="ABLE"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_volume"><text string="VOLUME"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="slot"><rect><color red="0.020" green="0.020" blue="0.024"/></rect></element>
+	<element name="slider_cap"><rect><color red="0.165" green="0.173" blue="0.188"/></rect></element>
+	<element name="label_input"><text string="INPUT"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="label_peak"><text string="PEAK"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_l"><text string="L"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_r"><text string="R"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="dot_red" defstate="0"><disk state="0"><color red="0.361" green="0.204" blue="0.212"/></disk><disk state="1"><color red="1.000" green="0.231" blue="0.165"/></disk></element>
+	<element name="label_level"><text string="LEVEL"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="knob"><disk><color red="0.055" green="0.055" blue="0.063"/></disk><disk><bounds x="0.1" y="0.1" width="0.8" height="0.8"/><color red="0.165" green="0.165" blue="0.180"/></disk><disk><bounds x="0.2" y="0.2" width="0.12" height="0.12"/><color red="0.925" green="0.925" blue="0.925"/></disk></element>
+	<element name="label_d_beam"><text string="D BEAM"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="label_time"><text string="TIME"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_trip"><text string="TRIP"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_pitch"><text string="PITCH"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_on_off"><text string="ON/OFF"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_v_link"><text string="V-LINK"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="label_assignable"><text string="ASSIGNABLE"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="label_control"><text string="CONTROL"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="label_c1"><text string="C1"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_c2"><text string="C2"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_arpeggio"><text string="ARPEGGIO"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="label_tempo"><text string="TEMPO"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_120"><text string="120"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_40"><text string="40"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_240"><text string="240"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_keyboard"><text string="KEYBOARD"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="label_trans"><text string="TRANS-"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_pose"><text string="POSE"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_oct"><text string="-OCT"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_oct_2"><text string="+OCT"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_patch"><text string="PATCH"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_assign_2"><text string="ASSIGN"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="key" defstate="0"><rect><color red="0.271" green="0.278" blue="0.302"/></rect><rect state="0"><bounds x="0.04" y="0.07" width="0.92" height="0.86"/><color red="0.071" green="0.075" blue="0.086"/></rect><rect state="1"><bounds x="0.04" y="0.07" width="0.92" height="0.86"/><color red="0.204" green="0.212" blue="0.235"/></rect></element>
+	<element name="label_bank"><text string="BANK"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_patch_palette"><text string="PATCH PALETTE"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="label_number"><text string="NUMBER"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_1"><text string="1"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="key_palette" defstate="0"><rect><color red="0.271" green="0.278" blue="0.302"/></rect><rect state="0"><bounds x="0.02" y="0.04" width="0.96" height="0.92"/><color red="0.071" green="0.075" blue="0.086"/></rect><rect state="1"><bounds x="0.02" y="0.04" width="0.96" height="0.92"/><color red="0.204" green="0.212" blue="0.235"/></rect><disk><bounds x="0.3648" y="0.3054" width="0.0431" height="0.0620"/><color red="0.353" green="0.369" blue="0.400"/></disk><disk><bounds x="0.4785" y="0.3054" width="0.0431" height="0.0620"/><color red="0.353" green="0.369" blue="0.400"/></disk><disk><bounds x="0.5921" y="0.3054" width="0.0431" height="0.0620"/><color red="0.353" green="0.369" blue="0.400"/></disk><disk><bounds x="0.3648" y="0.4690" width="0.0431" height="0.0620"/><color red="0.353" green="0.369" blue="0.400"/></disk><disk><bounds x="0.4785" y="0.4690" width="0.0431" height="0.0620"/><color red="0.353" green="0.369" blue="0.400"/></disk><disk><bounds x="0.5921" y="0.4690" width="0.0431" height="0.0620"/><color red="0.353" green="0.369" blue="0.400"/></disk><disk><bounds x="0.3648" y="0.6326" width="0.0431" height="0.0620"/><color red="0.353" green="0.369" blue="0.400"/></disk><disk><bounds x="0.4785" y="0.6326" width="0.0431" height="0.0620"/><color red="0.353" green="0.369" blue="0.400"/></disk><disk><bounds x="0.5921" y="0.6326" width="0.0431" height="0.0620"/><color red="0.353" green="0.369" blue="0.400"/></disk></element>
+	<element name="lit_dots" defstate="0"><rect state="0"><color red="0.000" green="0.000" blue="0.000" alpha="0"/></rect><rect state="1"><color red="0.000" green="0.000" blue="0.000" alpha="0"/></rect><disk state="1"><bounds x="0.3648" y="0.3054" width="0.0431" height="0.0620"/><color red="1.000" green="0.627" blue="0.157"/></disk><disk state="1"><bounds x="0.4785" y="0.3054" width="0.0431" height="0.0620"/><color red="1.000" green="0.627" blue="0.157"/></disk><disk state="1"><bounds x="0.5921" y="0.3054" width="0.0431" height="0.0620"/><color red="1.000" green="0.627" blue="0.157"/></disk><disk state="1"><bounds x="0.3648" y="0.4690" width="0.0431" height="0.0620"/><color red="1.000" green="0.627" blue="0.157"/></disk><disk state="1"><bounds x="0.4785" y="0.4690" width="0.0431" height="0.0620"/><color red="1.000" green="0.627" blue="0.157"/></disk><disk state="1"><bounds x="0.5921" y="0.4690" width="0.0431" height="0.0620"/><color red="1.000" green="0.627" blue="0.157"/></disk><disk state="1"><bounds x="0.3648" y="0.6326" width="0.0431" height="0.0620"/><color red="1.000" green="0.627" blue="0.157"/></disk><disk state="1"><bounds x="0.4785" y="0.6326" width="0.0431" height="0.0620"/><color red="1.000" green="0.627" blue="0.157"/></disk><disk state="1"><bounds x="0.5921" y="0.6326" width="0.0431" height="0.0620"/><color red="1.000" green="0.627" blue="0.157"/></disk></element>
+	<element name="label_2"><text string="2"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_3"><text string="3"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_4"><text string="4"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_5"><text string="5"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_6"><text string="6"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_7"><text string="7"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_8"><text string="8"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="cover"><rect><color red="0.725" green="0.737" blue="0.761"/></rect></element>
+	<element name="glass"><rect><color red="0.173" green="0.204" blue="0.169"/></rect></element>
+	<element name="label_value"><text string="VALUE"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="dial"><disk><color red="0.047" green="0.047" blue="0.055"/></disk><disk><bounds x="0.09" y="0.09" width="0.82" height="0.82"/><color red="0.137" green="0.137" blue="0.149"/></disk></element>
+	<element name="label_dec"><text string="DEC/-"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_inc"><text string="INC/+"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_mode"><text string="MODE"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_shift"><text string="SHIFT"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_exit"><text string="EXIT"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_demo"><text string="DEMO"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_structure"><text string="STRUCTURE"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="rule_6a6d74"><rect><color red="0.416" green="0.427" blue="0.455"/></rect></element>
+	<element name="label_osc1"><text string="OSC1"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_osc2"><text string="OSC2"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_mod"><text string="MOD"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_cosm1"><text string="COSM1"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_cosm2"><text string="COSM2"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_tva"><text string="TVA"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_effects"><text string="EFFECTS"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="label_mfx"><text string="MFX"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_chorus"><text string="CHORUS"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_reverb"><text string="REVERB"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_osc1_2"><text string="OSC1"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="dot_orange" defstate="0"><disk state="0"><color red="0.290" green="0.227" blue="0.173"/></disk><disk state="1"><color red="1.000" green="0.627" blue="0.157"/></disk></element>
+	<element name="rule_5a5d64"><rect><color red="0.353" green="0.365" blue="0.392"/></rect></element>
+	<element name="label_pitch_2"><text string="PITCH"><color red="0.953" green="0.604" blue="0.196"/></text></element>
+	<element name="label_lfo_dp1"><text string="LFO DP1"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_time_2"><text string="TIME"><color red="0.953" green="0.604" blue="0.196"/></text></element>
+	<element name="label_pw"><text string="PW"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_lfo_dp2"><text string="LFO DP2"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_formant"><text string="FORMANT"><color red="0.953" green="0.604" blue="0.196"/></text></element>
+	<element name="label_fat"><text string="FAT"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_lfo_dp3"><text string="LFO DP3"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_lfo_rate"><text string="LFO RATE"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_osc2_2"><text string="OSC2"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="label_cosm1_2"><text string="COSM1"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="label_width"><text string="WIDTH"><color red="0.953" green="0.604" blue="0.196"/></text></element>
+	<element name="label_cutoff"><text string="CUTOFF"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_p1"><text string="P1"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_detune"><text string="DETUNE"><color red="0.953" green="0.604" blue="0.196"/></text></element>
+	<element name="label_reso"><text string="RESO"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_p2"><text string="P2"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_cosm2_2"><text string="COSM2"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="label_sbf"><text string="SBF"><color red="0.953" green="0.604" blue="0.196"/></text></element>
+	<element name="label_tvf"><text string="/TVF"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_tva_2"><text string="TVA"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="label_a"><text string="A"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_d"><text string="D"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+	<element name="label_s"><text string="S"><color red="0.902" green="0.906" blue="0.910"/></text></element>
+
+	<view name="Front Panel">
+		<bounds x="0" y="0" width="10012" height="2406"/>
+		<element ref="panel"><bounds x="0" y="0" width="10012" height="2406"/></element>
+		<element ref="slope"><bounds x="0" y="2138.786" width="10012" height="267.214"/></element>
+		<element ref="rule_3a3c42"><bounds x="0" y="412.751" width="10012" height="2.5"/></element>
+		<element ref="label_phones"><bounds x="395.808" y="151.53" width="134" height="28.6"/></element>
+		<element ref="label_l_main_out_r"><bounds x="646.201" y="151.53" width="248" height="28.6"/></element>
+		<element ref="label_l_dir_out_r"><bounds x="1046.555" y="151.53" width="229" height="28.6"/></element>
+		<element ref="label_l_input_r"><bounds x="1553.495" y="151.53" width="191" height="28.6"/></element>
+		<element ref="label_gain"><bounds x="1858.125" y="151.53" width="96" height="28.6"/></element>
+		<element ref="label_hold"><bounds x="2356.514" y="151.53" width="96" height="28.6"/></element>
+		<element ref="label_1_ctrl_2"><bounds x="2590.987" y="151.53" width="172" height="28.6"/></element>
+		<element ref="label_midi_in"><bounds x="2982.083" y="151.53" width="153" height="28.6"/></element>
+		<element ref="label_out"><bounds x="3222.586" y="151.53" width="77" height="28.6"/></element>
+		<element ref="label_thru"><bounds x="3436.223" y="151.53" width="96" height="28.6"/></element>
+		<element ref="label_lcd_cont"><bounds x="3673.078" y="151.53" width="172" height="28.6"/></element>
+		<element ref="label_in_coax_out"><bounds x="6206.624" y="151.53" width="229" height="28.6"/></element>
+		<element ref="label_in_opt_out"><bounds x="6545.87" y="151.53" width="210" height="28.6"/></element>
+		<element ref="label_usb"><bounds x="6861.564" y="151.53" width="77" height="28.6"/></element>
+		<element ref="label_pc_card"><bounds x="7345.232" y="151.53" width="153" height="28.6"/></element>
+		<element ref="label_ac_in"><bounds x="8800.141" y="151.53" width="115" height="28.6"/></element>
+		<element ref="label_power"><bounds x="9199.196" y="151.53" width="115" height="28.6"/></element>
+		<element ref="rule"><bounds x="3132.389" y="163.028" width="82.271" height="2.5"/></element>
+		<element ref="rule"><bounds x="3305.925" y="162.499" width="121.158" height="2.5"/></element>
+		<element ref="bezel"><bounds x="326.704" y="571.136" width="1194.387" height="1095.185"/></element>
+		<element ref="pad"><bounds x="475.903" y="670.867" width="896.253" height="895.724"/></element>
+		<element ref="section"><bounds x="1658.915" y="1165.817" width="243.11" height="824.828"/></element>
+		<element ref="label_time_trip"><bounds x="1579.18" y="1181.249" width="267.4" height="40.04"/></element>
+		<element ref="label_pad"><bounds x="1579.355" y="1215.903" width="107.8" height="40.04"/></element>
+		<element name="led_pad" ref="dot_blue"><bounds x="1765.788" y="1240.416" width="29.628" height="29.628"/></element>
+		<element ref="label_time_trip_2"><bounds x="1684.573" y="1353.324" width="191" height="28.6"/></element>
+		<element ref="key_clear" inputtag="SW0" inputmask="0x02"><bounds x="1733.779" y="1399.139" width="93.646" height="60.844"/></element>
+		<element name="led_pad_time_trip" ref="lit_cap"><bounds x="1736.779" y="1402.139" width="87.646" height="54.844"/></element>
+		<element ref="label_assign"><bounds x="1702.912" y="1510.459" width="153" height="28.6"/></element>
+		<element ref="label_able"><bounds x="1731.676" y="1537.707" width="96" height="28.6"/></element>
+		<element ref="key_clear" inputtag="SW0" inputmask="0x04"><bounds x="1733.779" y="1583.257" width="93.646" height="60.844"/></element>
+		<element name="led_pad_assignable" ref="lit_cap"><bounds x="1736.779" y="1586.257" width="87.646" height="54.844"/></element>
+		<element ref="label_hold"><bounds x="1732.734" y="1722.089" width="96" height="28.6"/></element>
+		<element ref="key_clear" inputtag="SW0" inputmask="0x08"><bounds x="1733.779" y="1767.64" width="93.646" height="60.844"/></element>
+		<element name="led_pad_hold" ref="lit_cap"><bounds x="1736.779" y="1770.64" width="87.646" height="54.844"/></element>
+		<element ref="section"><bounds x="2465.49" y="556.851" width="250.252" height="560.82"/></element>
+		<element ref="label_volume"><bounds x="2492.186" y="570.961" width="187.6" height="40.04"/></element>
+		<element ref="rule"><bounds x="2664.686" y="670.219" width="23.808" height="5"/></element>
+		<element ref="rule"><bounds x="2664.686" y="701.112" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="2664.686" y="731.004" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="2664.686" y="760.897" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="2664.686" y="790.79" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="2664.686" y="820.683" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="2664.686" y="850.575" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="2664.686" y="880.468" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="2664.686" y="910.361" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="2664.686" y="940.254" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="2664.686" y="969.146" width="23.808" height="5"/></element>
+		<element ref="slot"><bounds x="2564.162" y="627.483" width="45.765" height="389.135"/></element>
+		<element ref="slider_cap"><bounds x="2527.259" y="773.772" width="119.571" height="99.466"/></element>
+		<element ref="section"><bounds x="2755.687" y="556.851" width="294.695" height="560.82"/></element>
+		<element ref="label_input"><bounds x="2826.238" y="570.961" width="161" height="40.04"/></element>
+		<element ref="label_peak"><bounds x="2858.606" y="678.224" width="96" height="28.6"/></element>
+		<element ref="label_l"><bounds x="2837.108" y="715.789" width="39" height="28.6"/></element>
+		<element ref="label_r"><bounds x="2935.781" y="715.789" width="39" height="28.6"/></element>
+		<element name="led_level_1" ref="dot_red"><bounds x="2839.016" y="757.635" width="29.628" height="29.628"/></element>
+		<element name="led_level_2" ref="dot_red"><bounds x="2938.483" y="757.635" width="29.628" height="29.628"/></element>
+		<element ref="label_level"><bounds x="2848.841" y="851.232" width="115" height="28.6"/></element>
+		<element ref="knob"><bounds x="2850.392" y="916.358" width="110.048" height="110.048"/></element>
+		<element ref="section"><bounds x="3090.063" y="556.851" width="859.747" height="560.82"/></element>
+		<element ref="label_d_beam"><bounds x="3137.526" y="570.961" width="187.6" height="40.04"/></element>
+		<element ref="bezel"><bounds x="3361.478" y="588.596" width="461.882" height="138.618"/></element>
+		<element name="led_d_beam_l" ref="dot_blue"><bounds x="3397.984" y="757.106" width="30.686" height="30.686"/></element>
+		<element name="led_d_beam_r" ref="dot_blue"><bounds x="3756.433" y="757.106" width="30.686" height="30.686"/></element>
+		<element ref="label_time"><bounds x="3305.145" y="867.633" width="96" height="28.6"/></element>
+		<element ref="label_trip"><bounds x="3305.277" y="895.41" width="96" height="28.6"/></element>
+		<element ref="label_time"><bounds x="3464.529" y="895.41" width="96" height="28.6"/></element>
+		<element ref="label_pitch"><bounds x="3614.81" y="895.674" width="115" height="28.6"/></element>
+		<element ref="label_assign"><bounds x="3754.003" y="867.898" width="153" height="28.6"/></element>
+		<element ref="label_able"><bounds x="3782.768" y="895.41" width="96" height="28.6"/></element>
+		<element ref="key_clear" inputtag="SW4" inputmask="0x01"><bounds x="3306.719" y="941.224" width="93.646" height="60.844"/></element>
+		<element name="led_d_beam_time_trip" ref="lit_cap"><bounds x="3309.719" y="944.224" width="87.646" height="54.844"/></element>
+		<element ref="key_clear" inputtag="SW5" inputmask="0x04"><bounds x="3466.235" y="941.224" width="93.646" height="60.844"/></element>
+		<element name="led_d_beam_time" ref="lit_cap"><bounds x="3469.235" y="944.224" width="87.646" height="54.844"/></element>
+		<element ref="key_clear" inputtag="SW5" inputmask="0x02"><bounds x="3625.486" y="941.224" width="93.646" height="60.844"/></element>
+		<element name="led_d_beam_pitch" ref="lit_cap"><bounds x="3628.486" y="944.224" width="87.646" height="54.844"/></element>
+		<element ref="key_clear" inputtag="SW5" inputmask="0x01"><bounds x="3784.738" y="941.224" width="93.646" height="60.844"/></element>
+		<element name="led_d_beam_assignable" ref="lit_cap"><bounds x="3787.738" y="944.224" width="87.646" height="54.844"/></element>
+		<element ref="rule"><bounds x="3303.809" y="1025.42" width="199.197" height="2.5"/></element>
+		<element ref="rule"><bounds x="3683.156" y="1025.42" width="199.99" height="2.5"/></element>
+		<element ref="label_on_off"><bounds x="3515.502" y="1021.084" width="154.1" height="32.89"/></element>
+		<element ref="section"><bounds x="1942.763" y="1165.817" width="243.375" height="391.78"/></element>
+		<element ref="label_v_link"><bounds x="1980.701" y="1184.934" width="167.5" height="35.75"/></element>
+		<element ref="key_clear" inputtag="SW1" inputmask="0x04"><bounds x="2022.389" y="1399.139" width="93.646" height="60.844"/></element>
+		<element name="led_v_link" ref="lit_cap"><bounds x="2025.389" y="1402.139" width="87.646" height="54.844"/></element>
+		<element ref="section"><bounds x="2226.083" y="1165.817" width="490.188" height="391.78"/></element>
+		<element ref="label_assignable"><bounds x="2322.987" y="1181.514" width="294" height="40.04"/></element>
+		<element ref="label_control"><bounds x="2364.738" y="1216.168" width="214.2" height="40.04"/></element>
+		<element ref="label_c1"><bounds x="2316.389" y="1309.675" width="58" height="28.6"/></element>
+		<element ref="label_c2"><bounds x="2557.912" y="1309.675" width="58" height="28.6"/></element>
+		<element ref="knob"><bounds x="2293.011" y="1374.537" width="110.048" height="110.048"/></element>
+		<element ref="knob"><bounds x="2532.153" y="1374.537" width="110.048" height="110.048"/></element>
+		<element ref="section"><bounds x="2755.687" y="1165.817" width="619.282" height="391.78"/></element>
+		<element ref="label_arpeggio"><bounds x="2943.738" y="1181.514" width="240.8" height="40.04"/></element>
+		<element ref="label_tempo"><bounds x="2847.651" y="1283.486" width="115" height="28.6"/></element>
+		<element ref="label_120"><bounds x="2868.767" y="1310.734" width="77" height="28.6"/></element>
+		<element ref="knob"><bounds x="2850.392" y="1374.537" width="110.048" height="110.048"/></element>
+		<element ref="label_40"><bounds x="2809.752" y="1512.047" width="58" height="28.6"/></element>
+		<element ref="label_240"><bounds x="2948.525" y="1512.047" width="77" height="28.6"/></element>
+		<element ref="label_on_off"><bounds x="3052.561" y="1350.433" width="154.1" height="32.89"/></element>
+		<element ref="label_hold"><bounds x="3241.127" y="1353.589" width="96" height="28.6"/></element>
+		<element ref="key_clear" inputtag="SW1" inputmask="0x02"><bounds x="3082.92" y="1399.139" width="93.646" height="60.844"/></element>
+		<element name="led_arpeggio" ref="lit_cap"><bounds x="3085.92" y="1402.139" width="87.646" height="54.844"/></element>
+		<element ref="key_clear" inputtag="SW3" inputmask="0x01"><bounds x="3242.172" y="1399.139" width="93.646" height="60.844"/></element>
+		<element name="led_arpeggio_hold" ref="lit_cap"><bounds x="3245.172" y="1402.139" width="87.646" height="54.844"/></element>
+		<element ref="section"><bounds x="3414.65" y="1165.817" width="535.159" height="391.78"/></element>
+		<element ref="label_keyboard"><bounds x="3564.607" y="1179.926" width="240.8" height="40.04"/></element>
+		<element ref="label_trans"><bounds x="3445.132" y="1326.341" width="134" height="28.6"/></element>
+		<element ref="label_pose"><bounds x="3465.19" y="1353.589" width="96" height="28.6"/></element>
+		<element ref="label_oct"><bounds x="3626.294" y="1353.324" width="96" height="28.6"/></element>
+		<element ref="label_oct_2"><bounds x="3783.958" y="1353.589" width="96" height="28.6"/></element>
+		<element ref="key_clear" inputtag="SW4" inputmask="0x08"><bounds x="3466.499" y="1399.139" width="93.646" height="60.844"/></element>
+		<element name="led_transpose" ref="lit_cap"><bounds x="3469.499" y="1402.139" width="87.646" height="54.844"/></element>
+		<element ref="key_clear" inputtag="SW4" inputmask="0x04"><bounds x="3626.016" y="1399.139" width="93.646" height="60.844"/></element>
+		<element name="led_oct_down" ref="lit_cap"><bounds x="3629.016" y="1402.139" width="87.646" height="54.844"/></element>
+		<element ref="key_clear" inputtag="SW4" inputmask="0x02"><bounds x="3785.267" y="1399.139" width="93.646" height="60.844"/></element>
+		<element name="led_oct_up" ref="lit_cap"><bounds x="3788.267" y="1402.139" width="87.646" height="54.844"/></element>
+		<element ref="rule"><bounds x="3691.356" y="1497.619" width="122.481" height="2.5"/></element>
+		<element ref="rule"><bounds x="3661.993" y="1496.619" width="21.692" height="4.5"/></element>
+		<element ref="rule"><bounds x="3821.244" y="1496.619" width="21.692" height="4.5"/></element>
+		<element ref="rule"><bounds x="3829.84" y="1488.023" width="4.5" height="21.692"/></element>
+		<element ref="section"><bounds x="1942.763" y="1597.542" width="2007.046" height="393.103"/></element>
+		<element ref="label_patch"><bounds x="2011.845" y="1605.164" width="115" height="28.6"/></element>
+		<element ref="label_assign_2"><bounds x="2001.154" y="1632.411" width="134" height="28.6"/></element>
+		<element ref="key" inputtag="SW1" inputmask="0x08"><bounds x="2022.389" y="1677.961" width="93.646" height="60.844"/></element>
+		<element ref="label_bank"><bounds x="2022.138" y="1816.529" width="96" height="28.6"/></element>
+		<element ref="key" inputtag="SW0" inputmask="0x01"><bounds x="2022.389" y="1862.079" width="93.646" height="60.844"/></element>
+		<element ref="label_patch_palette"><bounds x="2759.651" y="1611.916" width="373.8" height="40.04"/></element>
+		<element ref="rule"><bounds x="2209.417" y="1773.268" width="740.44" height="2.5"/></element>
+		<element ref="rule"><bounds x="3179.741" y="1773.268" width="737.795" height="2.5"/></element>
+		<element ref="label_number"><bounds x="2981.181" y="1748.398" width="167.5" height="35.75"/></element>
+		<element ref="label_1"><bounds x="2272.604" y="1787.55" width="48.75" height="35.75"/></element>
+		<element ref="key_palette" inputtag="SW1" inputmask="0x01"><bounds x="2214.708" y="1834.568" width="167.188" height="116.132"/></element>
+		<element ref="label_2"><bounds x="2492.964" y="1787.55" width="48.75" height="35.75"/></element>
+		<element ref="label_3"><bounds x="2711.869" y="1787.55" width="48.75" height="35.75"/></element>
+		<element ref="label_4"><bounds x="2930.509" y="1787.55" width="48.75" height="35.75"/></element>
+		<element ref="label_5"><bounds x="3150.075" y="1787.55" width="48.75" height="35.75"/></element>
+		<repeat count="4">
+			<param name="lamp_x" start="2214.708" increment="219.037"/>
+			<param name="lamp_output" start="1" increment="1"/>
+			<param name="key_x" start="2433.745" increment="219.037"/>
+			<param name="key_mask" start="0x08" rshift="1"/>
+			<element name="led_palette_~lamp_output~" ref="lit_dots"><bounds x="~lamp_x~" y="1834.568" width="167.188" height="116.132"/></element>
+			<element ref="key_palette" inputtag="SW2" inputmask="~key_mask~"><bounds x="~key_x~" y="1834.568" width="167.188" height="116.132"/></element>
+		</repeat>
+		<element ref="label_6"><bounds x="3369.112" y="1787.55" width="48.75" height="35.75"/></element>
+		<element ref="label_7"><bounds x="3588.149" y="1787.55" width="48.75" height="35.75"/></element>
+		<element ref="label_8"><bounds x="3807.318" y="1787.55" width="48.75" height="35.75"/></element>
+		<repeat count="3">
+			<param name="lamp_x" start="3090.856" increment="219.037"/>
+			<param name="lamp_output" start="5" increment="1"/>
+			<param name="key_x" start="3309.893" increment="219.037"/>
+			<param name="key_mask" start="0x08" rshift="1"/>
+			<element name="led_palette_~lamp_output~" ref="lit_dots"><bounds x="~lamp_x~" y="1834.568" width="167.188" height="116.132"/></element>
+			<element ref="key_palette" inputtag="SW3" inputmask="~key_mask~"><bounds x="~key_x~" y="1834.568" width="167.188" height="116.132"/></element>
+		</repeat>
+		<element name="led_palette_8" ref="lit_dots"><bounds x="3747.967" y="1834.568" width="167.188" height="116.132"/></element>
+		<element ref="cover"><bounds x="4151.916" y="457.385" width="1787.48" height="1393.848"/></element>
+		<element ref="bezel"><bounds x="4422.802" y="635.684" width="1245.972" height="952.335"/></element>
+		<element ref="glass"><bounds x="4462.483" y="672.983" width="1166.61" height="877.735"/></element>
+		<screen index="0"><bounds x="4462.483" y="674.372" width="1166.61" height="874.958"/></screen>
+		<element ref="label_value"><bounds x="6344.043" y="580.081" width="115" height="28.6"/></element>
+		<element ref="dial"><bounds x="6190.707" y="635.419" width="423.26" height="423.26"/></element>
+		<element ref="label_dec"><bounds x="6185.585" y="1356.234" width="115" height="28.6"/></element>
+		<element ref="label_inc"><bounds x="6504.75" y="1356.234" width="115" height="28.6"/></element>
+		<element ref="key" inputtag="SW3" inputmask="0x20"><bounds x="6196.262" y="1401.52" width="93.646" height="60.844"/></element>
+		<element ref="key" inputtag="SW3" inputmask="0x80"><bounds x="6514.765" y="1401.52" width="93.646" height="60.844"/></element>
+		<element ref="key" inputtag="SW3" inputmask="0x40"><bounds x="6355.513" y="1493.843" width="93.646" height="60.844"/></element>
+		<element ref="key" inputtag="SW2" inputmask="0x20"><bounds x="6196.262" y="1585.902" width="93.646" height="60.844"/></element>
+		<element ref="key" inputtag="SW2" inputmask="0x80"><bounds x="6514.765" y="1585.902" width="93.646" height="60.844"/></element>
+		<element ref="key" inputtag="SW2" inputmask="0x40"><bounds x="6355.513" y="1677.961" width="93.646" height="60.844"/></element>
+		<element ref="label_mode"><bounds x="6195.35" y="1816.794" width="96" height="28.6"/></element>
+		<element ref="label_shift"><bounds x="6345.366" y="1816.794" width="115" height="28.6"/></element>
+		<element ref="label_exit"><bounds x="6514.382" y="1816.529" width="96" height="28.6"/></element>
+		<element ref="key" inputtag="SW1" inputmask="0x20"><bounds x="6196.262" y="1862.079" width="93.646" height="60.844"/></element>
+		<element ref="key" inputtag="SW1" inputmask="0x40"><bounds x="6355.513" y="1862.079" width="93.646" height="60.844"/></element>
+		<element ref="key" inputtag="SW1" inputmask="0x80"><bounds x="6514.765" y="1862.079" width="93.646" height="60.844"/></element>
+		<element ref="label_demo"><bounds x="6275.108" y="1939.01" width="96" height="28.6"/></element>
+		<element ref="section"><bounds x="6676.397" y="553.677" width="2429.512" height="571.136"/></element>
+		<element ref="label_structure"><bounds x="7841.841" y="570.961" width="267.4" height="40.04"/></element>
+		<element ref="rule_6a6d74"><bounds x="7542.758" y="620.34" width="10.052" height="462.941"/></element>
+		<element ref="rule_6a6d74"><bounds x="8399.066" y="620.34" width="10.052" height="462.941"/></element>
+		<element ref="label_1"><bounds x="7090.611" y="614.874" width="54.6" height="40.04"/></element>
+		<element ref="label_2"><bounds x="7948.241" y="614.874" width="54.6" height="40.04"/></element>
+		<element ref="label_3"><bounds x="8804.417" y="614.874" width="54.6" height="40.04"/></element>
+		<element ref="key_clear" inputtag="SW7" inputmask="0x08"><bounds x="7072.41" y="669.809" width="93.646" height="60.844"/></element>
+		<element name="led_structure_1" ref="lit_cap"><bounds x="7075.41" y="672.809" width="87.646" height="54.844"/></element>
+		<element ref="key_clear" inputtag="SW7" inputmask="0x80"><bounds x="7928.718" y="669.809" width="93.646" height="60.844"/></element>
+		<element name="led_structure_2" ref="lit_cap"><bounds x="7931.718" y="672.809" width="87.646" height="54.844"/></element>
+		<element ref="key_clear" inputtag="SW5" inputmask="0x20"><bounds x="8785.026" y="669.809" width="93.646" height="60.844"/></element>
+		<element name="led_structure_3" ref="lit_cap"><bounds x="8788.026" y="672.809" width="87.646" height="54.844"/></element>
+		<element ref="label_osc1"><bounds x="6750.085" y="736.423" width="96" height="28.6"/></element>
+		<element ref="label_osc2"><bounds x="6752.466" y="920.541" width="96" height="28.6"/></element>
+		<element ref="label_mod"><bounds x="6921.614" y="828.482" width="77" height="28.6"/></element>
+		<element ref="label_cosm1"><bounds x="7059.088" y="828.482" width="115" height="28.6"/></element>
+		<element ref="label_cosm2"><bounds x="7220.985" y="828.482" width="115" height="28.6"/></element>
+		<element ref="label_tva"><bounds x="7399.765" y="828.482" width="77" height="28.6"/></element>
+		<element ref="label_osc1"><bounds x="7606.26" y="736.423" width="96" height="28.6"/></element>
+		<element ref="label_cosm1"><bounds x="7755.086" y="735.1" width="115" height="28.6"/></element>
+		<element ref="label_osc2"><bounds x="7608.773" y="920.541" width="96" height="28.6"/></element>
+		<element ref="label_mod"><bounds x="7935.057" y="828.482" width="77" height="28.6"/></element>
+		<element ref="label_cosm2"><bounds x="8077.293" y="828.482" width="115" height="28.6"/></element>
+		<element ref="label_tva"><bounds x="8255.809" y="828.482" width="77" height="28.6"/></element>
+		<element ref="label_osc1"><bounds x="8462.568" y="736.423" width="96" height="28.6"/></element>
+		<element ref="label_cosm1"><bounds x="8612.452" y="736.423" width="115" height="28.6"/></element>
+		<element ref="label_osc2"><bounds x="8465.081" y="920.541" width="96" height="28.6"/></element>
+		<element ref="label_cosm2"><bounds x="8614.833" y="920.541" width="115" height="28.6"/></element>
+		<element ref="label_mod"><bounds x="8791.365" y="828.482" width="77" height="28.6"/></element>
+		<element ref="label_tva"><bounds x="8952.865" y="828.482" width="77" height="28.6"/></element>
+		<element ref="key_clear" inputtag="SW7" inputmask="0x04"><bounds x="6753.907" y="781.708" width="93.646" height="60.844"/></element>
+		<element name="led_s1_osc1" ref="lit_cap"><bounds x="6756.907" y="784.708" width="87.646" height="54.844"/></element>
+		<element ref="key_clear" inputtag="SW6" inputmask="0x04"><bounds x="6753.907" y="966.091" width="93.646" height="60.844"/></element>
+		<element name="led_s1_osc2" ref="lit_cap"><bounds x="6756.907" y="969.091" width="87.646" height="54.844"/></element>
+		<element ref="key_clear" inputtag="SW6" inputmask="0x08"><bounds x="6913.159" y="874.032" width="93.646" height="60.844"/></element>
+		<element name="led_s1_mod" ref="lit_cap"><bounds x="6916.159" y="877.032" width="87.646" height="54.844"/></element>
+		<element ref="key_clear" inputtag="SW5" inputmask="0x08"><bounds x="7072.41" y="874.032" width="93.646" height="60.844"/></element>
+		<element name="led_s1_cosm1" ref="lit_cap"><bounds x="7075.41" y="877.032" width="87.646" height="54.844"/></element>
+		<element ref="key_clear" inputtag="SW7" inputmask="0x10"><bounds x="7231.926" y="874.032" width="93.646" height="60.844"/></element>
+		<element name="led_s1_cosm2" ref="lit_cap"><bounds x="7234.926" y="877.032" width="87.646" height="54.844"/></element>
+		<element ref="key_clear" inputtag="SW6" inputmask="0x10"><bounds x="7391.178" y="874.032" width="93.646" height="60.844"/></element>
+		<element name="led_s1_tva" ref="lit_cap"><bounds x="7394.178" y="877.032" width="87.646" height="54.844"/></element>
+		<element ref="key_clear" inputtag="SW7" inputmask="0x20"><bounds x="7610.215" y="781.708" width="93.646" height="60.844"/></element>
+		<element name="led_s2_osc1" ref="lit_cap"><bounds x="7613.215" y="784.708" width="87.646" height="54.844"/></element>
+		<element ref="key_clear" inputtag="SW6" inputmask="0x40"><bounds x="7769.466" y="781.708" width="93.646" height="60.844"/></element>
+		<element name="led_s2_cosm1" ref="lit_cap"><bounds x="7772.466" y="784.708" width="87.646" height="54.844"/></element>
+		<element ref="key_clear" inputtag="SW6" inputmask="0x20"><bounds x="7609.421" y="966.091" width="93.646" height="60.844"/></element>
+		<element name="led_s2_osc2" ref="lit_cap"><bounds x="7612.421" y="969.091" width="87.646" height="54.844"/></element>
+		<element ref="key_clear" inputtag="SW7" inputmask="0x40"><bounds x="7928.718" y="874.032" width="93.646" height="60.844"/></element>
+		<element name="led_s2_mod" ref="lit_cap"><bounds x="7931.718" y="877.032" width="87.646" height="54.844"/></element>
+		<element ref="key_clear" inputtag="SW6" inputmask="0x80"><bounds x="8087.97" y="874.032" width="93.646" height="60.844"/></element>
+		<element name="led_s2_cosm2" ref="lit_cap"><bounds x="8090.97" y="877.032" width="87.646" height="54.844"/></element>
+		<element ref="key_clear" inputtag="SW5" inputmask="0x80"><bounds x="8247.486" y="874.032" width="93.646" height="60.844"/></element>
+		<element name="led_s2_tva" ref="lit_cap"><bounds x="8250.486" y="877.032" width="87.646" height="54.844"/></element>
+		<element ref="key_clear" inputtag="SW5" inputmask="0x10"><bounds x="8466.523" y="781.708" width="93.646" height="60.844"/></element>
+		<element name="led_s3_osc1" ref="lit_cap"><bounds x="8469.523" y="784.708" width="87.646" height="54.844"/></element>
+		<element ref="key_clear" inputtag="SW3" inputmask="0x10"><bounds x="8625.774" y="781.708" width="93.646" height="60.844"/></element>
+		<element name="led_s3_cosm1" ref="lit_cap"><bounds x="8628.774" y="784.708" width="87.646" height="54.844"/></element>
+		<element ref="key_clear" inputtag="SW4" inputmask="0x10"><bounds x="8465.729" y="966.091" width="93.646" height="60.844"/></element>
+		<element name="led_s3_osc2" ref="lit_cap"><bounds x="8468.729" y="969.091" width="87.646" height="54.844"/></element>
+		<element ref="key_clear" inputtag="SW2" inputmask="0x10"><bounds x="8625.774" y="966.091" width="93.646" height="60.844"/></element>
+		<element name="led_s3_cosm2" ref="lit_cap"><bounds x="8628.774" y="969.091" width="87.646" height="54.844"/></element>
+		<element ref="key_clear" inputtag="SW1" inputmask="0x10"><bounds x="8785.026" y="874.032" width="93.646" height="60.844"/></element>
+		<element name="led_s3_mod" ref="lit_cap"><bounds x="8788.026" y="877.032" width="87.646" height="54.844"/></element>
+		<element ref="key_clear" inputtag="SW4" inputmask="0x20"><bounds x="8944.277" y="874.032" width="93.646" height="60.844"/></element>
+		<element name="led_s3_tva" ref="lit_cap"><bounds x="8947.277" y="877.032" width="87.646" height="54.844"/></element>
+		<element ref="section"><bounds x="9135.803" y="553.677" width="393.367" height="571.666"/></element>
+		<element ref="label_effects"><bounds x="9222.741" y="570.961" width="214.2" height="40.04"/></element>
+		<element ref="label_mfx"><bounds x="9292.134" y="680.076" width="77" height="28.6"/></element>
+		<element ref="key_clear" inputtag="SW5" inputmask="0x40"><bounds x="9282.885" y="726.155" width="93.646" height="60.844"/></element>
+		<element name="led_mfx" ref="lit_cap"><bounds x="9285.885" y="729.155" width="87.646" height="54.844"/></element>
+		<element ref="label_chorus"><bounds x="9182.951" y="920.541" width="134" height="28.6"/></element>
+		<element ref="label_reverb"><bounds x="9342.467" y="920.541" width="134" height="28.6"/></element>
+		<element ref="key_clear" inputtag="SW4" inputmask="0x40"><bounds x="9203.26" y="966.091" width="93.646" height="60.844"/></element>
+		<element name="led_chorus" ref="lit_cap"><bounds x="9206.26" y="969.091" width="87.646" height="54.844"/></element>
+		<element ref="key_clear" inputtag="SW4" inputmask="0x80"><bounds x="9362.511" y="966.091" width="93.646" height="60.844"/></element>
+		<element name="led_reverb" ref="lit_cap"><bounds x="9365.511" y="969.091" width="87.646" height="54.844"/></element>
+		<element ref="section"><bounds x="6676.397" y="1164.494" width="1458.66" height="827.473"/></element>
+		<element ref="label_osc1_2"><bounds x="6968.836" y="1181.514" width="134.4" height="40.04"/></element>
+		<element name="led_osc1" ref="dot_orange"><bounds x="7023.471" y="1240.416" width="29.628" height="29.628"/></element>
+		<element ref="rule_5a5d64"><bounds x="6915.539" y="1292.53" width="10.052" height="451.83"/></element>
+		<element ref="rule_5a5d64"><bounds x="7154.417" y="1292.53" width="10.052" height="451.83"/></element>
+		<element ref="label_pitch_2"><bounds x="6744.156" y="1287.19" width="115" height="28.6"/></element>
+		<element ref="label_pitch"><bounds x="6743.759" y="1314.437" width="115" height="28.6"/></element>
+		<element ref="knob"><bounds x="6745.706" y="1379.563" width="110.048" height="110.048"/></element>
+		<element ref="label_lfo_dp1"><bounds x="6721.849" y="1543.527" width="153" height="28.6"/></element>
+		<element ref="knob"><bounds x="6745.706" y="1608.388" width="110.048" height="110.048"/></element>
+		<element ref="label_time_2"><bounds x="6991.607" y="1287.19" width="96" height="28.6"/></element>
+		<element ref="label_pw"><bounds x="7012.062" y="1314.437" width="58" height="28.6"/></element>
+		<element ref="knob"><bounds x="6984.584" y="1379.563" width="110.048" height="110.048"/></element>
+		<element ref="label_lfo_dp2"><bounds x="6963.24" y="1543.527" width="153" height="28.6"/></element>
+		<element ref="knob"><bounds x="6984.584" y="1608.388" width="110.048" height="110.048"/></element>
+		<element ref="label_formant"><bounds x="7203.837" y="1287.19" width="153" height="28.6"/></element>
+		<element ref="label_fat"><bounds x="7241.44" y="1314.437" width="77" height="28.6"/></element>
+		<element ref="knob"><bounds x="7223.461" y="1379.563" width="110.048" height="110.048"/></element>
+		<element ref="label_lfo_dp3"><bounds x="7202.249" y="1543.527" width="153" height="28.6"/></element>
+		<element ref="knob"><bounds x="7223.461" y="1608.388" width="110.048" height="110.048"/></element>
+		<element ref="label_lfo_rate"><bounds x="6714.995" y="1772.616" width="172" height="28.6"/></element>
+		<element ref="label_level"><bounds x="6982.901" y="1772.351" width="115" height="28.6"/></element>
+		<element ref="knob"><bounds x="6745.706" y="1837.477" width="110.048" height="110.048"/></element>
+		<element ref="knob"><bounds x="6984.584" y="1837.477" width="110.048" height="110.048"/></element>
+		<element ref="label_osc2_2"><bounds x="7709.012" y="1181.514" width="134.4" height="40.04"/></element>
+		<element name="led_osc2" ref="dot_orange"><bounds x="7759.679" y="1240.416" width="29.628" height="29.628"/></element>
+		<element ref="rule_5a5d64"><bounds x="7652.276" y="1292.53" width="10.052" height="451.83"/></element>
+		<element ref="rule_5a5d64"><bounds x="7891.154" y="1292.53" width="10.052" height="451.83"/></element>
+		<element ref="label_pitch_2"><bounds x="7480.893" y="1287.19" width="115" height="28.6"/></element>
+		<element ref="label_pitch"><bounds x="7480.496" y="1314.437" width="115" height="28.6"/></element>
+		<element ref="knob"><bounds x="7482.443" y="1379.563" width="110.048" height="110.048"/></element>
+		<element ref="label_lfo_dp1"><bounds x="7458.586" y="1543.527" width="153" height="28.6"/></element>
+		<element ref="knob"><bounds x="7482.443" y="1608.388" width="110.048" height="110.048"/></element>
+		<element ref="label_time_2"><bounds x="7728.344" y="1287.19" width="96" height="28.6"/></element>
+		<element ref="label_pw"><bounds x="7748.799" y="1314.437" width="58" height="28.6"/></element>
+		<element ref="knob"><bounds x="7721.321" y="1379.563" width="110.048" height="110.048"/></element>
+		<element ref="label_lfo_dp2"><bounds x="7699.977" y="1543.527" width="153" height="28.6"/></element>
+		<element ref="knob"><bounds x="7721.321" y="1608.388" width="110.048" height="110.048"/></element>
+		<element ref="label_formant"><bounds x="7940.706" y="1287.19" width="153" height="28.6"/></element>
+		<element ref="label_fat"><bounds x="7978.177" y="1314.437" width="77" height="28.6"/></element>
+		<element ref="knob"><bounds x="7960.198" y="1379.563" width="110.048" height="110.048"/></element>
+		<element ref="label_lfo_dp3"><bounds x="7938.986" y="1543.527" width="153" height="28.6"/></element>
+		<element ref="knob"><bounds x="7960.198" y="1608.388" width="110.048" height="110.048"/></element>
+		<element ref="label_lfo_rate"><bounds x="7690.609" y="1772.616" width="172" height="28.6"/></element>
+		<element ref="label_level"><bounds x="7958.515" y="1772.351" width="115" height="28.6"/></element>
+		<element ref="knob"><bounds x="7721.321" y="1837.477" width="110.048" height="110.048"/></element>
+		<element ref="knob"><bounds x="7960.462" y="1837.477" width="110.048" height="110.048"/></element>
+		<element ref="section"><bounds x="8164.95" y="1164.494" width="552.619" height="827.473"/></element>
+		<element ref="label_cosm1_2"><bounds x="8210.238" y="1181.514" width="161" height="40.04"/></element>
+		<element name="led_cosm1" ref="dot_orange"><bounds x="8279.23" y="1240.416" width="29.628" height="29.628"/></element>
+		<element ref="label_width"><bounds x="8235.751" y="1286.925" width="115" height="28.6"/></element>
+		<element ref="label_cutoff"><bounds x="8227.177" y="1314.437" width="134" height="28.6"/></element>
+		<element ref="label_p1"><bounds x="8173.25" y="1352.266" width="58" height="28.6"/></element>
+		<element ref="knob"><bounds x="8239.02" y="1379.563" width="110.048" height="110.048"/></element>
+		<element ref="label_detune"><bounds x="8227.573" y="1521.041" width="134" height="28.6"/></element>
+		<element ref="label_reso"><bounds x="8246.309" y="1548.553" width="96" height="28.6"/></element>
+		<element ref="label_p2"><bounds x="8175.631" y="1581.355" width="58" height="28.6"/></element>
+		<element ref="knob"><bounds x="8239.02" y="1608.388" width="110.048" height="110.048"/></element>
+		<element ref="label_cosm2_2"><bounds x="8512.075" y="1181.514" width="161" height="40.04"/></element>
+		<element name="led_cosm2" ref="dot_orange"><bounds x="8578.158" y="1240.416" width="29.628" height="29.628"/></element>
+		<element ref="label_width"><bounds x="8534.414" y="1286.925" width="115" height="28.6"/></element>
+		<element ref="label_cutoff"><bounds x="8525.839" y="1314.437" width="134" height="28.6"/></element>
+		<element ref="label_p1"><bounds x="8471.913" y="1352.266" width="58" height="28.6"/></element>
+		<element ref="knob"><bounds x="8537.948" y="1379.563" width="110.048" height="110.048"/></element>
+		<element ref="label_detune"><bounds x="8526.236" y="1521.041" width="134" height="28.6"/></element>
+		<element ref="label_reso"><bounds x="8544.972" y="1548.553" width="96" height="28.6"/></element>
+		<element ref="label_p2"><bounds x="8474.293" y="1581.355" width="58" height="28.6"/></element>
+		<element ref="knob"><bounds x="8537.948" y="1608.388" width="110.048" height="110.048"/></element>
+		<element ref="label_sbf"><bounds x="8383.965" y="1770.128" width="119.35" height="44.33"/></element>
+		<element ref="label_tvf"><bounds x="8383.414" y="1813.638" width="110.4" height="32.89"/></element>
+		<element ref="section"><bounds x="8747.462" y="1164.494" width="781.708" height="827.473"/></element>
+		<element ref="label_tva_2"><bounds x="9087.722" y="1179.662" width="107.8" height="40.04"/></element>
+		<element name="led_tva" ref="dot_orange"><bounds x="9125.75" y="1240.416" width="29.628" height="29.628"/></element>
+		<element ref="rule"><bounds x="8954.138" y="1310.783" width="2.5" height="103.434"/></element>
+		<element ref="rule"><bounds x="9135.875" y="1361.045" width="2.5" height="53.172"/></element>
+		<element ref="rule"><bounds x="9317.613" y="1361.045" width="2.5" height="53.172"/></element>
+		<element ref="rule"><bounds x="9235.606" y="1384.325" width="2.5" height="35.183"/></element>
+		<element ref="rule"><bounds x="8798.782" y="1413.497" width="52.114" height="2.5"/></element>
+		<element ref="rule"><bounds x="8893.222" y="1413.497" width="51.056" height="2.5"/></element>
+		<element ref="rule"><bounds x="8965.705" y="1413.497" width="63.224" height="2.5"/></element>
+		<element ref="rule"><bounds x="9067.552" y="1413.497" width="58.463" height="2.5"/></element>
+		<element ref="rule"><bounds x="9329.18" y="1413.497" width="61.108" height="2.5"/></element>
+		<element ref="rule"><bounds x="9427.587" y="1413.497" width="56.876" height="2.5"/></element>
+		<element ref="label_a"><bounds x="8852.162" y="1395.121" width="39" height="28.6"/></element>
+		<element ref="label_d"><bounds x="9029.402" y="1395.121" width="39" height="28.6"/></element>
+		<element ref="label_s"><bounds x="9191.696" y="1395.121" width="39" height="28.6"/></element>
+		<element ref="label_r"><bounds x="9389.834" y="1395.121" width="39" height="28.6"/></element>
+		<element ref="rule"><bounds x="8949.304" y="1496.634" width="23.808" height="5"/></element>
+		<element ref="rule"><bounds x="8949.304" y="1527.527" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="8949.304" y="1557.419" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="8949.304" y="1587.312" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="8949.304" y="1617.205" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="8949.304" y="1647.098" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="8949.304" y="1676.99" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="8949.304" y="1706.883" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="8949.304" y="1736.776" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="8949.304" y="1766.669" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="8949.304" y="1795.561" width="23.808" height="5"/></element>
+		<element ref="slot"><bounds x="8848.779" y="1453.898" width="45.765" height="389.135"/></element>
+		<element ref="slider_cap"><bounds x="8811.876" y="1598.865" width="119.571" height="99.466"/></element>
+		<element ref="rule"><bounds x="9128.528" y="1496.634" width="23.808" height="5"/></element>
+		<element ref="rule"><bounds x="9128.528" y="1527.527" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="9128.528" y="1557.419" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="9128.528" y="1587.312" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="9128.528" y="1617.205" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="9128.528" y="1647.098" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="9128.528" y="1676.99" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="9128.528" y="1706.883" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="9128.528" y="1736.776" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="9128.528" y="1766.669" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="9128.528" y="1795.561" width="23.808" height="5"/></element>
+		<element ref="slot"><bounds x="9028.004" y="1453.898" width="45.765" height="389.135"/></element>
+		<element ref="slider_cap"><bounds x="8991.101" y="1598.865" width="119.571" height="99.466"/></element>
+		<element ref="rule"><bounds x="9307.752" y="1496.634" width="23.808" height="5"/></element>
+		<element ref="rule"><bounds x="9307.752" y="1527.527" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="9307.752" y="1557.419" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="9307.752" y="1587.312" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="9307.752" y="1617.205" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="9307.752" y="1647.098" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="9307.752" y="1676.99" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="9307.752" y="1706.883" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="9307.752" y="1736.776" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="9307.752" y="1766.669" width="23.808" height="3"/></element>
+		<element ref="rule"><bounds x="9307.752" y="1795.561" width="23.808" height="5"/></element>
+		<element ref="slot"><bounds x="9207.228" y="1453.898" width="45.765" height="389.135"/></element>
+		<element ref="slider_cap"><bounds x="9170.325" y="1598.865" width="119.571" height="99.466"/></element>
+		<element ref="slot"><bounds x="9386.452" y="1453.898" width="45.765" height="389.135"/></element>
+		<element ref="slider_cap"><bounds x="9349.549" y="1598.865" width="119.571" height="99.466"/></element>
+	</view>
+
+</mamelayout>
