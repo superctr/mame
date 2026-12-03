@@ -198,6 +198,11 @@ constexpr u8 XT_POWERON_SWITCHES[8][8] =
 constexpr u8 VARIOS_POWERON_SWITCHES[8][8] =
 {
 	{ },
+	{ 0x01, 0x01 },
+	{ 0x11, 0x01 },
+	{ 0x09, 0x01 },
+	{ 0x03 },
+	{ 0x02, 0x02 },
 };
 
 constexpr u8 KEY_SPEED[4][2] =
@@ -250,7 +255,7 @@ protected:
 	void esp_w(offs_t offset, u8 data);
 
 	virtual void sub_w(u8 data);
-	void sub_message(const u8 *message);
+	virtual void sub_message(const u8 *message);
 	void sub_send(u8 b0, u8 b1, u8 b2, u8 b3);
 	u8 sub_switch_row(int row) const;
 	virtual u16 sub_analog(int number) const;
@@ -404,6 +409,7 @@ protected:
 
 	virtual u64 porta_r() override;
 	virtual void porta_w(u64 data) override;
+	virtual void sub_message(const u8 *message) override;
 	virtual void sub_led_w(int position, int state) override { m_leds[position] = state; }
 
 private:
@@ -440,6 +446,16 @@ u64 varios_state::porta_r()
 	if (!BIT(m_porta, 15) && !BIT(m_porta, 12) && !machine().side_effects_disabled())
 		data |= u64(BIT(BIT(m_porta, 13) ? m_lcdc->control_r() : m_lcdc->data_r(), 7)) << 8;
 	return data;
+}
+
+void varios_state::sub_message(const u8 *message)
+{
+	if (message[0] == 0xf0 && message[2] == 0x05)
+		for (int row = 0; row < 8; row++)
+			for (int bit = 0; bit < 8; bit++)
+				if (BIT(sub_switch_row(row), bit))
+					sub_send(0x91, row, bit, 0x00);
+	vsynth_base_state::sub_message(message);
 }
 
 void varios_state::porta_w(u64 data)
@@ -1646,7 +1662,15 @@ INPUT_PORTS_END
 
 static INPUT_PORTS_START( varios )
 	PORT_START("SW0")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Menu")
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Exit")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Enter (Value Push)")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Volume Push")
+
 	PORT_START("SW1")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Cursor Left")
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Cursor Right")
+
 	PORT_START("SW2")
 	PORT_START("SW3")
 	PORT_START("SW4")
@@ -1662,6 +1686,13 @@ static INPUT_PORTS_START( varios )
 	PORT_START("TOUCH")
 
 	PORT_START("CONFIG")
+	PORT_CONFNAME(0x70, 0x00, "Held at Power-On")
+	PORT_CONFSETTING(0x00, "Nothing")
+	PORT_CONFSETTING(0x10, "[MENU] [<CURSOR] (Select Program)")
+	PORT_CONFSETTING(0x20, "[MENU] [<CURSOR] [VOLUME] (Flash ROM over USB)")
+	PORT_CONFSETTING(0x30, "[MENU] [<CURSOR] [ENTER] (PC Card over USB)")
+	PORT_CONFSETTING(0x40, "[MENU] [EXIT]")
+	PORT_CONFSETTING(0x50, "[EXIT] [CURSOR>] (EEPROM initialise)")
 INPUT_PORTS_END
 
 
