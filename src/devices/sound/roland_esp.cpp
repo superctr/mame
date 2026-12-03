@@ -17,11 +17,14 @@
  *   two slots each (DA(2k+1) from e(4k) and e(4k+2)), silent while 2001 bit 7 is set
  * - host port, eight bits wide: 0000-0fff core 0's program, 1000-1fff core 1's, 2000-2007 the
  *   configuration registers; the fourth byte of a word commits it
+ * - ESP4 (TC223C080): a commit against running cores is served at the frame's end, one a frame,
+ *   and byte 3 bit 7 of the port reads set until it is
  * - DINT0 a level and DINT1 a pulse, set by either core
  * - the debugger's program space: core 0 at 000, core 1 at 400
  *
  * TODO:
- * - the half-rate frame's tail and serial slots, the pause bit, a busy flag on the host port
+ * - the half-rate frame's tail and serial slots, the pause bit
+ * - whether the ESP2 serves its host port as the ESP4 is taken to
  * - the external-memory schedules of 2003 bits 6:5 = 11 and 2005 bit 4
  * - the read register's sub-word states during a transfer
  * - the registers' and memories' power-on state
@@ -44,6 +47,7 @@ roland_esp_device::roland_esp_device(const machine_config &mconfig, const char *
 roland_esp4_device::roland_esp4_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
 	: roland_esp_device(mconfig, ROLAND_ESP4, tag, owner, clock)
 {
+	set_host_deferred(true);
 }
 
 roland_esp_device::roland_esp_device(const machine_config &mconfig, device_type type, const char *tag, device_t *owner, u32 clock)
@@ -60,6 +64,9 @@ roland_esp_device::roland_esp_device(const machine_config &mconfig, device_type 
 	, m_eram_fitted(true)
 	, m_external_sync(false)
 	, m_serial_connected(true)
+	, m_host_deferred(false)
+	, m_pending_head(0)
+	, m_pending_count(0)
 {
 }
 
@@ -184,6 +191,11 @@ void roland_esp_device::device_start()
 	save_item(NAME(m_s->run));
 	save_item(NAME(m_s->conditional));
 	save_item(NAME(m_s->slots));
+	save_item(NAME(m_pending_index));
+	save_item(NAME(m_pending_mode));
+	save_item(NAME(m_pending_bytes));
+	save_item(NAME(m_pending_head));
+	save_item(NAME(m_pending_count));
 }
 
 void roland_esp_device::device_reset()
@@ -210,6 +222,7 @@ void roland_esp_device::device_reset()
 	}
 	std::fill_n(s.reg, 8, 0);
 	std::fill_n(s.staging, 4, 0);
+	m_pending_head = m_pending_count = 0;
 	s.mailbox = 0;
 	s.dint0 = 0;
 	s.irq1_history = s.irq1_request = s.dint1_low = 0;
@@ -413,7 +426,8 @@ u32 roland_esp_device::host_value() const
 
 u8 roland_esp_device::host_r(offs_t offset)
 {
-	return host_value() >> (8 * (offset & 3));
+	const u8 data = host_value() >> (8 * (offset & 3));
+	return m_pending_count && (offset & 3) == 3 ? data | 0x80 : data;
 }
 
 void roland_esp_device::host_w(offs_t offset, u8 data)
@@ -461,14 +475,43 @@ void roland_esp_device::register_w(u32 index, u8 data)
 		eram_configure();
 		break;
 	}
+	if (!decoding())
+		serve(m_pending_count);
 }
 
 void roland_esp_device::commit(u32 index)
 {
+	const state &s = *m_s;
+	if (!m_host_deferred || (!m_pending_count && !decoding()))
+	{
+		apply(index, s.reg[3], s.staging);
+		return;
+	}
+	if (m_pending_count == PENDING)
+		serve(1);
+	const u32 slot = (m_pending_head + m_pending_count++) % PENDING;
+	m_pending_index[slot] = index;
+	m_pending_mode[slot] = s.reg[3];
+	std::copy_n(s.staging, 4, m_pending_bytes[slot]);
+}
+
+void roland_esp_device::serve(u32 count)
+{
+	for (count = std::min(count, m_pending_count); count; count--)
+	{
+		const u32 slot = m_pending_head;
+		m_pending_head = (m_pending_head + 1) % PENDING;
+		m_pending_count--;
+		apply(m_pending_index[slot], m_pending_mode[slot], m_pending_bytes[slot]);
+	}
+}
+
+void roland_esp_device::apply(u32 index, u8 mode, const u8 *b)
+{
 	state &s = *m_s;
 	const u32 core = index & 0x400;
 	const u32 row = index & 0x3ff;
-	const bool both = BIT(s.reg[3], 3);
+	const bool both = BIT(mode, 3);
 	s.host_tail[core >> 10] = row;
 	if (both)
 		s.host_tail[!(core >> 10)] = row;
@@ -484,8 +527,7 @@ void roland_esp_device::commit(u32 index)
 		if (m_recompiler && (both || n == core >> 10) && m_s->words[n][address & 0x3ff] == data)
 			m_recompiler->patched((n << 10) | (address & 0x3ff), fields);
 	};
-	const u8 *const b = s.staging;
-	switch (s.reg[3] & 3)
+	switch (mode & 3)
 	{
 	case 0:
 		put(at(0), b[0] | (b[1] << 8) | (b[2] << 16) | (u32(b[3]) << 24));
@@ -906,6 +948,8 @@ void roland_esp_device::interpret_frame()
 
 void roland_esp_device::run_frame()
 {
+	if (!m_s->cycle)
+		serve(1);
 	if (!m_recompiler || !m_recompiler->run_frame())
 		interpret_frame();
 }

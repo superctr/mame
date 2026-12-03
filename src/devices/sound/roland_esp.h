@@ -52,6 +52,8 @@ protected:
 	virtual void device_reset() override ATTR_COLD;
 	virtual void device_post_load() override ATTR_COLD;
 
+	void set_host_deferred(bool deferred) { m_host_deferred = deferred; }
+
 	// device_execute_interface implementation
 	virtual u32 execute_min_cycles() const noexcept override { return 1; }
 	virtual u32 execute_max_cycles() const noexcept override { return 1; }
@@ -215,6 +217,7 @@ protected:
 
 	static constexpr s16 NO_JUMP = -1;
 	static constexpr s16 NO_TAIL = -1;
+	static constexpr u32 PENDING = 256;
 
 	static s32 narrow(s32 value) { return s32(u32(value) << 8) >> 8; }
 	static s32 accumulator(s32 value) { return s32(u32(value) << 2) >> 2; }
@@ -235,6 +238,9 @@ protected:
 	void word_w(u32 index, u32 data);
 	void register_w(u32 index, u8 data);
 	void commit(u32 index);
+	void apply(u32 index, u8 mode, const u8 *b);
+	bool decoding() const { return clocked() && !BIT(m_s->reg[2], 6) && (m_s->reg[4] & 0xc0); }
+	void serve(u32 count);
 	u32 host_value() const;
 
 	bool clocked() const { return m_external_sync || BIT(m_s->reg[2], 7); }
@@ -285,6 +291,13 @@ protected:
 	bool m_eram_fitted;
 	bool m_external_sync;
 	bool m_serial_connected;
+	bool m_host_deferred;
+
+	u16 m_pending_index[PENDING];
+	u8 m_pending_mode[PENDING];
+	u8 m_pending_bytes[PENDING][4];
+	u32 m_pending_head;
+	u32 m_pending_count;
 
 	u16 m_state_pc;
 	bool m_stepping;
