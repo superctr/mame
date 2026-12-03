@@ -1139,6 +1139,9 @@ public:
 	auto scif_tx_callback() { return m_scif_tx_cb.bind(); }
 	void scif_rx_w(uint8_t data);
 
+	// space attribute and timing control of PCMCIA accesses in areas 5 and 6
+	uint32_t pcmcia_space() const { return m_ptea & 0xf; }
+
 protected:
 	// construction/destruction
 	sh4_base_device(const machine_config &mconfig, device_type type, const char *tag, device_t *owner, uint32_t clock, endianness_t endianness);
