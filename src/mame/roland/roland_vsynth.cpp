@@ -1922,6 +1922,8 @@ void varios_state::varios(machine_config &config)
 	SAMSUNG_K9F5608U0B(config, m_nand);
 	I2C_24C32(config, m_eeprom);
 
+	m_esp->set_external_sync(true);
+
 	screen_device &screen(SCREEN(config, "screen").set_lcd());
 	screen.set_refresh_hz(60);
 	screen.set_size(16 * 6 - 1, 2 * 9 - 1);
