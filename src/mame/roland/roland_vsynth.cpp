@@ -450,6 +450,7 @@ void varios_state::machine_start()
 	save_item(NAME(m_lcd_data));
 	m_usb_ram = std::make_unique<u8[]>(0x10000);
 	std::fill_n(&m_usb_ram[0], 0x10000, 0);
+	put_u16le(&m_usb_ram[0xc0], 0x0100);
 	put_u16le(&m_usb_ram[0xc8], 0x0200);
 	put_u16le(&m_usb_ram[0xca], 0x0300);
 	put_u16le(&m_usb_ram[0xcc], 0x0400);
