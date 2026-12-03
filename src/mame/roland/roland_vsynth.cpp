@@ -80,7 +80,8 @@
     1801ffe0-1801ffff  LCD controller registers
 
     The XT's sub CPU also answers A5 n (analog input n now) with B5 n lo hi;
-    input 11 picks the touch panel's A/D wiring.
+    input 11 picks the touch panel's A/D wiring.  CTRL1-8 and the contrast
+    run 00-7F.
 
     TODO:
     - the sub CPU: its version bytes, the beeper (96), the test mode's
@@ -364,7 +365,7 @@ protected:
 	virtual void machine_start() override ATTR_COLD;
 	virtual void machine_reset() override ATTR_COLD;
 
-	virtual u16 sub_analog(int number) const override { return number == 11 ? 0x3ff : vsynth_base_state::sub_analog(number); }
+	virtual u16 sub_analog(int number) const override;
 	virtual void sub_led_w(int position, int state) override { m_leds[position] = state; }
 
 private:
@@ -737,6 +738,15 @@ u16 vsynth_base_state::sub_analog(int number) const
 	if (!m_analog[number])
 		return 0;
 	return std::min<u32>(m_analog[number]->read(), 100) * 0x3ff / 100;
+}
+
+u16 vsynthxt_state::sub_analog(int number) const
+{
+	if (number == 11)
+		return 0x3ff;
+	if (!m_analog[number])
+		return 0;
+	return std::min<u32>(m_analog[number]->read(), 100) * 0x7f / 100;
 }
 
 u16 vsynth_state::sub_analog(int number) const
