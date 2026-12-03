@@ -61,7 +61,8 @@
     - IC64 M66291GP USB function controller, IC68 AT43301 hub
     - IC69 TUSB3200 USB audio and MIDI, its program in IC70 HN58X2464
     - IC82 XR16L580 UART, 6 MHz
-    - IC37 TC200E06 "PPC", IC40 TC223C080AF-101 ESP4, IC41 M11L416256 DRAM
+    - IC37 TC200E06 "PPC", IC40 TC223C080AF-101 ESP4, IC41 M11L416256 DRAM;
+      the ESP4's clock (x6 of 256 fs) and SYNC come from the TUSB3200
     - PC card slot
     - IVB board: IC19 HD6433061G45 sub CPU (not dumped), 26 switches,
       17 LEDs, CTRL1-8, LCD contrast
@@ -85,11 +86,9 @@
     - the sub CPU: its version bytes, the beeper (96), the test mode's
       requests (A3-A8); the bender's, D Beam's and pedals' resting values;
       the XT's 9B
-    - the PPC's A/D lines (ESP4 words 10-16); which converter each DA line
-      feeds
+    - the PPC's A/D lines (ESP4 words 10-16), so the XT's VC-2 hears no
+      microphone; which converter each DA line feeds
     - USB, PC card; the XT's TUSB3200 (on the UART's other side)
-    - the XT's VC-1 reaches its play screen but stays silent to MIDI;
-      choosing VC-2 restarts the machine into the booter, again and again
 
 ****************************************************************************/
 
@@ -1473,6 +1472,8 @@ void vsynthxt_state::vsynthxt(machine_config &config)
 
 	TOSHIBA_TC58DVM92A1(config, m_nand);
 	I2C_24C08(config, m_eeprom);
+
+	m_esp->set_external_sync(true);
 
 	NS16550(config, m_uart, 6_MHz_XTAL);
 	m_uart->out_int_callback().set_inputline(m_maincpu, SH4_IRL2);
