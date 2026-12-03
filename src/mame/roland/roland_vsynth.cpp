@@ -137,6 +137,7 @@
 #define LOG_ESP     (1U << 8)
 #define LOG_LCD     (1U << 9)
 #define LOG_CARD    (1U << 10)
+#define LOG_TUSB    (1U << 11)
 
 #define VERBOSE (0)
 #include "logmacro.h"
@@ -681,6 +682,8 @@ void vsynthxt_state::uart_w(offs_t offset, u8 data)
 	// the XR16L580 raises THRE when IER's ETBEI is set, not again when the same IER is rewritten
 	if (offset == 1 && !BIT(m_uart->ins8250_r(3), 7) && m_uart->ins8250_r(1) == data)
 		return;
+	if (offset == 0 && !BIT(m_uart->ins8250_r(3), 7))
+		LOGMASKED(LOG_TUSB, "%s: to the TUSB3200 %02x\n", machine().describe_context(), data);
 	m_uart->ins8250_w(offset, data);
 }
 
