@@ -9,6 +9,7 @@
     - the arithmetic widths and rounding are provisional
     - the key mask, which holds a channel's ramps in giulioz's reading
     - the command's bits 15-5, the four zero pairs, and the readback's layout
+    - the summing modes and the bus latch are giulioz's reading, unmeasured here
 
 ***************************************************************************/
 
@@ -52,6 +53,8 @@ void roland_tvf_device::device_start()
 	}
 	save_item(STRUCT_MEMBER(m_voices, low));
 	save_item(STRUCT_MEMBER(m_voices, band));
+	save_item(NAME(m_result));
+	save_item(NAME(m_bus));
 }
 
 void roland_tvf_device::device_clock_changed()
@@ -64,6 +67,8 @@ void roland_tvf_device::device_reset()
 	std::fill(std::begin(m_regs), std::end(m_regs), 0);
 	for (voice &v : m_voices)
 		v = voice();
+	m_result = 0;
+	m_bus = 0;
 }
 
 u16 roland_tvf_device::read(offs_t offset)
@@ -85,9 +90,14 @@ void roland_tvf_device::write(offs_t offset, u16 data)
 
 	switch (word)
 	{
+	case VOICES_IN_USE:
+	case SUMMING:
+		m_stream->update();
+		m_regs[word] = data;
+		return;
+
 	case KEY_HIGH:
 	case KEY_LOW:
-	case VOICES_IN_USE:
 	case COMMAND:
 	case SELECT:
 	case READBACK_SELECT:
@@ -213,45 +223,102 @@ s32 roland_tvf_device::filter(voice &v, s64 sample) const
 	}
 }
 
-std::pair<s32, s32> roland_tvf_device::pair(int n, s32 first, s32 second)
+bool roland_tvf_device::keeps_sum(int n) const
+{
+	switch (m_regs[SUMMING] & 7)
+	{
+	case 0: return false;
+	case 1: return BIT(n, 0);
+	case 2: return n & 3;
+	case 3: return n & 7;
+	case 4: return n;
+	default: return true;
+	}
+}
+
+bool roland_tvf_device::emits(int n) const
+{
+	switch (m_regs[SUMMING] & 7)
+	{
+	case 0: return true;
+	case 1: return BIT(n, 0);
+	case 2: return (n & 3) == 3;
+	case 3: return (n & 7) == 7;
+	case 4: return n == VOICES - 1;
+	default: return false;
+	}
+}
+
+void roland_tvf_device::pair(int n, s32 first, s32 second, s32 &out_first, s32 &out_second)
 {
 	voice &a = m_voices[n];
 	voice &b = m_voices[n + 1];
 	service(a);
 	service(b);
 
-	switch (structure_of(a))
+	const s32 previous = m_result;
+	const int structure = structure_of(a);
+	s32 result_a = 0;
+	s32 result_b;
+	switch (structure)
 	{
 	case PAIR_SUM_THEN_FILTERS:
-		return { 0, amplify(b, filter(b, filter(a, s64(first) + second))) };
+		result_b = amplify(b, filter(b, filter(a, s64(first) + second)));
+		break;
 
 	case PAIR_RING_THEN_FILTERS:
 	{
 		const s64 ring = rounded_shift(8 * s64(amplify(a, first)) * second, SAMPLE_FRACTION_BITS) + (mixes_second(a) ? second : 0);
-		return { 0, amplify(b, filter(b, filter(a, ring))) };
+		result_b = amplify(b, filter(b, filter(a, ring)));
+		break;
 	}
 
 	case PAIR_FILTERS_THEN_RING:
 	{
 		const s32 filtered = filter(b, second);
 		const s64 ring = rounded_shift(8 * s64(amplify(a, filter(a, first))) * filtered, SAMPLE_FRACTION_BITS) + (mixes_second(a) ? filtered : 0);
-		return { 0, amplify(b, ring) };
+		result_b = amplify(b, ring);
+		break;
 	}
 
 	default:
-		return { amplify(a, filter(a, first)), amplify(b, filter(b, second)) };
+		result_a = amplify(a, filter(a, first));
+		if (keeps_sum(n))
+			result_a = saturate(s64(result_a) + previous);
+		result_b = amplify(b, filter(b, second));
+		break;
 	}
+
+	s32 carry;
+	if (structure == PAIR_INDEPENDENT)
+		carry = keeps_sum(n + 1) ? result_a : 0;
+	else
+		carry = ((m_regs[SUMMING] & 7) == 0 ? n == 0 : keeps_sum(n)) ? previous : 0;
+	result_b = saturate(s64(result_b) + carry);
+	m_result = result_b;
+
+	if (structure == PAIR_INDEPENDENT && emits(n))
+		m_bus = result_a;
+	out_first = m_bus;
+	if (emits(n + 1))
+		m_bus = result_b;
+	out_second = m_bus;
 }
 
 void roland_tvf_device::sound_stream_update(sound_stream &stream)
 {
+	const int last = m_regs[VOICES_IN_USE] & (VOICES - 1);
 	for (int i = 0; i < stream.samples(); i++)
 	{
 		for (int n = 0; n < VOICES; n += 2)
 		{
-			const s32 input_a = s32(std::clamp(stream.get(n, i), -1.0f, 1.0f) * SAMPLE_ONE);
-			const s32 input_b = s32(std::clamp(stream.get(n + 1, i), -1.0f, 1.0f) * SAMPLE_ONE);
-			const auto [first, second] = pair(n, input_a, input_b);
+			s32 first = 0, second = 0;
+			if (n <= last)
+			{
+				const s32 input_a = s32(std::clamp(stream.get(n, i), -1.0f, 1.0f) * SAMPLE_ONE);
+				const s32 input_b = s32(std::clamp(stream.get(n + 1, i), -1.0f, 1.0f) * SAMPLE_ONE);
+				pair(n, input_a, input_b, first, second);
+			}
 			stream.put_int(n, i, first, SAMPLE_ONE);
 			stream.put_int(n + 1, i, second, SAMPLE_ONE);
 		}

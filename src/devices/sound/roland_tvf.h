@@ -6,7 +6,6 @@
 #pragma once
 
 #include <algorithm>
-#include <utility>
 
 class roland_tvf_device : public device_t, public device_sound_interface
 {
@@ -23,7 +22,7 @@ public:
 	{
 		READBACK_LOW = 0x00, READBACK_HIGH = 0x01, STATE_A = 0x02, STATE_B = 0x03, DAMPING = 0x04, FLAGS = 0x05,
 		STATE_C = 0x06, STATE_D = 0x07,
-		KEY_HIGH = 0x08, KEY_LOW = 0x09, VOICES_IN_USE = 0x0a, COMMAND = 0x0c,
+		KEY_HIGH = 0x08, KEY_LOW = 0x09, VOICES_IN_USE = 0x0a, SUMMING = 0x0b, COMMAND = 0x0c,
 		CUTOFF_INITIAL = 0x10, STATE_E = 0x12, STATE_F = 0x13, CUTOFF = 0x18, AMPLITUDE = 0x1a,
 		SELECT = 0x20, READBACK_SELECT = 0x24,
 		WORDS = 0x40
@@ -79,12 +78,16 @@ private:
 	int mode_of(const voice &v) const { return (v.regs[FLAGS] >> 9) & 3; }
 	int structure_of(const voice &v) const { return (v.regs[FLAGS] >> 11) & 3; }
 	bool mixes_second(const voice &v) const { return BIT(v.regs[FLAGS], 8); }
-	std::pair<s32, s32> pair(int n, s32 first, s32 second);
+	bool keeps_sum(int n) const;
+	bool emits(int n) const;
+	void pair(int n, s32 first, s32 second, s32 &out_first, s32 &out_second);
 
 	sound_stream *m_stream;
 
 	u16 m_regs[WORDS];
 	voice m_voices[VOICES];
+	s32 m_result;
+	s32 m_bus;
 };
 
 DECLARE_DEVICE_TYPE(ROLAND_TVF, roland_tvf_device)
