@@ -1952,6 +1952,18 @@ ROM_START( vsynth )
 	ROM_LOAD( "hd6433061g45.ic2", 0x00000, 0x18000, NO_DUMP )
 ROM_END
 
+// the 2.00 program with version 1's factory waves and patches, from Roland's version 1 compatibility update
+ROM_START( vsynthv1 )
+	ROM_REGION16_LE( 0x400000, "flash", 0 )
+	ROM_LOAD( "v-synth_2.00.ic21", 0x000000, 0x400000, CRC(b7d681c7) SHA1(213eaa993809ef1fbc73f45033163d763dac759f) )
+
+	ROM_REGION( 0x2100000, "nand", 0 )
+	ROM_LOAD( "k9f5608u0b.ic509", 0x000000, 0x2100000, CRC(2b1c228f) SHA1(f0d22dc056ea2c7c1c129099f93a939afec15a51) )
+
+	ROM_REGION( 0x18000, "subcpu", 0 )
+	ROM_LOAD( "hd6433061g45.ic2", 0x00000, 0x18000, NO_DUMP )
+ROM_END
+
 ROM_START( vsynthxt )
 	ROM_REGION64_LE( 0x800000, "flash", 0 )
 	ROM_LOAD( "v-synth_xt_2.02.ic39", 0x000000, 0x800000, CRC(4dc59baa) SHA1(734d8b486c9efb0dafc67e5d08fee52985463290) )
@@ -1975,5 +1987,6 @@ ROM_END
 
 
 SYST( 2003, vsynth,   0,      0, vsynth_state::vsynth,     vsynth,   vsynth_state,   empty_init, "Roland", "V-Synth",    0 )
+SYST( 2005, vsynthv1, vsynth, 0, vsynth_state::vsynth,     vsynth,   vsynth_state,   empty_init, "Roland", "V-Synth (version 1 waves)", 0 )
 SYST( 2003, varios,   0,      0, varios_state::varios,     varios,   varios_state,   empty_init, "Roland", "VariOS",     MACHINE_NOT_WORKING )
 SYST( 2005, vsynthxt, 0,      0, vsynthxt_state::vsynthxt, vsynthxt, vsynthxt_state, empty_init, "Roland", "V-Synth XT", 0 )
