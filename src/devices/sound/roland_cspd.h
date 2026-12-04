@@ -15,13 +15,10 @@ public:
 		u8 store, opcode, scale, bit18, eram_start, eram_nib;
 		bool jump() const { return (store == 2 || store == 3) && ((offset >= 0x172 && offset <= 0x177) || (offset >= 0x17a && offset <= 0x17f)); }
 	};
-	roland_csp_disassembler(u32 delay_slots = 1) : m_delay_slots(delay_slots) { }
+	static constexpr u32 DELAY_SLOTS = 2;
 	static instruction decode(u32 word);
 	virtual u32 opcode_alignment() const override { return 1; }
 	virtual offs_t disassemble(std::ostream &stream, offs_t pc, const data_buffer &opcodes, const data_buffer &params) override;
-
-private:
-	u32 m_delay_slots;
 };
 
 #endif
