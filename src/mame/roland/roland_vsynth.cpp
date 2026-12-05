@@ -906,7 +906,7 @@ void vsynth_state::lcd_palette(palette_device &palette) const
 {
 	for (int i = 0; i < m66273_device::LEVELS; i++)
 	{
-		const int level = 0xff * (m66273_device::LEVELS - 1 - i) / (m66273_device::LEVELS - 1);
+		const int level = 0xff * i / (m66273_device::LEVELS - 1);
 		palette.set_pen_color(i, rgb_t(level, level, level));
 	}
 }
