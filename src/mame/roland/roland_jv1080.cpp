@@ -56,6 +56,7 @@
 #include "speaker.h"
 
 #include "roland_jv1080.lh"
+#include "roland_jv2080.lh"
 
 
 namespace {
@@ -586,6 +587,8 @@ void roland_jv2080_state::jv2080(machine_config &config)
 	m_xp->add_route(3, "output1", 1.0, 1);
 	m_xp->add_route(4, "output2", 1.0, 0);
 	m_xp->add_route(5, "output2", 1.0, 1);
+
+	config.set_default_layout(layout_roland_jv2080);
 }
 
 

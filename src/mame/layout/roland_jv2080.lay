@@ -1,0 +1,273 @@
+<?xml version="1.0"?>
+<!--
+license:CC0-1.0
+copyright-holders:superctr
+
+The JV-2080 front panel.  The display is the 320 x 80 dot module behind its cover; the
+twenty-three lamps are led<6 * row + bit> of the four lamp rows, one in every key of the
+right-hand block but SHIFT and UNDO and one in UTILITY; the MIDI MESSAGE lamp is led24.
+The volume knob and the dial push: PHRASE PREVIEW and the sound list.
+Coordinates are tenths of a millimetre on the 482 x 88.1 mm plate.
+-->
+<mamelayout version="2">
+
+	<element name="panel"><rect><color red="0.114" green="0.118" blue="0.133"/></rect></element>
+	<element name="hole"><rect><color red="0.149" green="0.149" blue="0.165"/></rect></element>
+	<element name="label_jv_2080"><text string="JV-2080" align="1"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="label_64_voice"><text string="64 VOICE" align="1"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="label_synthesizer_module"><text string="SYNTHESIZER MODULE" align="1"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="label_3_efx_8_expansion"><text string="3× EFX 8× EXPANSION" align="1"><color red="0.953" green="0.604" blue="0.196"/></text></element>
+	<element name="label_volume"><text string="VOLUME"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="knob"><disk><color red="0.055" green="0.055" blue="0.063"/></disk><disk><bounds x="0.1" y="0.1" width="0.8" height="0.8"/><color red="0.165" green="0.165" blue="0.180"/></disk><disk><bounds x="0.2" y="0.2" width="0.12" height="0.12"/><color red="0.925" green="0.925" blue="0.925"/></disk></element>
+	<element name="label_min"><text string="MIN"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_max"><text string="MAX"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_phrase_preview"><text string="PHRASE PREVIEW"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_push"><text string="(PUSH)"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="bezel"><rect><color red="0.055" green="0.059" blue="0.067"/></rect></element>
+	<element name="glass"><rect><color red="0.173" green="0.204" blue="0.169"/></rect></element>
+	<element name="label_phones"><text string="PHONES"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="jack"><disk><color red="0.769" green="0.773" blue="0.761"/></disk><disk><bounds x="0.19" y="0.19" width="0.62" height="0.62"/><color red="0.102" green="0.102" blue="0.118"/></disk><disk><bounds x="0.32" y="0.32" width="0.36" height="0.36"/><color red="0.020" green="0.020" blue="0.020"/></disk></element>
+	<element name="label_utility"><text string="UTILITY"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="key" defstate="0"><rect><color red="0.271" green="0.278" blue="0.302"/></rect><rect state="0"><bounds x="0.02" y="0.05" width="0.96" height="0.9"/><color red="0.071" green="0.075" blue="0.086"/></rect><rect state="1"><bounds x="0.02" y="0.05" width="0.96" height="0.9"/><color red="0.204" green="0.212" blue="0.235"/></rect></element>
+	<element name="win_red" defstate="0"><rect state="0"><color red="0.078" green="0.075" blue="0.078"/></rect><rect state="1"><color red="1.000" green="0.231" blue="0.165"/></rect></element>
+	<element name="label_f1"><text string="F1"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_f2"><text string="F2"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_f3"><text string="F3"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_f4"><text string="F4"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_f5"><text string="F5"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_f6"><text string="F6"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_exit"><text string="EXIT"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="rule"><rect><color red="0.914" green="0.914" blue="0.898"/></rect></element>
+	<element name="label_rom_play"><text string="ROM PLAY"><color red="0.639" green="0.639" blue="0.624"/></text></element>
+	<element name="label_value"><text string="VALUE"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="dial"><disk><color red="0.047" green="0.047" blue="0.055"/></disk><disk><bounds x="0.09" y="0.09" width="0.82" height="0.82"/><color red="0.137" green="0.137" blue="0.149"/></disk></element>
+	<element name="label_sound_list"><text string="SOUND LIST"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_dec"><text string="DEC"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_inc"><text string="INC"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_mark"><text string="▲"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_mark_2"><text string="&lt;"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_mark_3"><text string="&gt;"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_mark_4"><text string="▼"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_perform"><text string="PERFORM"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="label_patch"><text string="PATCH"><color red="0.953" green="0.604" blue="0.196"/></text></element>
+	<element name="label_rhythm"><text string="RHYTHM"><color red="0.953" green="0.604" blue="0.196"/></text></element>
+	<element name="label_system"><text string="SYSTEM"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_gm"><text string="GM"><color red="0.639" green="0.639" blue="0.624"/></text></element>
+	<element name="label_effects_on_off"><text string="EFFECTS ON/OFF"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_shift"><text string="SHIFT"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_undo"><text string="UNDO"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_efx"><text string="EFX"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_chorus"><text string="CHORUS"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_reverb"><text string="REVERB"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_user"><text string="USER"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_card"><text string="CARD"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_preset"><text string="PRESET"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_exp"><text string="EXP"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_category"><text string="CATEGORY"><color red="0.953" green="0.604" blue="0.196"/></text></element>
+	<element name="label_tone_switch"><text string="TONE SWITCH"><color red="0.953" green="0.604" blue="0.196"/></text></element>
+	<element name="rule_orange"><rect><color red="0.953" green="0.604" blue="0.196"/></rect></element>
+	<element name="label_1"><text string="1"><color red="0.953" green="0.604" blue="0.196"/></text></element>
+	<element name="label_2"><text string="2"><color red="0.953" green="0.604" blue="0.196"/></text></element>
+	<element name="label_3"><text string="3"><color red="0.953" green="0.604" blue="0.196"/></text></element>
+	<element name="label_4"><text string="4"><color red="0.953" green="0.604" blue="0.196"/></text></element>
+	<element name="label_1_8"><text string="1-8"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="label_9_16"><text string="9-16"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="label_a"><text string="A"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_1_9"><text string="1/9"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="label_b"><text string="B"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_2_10"><text string="2/10"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="label_c"><text string="C"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_3_11"><text string="3/11"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="label_d"><text string="D"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_4_12"><text string="4/12"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="label_gm_patch"><text string="(GM PATCH)"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_tone_select"><text string="TONE SELECT"><color red="0.953" green="0.604" blue="0.196"/></text></element>
+	<element name="label_rx"><text string="RX"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_e"><text string="E"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_5_13"><text string="5/13"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="label_f"><text string="F"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_6_14"><text string="6/14"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="label_g"><text string="G"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_7_15"><text string="7/15"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="label_h"><text string="H"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="label_8_16"><text string="8/16"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="label_part_select"><text string="PART SELECT"><color red="0.361" green="0.714" blue="0.933"/></text></element>
+	<element name="rule_blue"><rect><color red="0.361" green="0.714" blue="0.933"/></rect></element>
+	<element name="label_data"><text string="DATA"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="recess"><rect><color red="0.082" green="0.082" blue="0.090"/></rect></element>
+	<element name="mouth"><rect><color red="0.020" green="0.020" blue="0.024"/></rect></element>
+	<element name="label_midi_message"><text string="MIDI MESSAGE"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+	<element name="bar_green" defstate="0"><rect state="0"><color red="0.102" green="0.165" blue="0.102"/></rect><rect state="1"><color red="0.298" green="1.000" blue="0.361"/></rect></element>
+	<element name="label_power"><text string="POWER"><color red="0.914" green="0.914" blue="0.898"/></text></element>
+
+	<view name="Front Panel">
+		<bounds x="0" y="0" width="4820" height="881"/>
+		<element ref="panel"><bounds x="0" y="0" width="4820" height="881"/></element>
+		<element ref="hole"><bounds x="29.5" y="27" width="110" height="65"/></element>
+		<element ref="hole"><bounds x="29.5" y="789" width="110" height="65"/></element>
+		<element ref="hole"><bounds x="4680.5" y="27" width="110" height="65"/></element>
+		<element ref="hole"><bounds x="4680.5" y="789" width="110" height="65"/></element>
+		<element ref="label_jv_2080"><bounds x="597" y="39.5" width="382.5" height="71.5"/></element>
+		<element ref="label_64_voice"><bounds x="1055" y="42.92" width="189.2" height="31.46"/></element>
+		<element ref="label_synthesizer_module"><bounds x="1055" y="70.42" width="398.2" height="31.46"/></element>
+		<element ref="label_3_efx_8_expansion"><bounds x="1687" y="60.8" width="571.5" height="42.9"/></element>
+		<element ref="label_volume"><bounds x="439.55" y="187.06" width="140.7" height="30.03"/></element>
+		<element ref="knob" inputtag="PORTB" inputmask="0x02"><bounds x="452" y="242.5" width="116" height="116"/></element>
+		<element ref="label_min"><bounds x="416.95" y="372.76" width="61.6" height="22.88"/></element>
+		<element ref="label_max"><bounds x="547.5" y="372.76" width="61.6" height="22.88"/></element>
+		<element ref="label_phrase_preview"><bounds x="381.2" y="397.78" width="257.4" height="25.74"/></element>
+		<element ref="label_push"><bounds x="449.55" y="421.48" width="120.6" height="25.74"/></element>
+		<element ref="bezel"><bounds x="693" y="129" width="1624.5" height="458"/></element>
+		<element ref="glass"><bounds x="870" y="189" width="1270" height="335"/></element>
+		<screen index="0"><bounds x="870" y="197.75" width="1270" height="317.5"/></screen>
+		<element ref="label_phones"><bounds x="439.95" y="522.46" width="140.7" height="30.03"/></element>
+		<element ref="jack"><bounds x="459.5" y="566.5" width="100" height="100"/></element>
+		<element ref="label_utility"><bounds x="699.65" y="701.98" width="137.7" height="25.74"/></element>
+		<element ref="key" inputtag="SW4" inputmask="0x01"><bounds x="694.5" y="733" width="148" height="47"/></element>
+		<element name="led12" ref="win_red"><bounds x="752.5" y="739" width="32" height="11"/></element>
+		<element ref="label_f1"><bounds x="952.4" y="701.98" width="52.2" height="25.74"/></element>
+		<element ref="key" inputtag="SW4" inputmask="0x02"><bounds x="904.5" y="733" width="148" height="47"/></element>
+		<element ref="label_f2"><bounds x="1162.4" y="701.98" width="52.2" height="25.74"/></element>
+		<element ref="key" inputtag="SW3" inputmask="0x02"><bounds x="1114.5" y="733" width="148" height="47"/></element>
+		<element ref="label_f3"><bounds x="1372.4" y="701.98" width="52.2" height="25.74"/></element>
+		<element ref="key" inputtag="SW3" inputmask="0x01"><bounds x="1324.5" y="733" width="148" height="47"/></element>
+		<element ref="label_f4"><bounds x="1582.4" y="701.98" width="52.2" height="25.74"/></element>
+		<element ref="key" inputtag="SW3" inputmask="0x04"><bounds x="1534.5" y="733" width="148" height="47"/></element>
+		<element ref="label_f5"><bounds x="1792.4" y="701.98" width="52.2" height="25.74"/></element>
+		<element ref="key" inputtag="SW2" inputmask="0x04"><bounds x="1744.5" y="733" width="148" height="47"/></element>
+		<element ref="label_f6"><bounds x="2002.4" y="701.98" width="52.2" height="25.74"/></element>
+		<element ref="key" inputtag="SW2" inputmask="0x01"><bounds x="1954.5" y="733" width="148" height="47"/></element>
+		<element ref="label_exit"><bounds x="2195.3" y="701.98" width="86.4" height="25.74"/></element>
+		<element ref="key" inputtag="SW2" inputmask="0x02"><bounds x="2164.5" y="733" width="148" height="47"/></element>
+		<element ref="rule"><bounds x="2237.5" y="782" width="2" height="16"/></element>
+		<element ref="rule"><bounds x="2238.5" y="797" width="142.5" height="2"/></element>
+		<element ref="rule"><bounds x="2535" y="797" width="139.5" height="2"/></element>
+		<element ref="rule"><bounds x="2673.5" y="780" width="2" height="18"/></element>
+		<element ref="label_rom_play"><bounds x="2381.3" y="785.38" width="154.8" height="25.74"/></element>
+		<element ref="label_value"><bounds x="2448.4" y="96.7" width="115" height="28.6"/></element>
+		<element ref="dial" inputtag="PORTB" inputmask="0x08"><bounds x="2576" y="96" width="260" height="260"/></element>
+		<element ref="label_push"><bounds x="2441.75" y="307.48" width="120.6" height="25.74"/></element>
+		<element ref="label_sound_list"><bounds x="2430.65" y="333.44" width="199.5" height="27.17"/></element>
+		<element ref="label_dec"><bounds x="2501.2" y="446.48" width="69.3" height="25.74"/></element>
+		<element ref="key" inputtag="SW1" inputmask="0x01"><bounds x="2461" y="477.5" width="148" height="46"/></element>
+		<element ref="label_inc"><bounds x="2780.45" y="446.48" width="69.3" height="25.74"/></element>
+		<element ref="key" inputtag="SW1" inputmask="0x04"><bounds x="2741" y="477.5" width="148" height="46"/></element>
+		<element ref="label_mark"><bounds x="2660.85" y="556.04" width="27.3" height="20.02"/></element>
+		<element ref="key" inputtag="SW1" inputmask="0x02"><bounds x="2600.5" y="579.5" width="148" height="46"/></element>
+		<element ref="label_mark_2"><bounds x="2498.1" y="627.24" width="67.2" height="20.02"/></element>
+		<element ref="key" inputtag="SW0" inputmask="0x01"><bounds x="2461" y="655.5" width="148" height="46"/></element>
+		<element ref="label_mark_3"><bounds x="2784.5" y="627.24" width="67.2" height="20.02"/></element>
+		<element ref="key" inputtag="SW0" inputmask="0x04"><bounds x="2740" y="655" width="148" height="46"/></element>
+		<element ref="label_mark_4"><bounds x="2661.15" y="703.74" width="27.3" height="20.02"/></element>
+		<element ref="key" inputtag="SW0" inputmask="0x02"><bounds x="2600.5" y="731" width="148" height="46"/></element>
+		<element ref="label_perform"><bounds x="2973.1" y="95.48" width="137.7" height="25.74"/></element>
+		<element ref="label_patch"><bounds x="3141" y="95.48" width="103.5" height="25.74"/></element>
+		<element ref="label_rhythm"><bounds x="3281.6" y="95.48" width="120.6" height="25.74"/></element>
+		<element ref="label_system"><bounds x="3432" y="95.48" width="120.6" height="25.74"/></element>
+		<element ref="key" inputtag="SW4" inputmask="0x80"><bounds x="2967.5" y="126.5" width="147" height="47"/></element>
+		<element name="led5" ref="win_red"><bounds x="3025" y="132.5" width="32" height="11"/></element>
+		<element ref="key" inputtag="SW3" inputmask="0x80"><bounds x="3117.5" y="126.5" width="147" height="47"/></element>
+		<element name="led4" ref="win_red"><bounds x="3175" y="132.5" width="32" height="11"/></element>
+		<element ref="key" inputtag="SW2" inputmask="0x80"><bounds x="3267.5" y="126.5" width="147" height="47"/></element>
+		<element name="led0" ref="win_red"><bounds x="3325" y="132.5" width="32" height="11"/></element>
+		<element ref="key" inputtag="SW1" inputmask="0x80"><bounds x="3417.5" y="126.5" width="147" height="47"/></element>
+		<element name="led6" ref="win_red"><bounds x="3475" y="132.5" width="32" height="11"/></element>
+		<element ref="rule"><bounds x="2925.5" y="191.5" width="87.5" height="2"/></element>
+		<element ref="rule"><bounds x="2924.5" y="192.5" width="2" height="108"/></element>
+		<element ref="rule"><bounds x="2925.5" y="299.5" width="42" height="2"/></element>
+		<element ref="label_gm"><bounds x="3020.1" y="180.98" width="52.2" height="25.74"/></element>
+		<element ref="label_effects_on_off"><bounds x="3362.3" y="218.48" width="257.4" height="25.74"/></element>
+		<element ref="rule"><bounds x="3271.3" y="235.5" width="96.4" height="2"/></element>
+		<element ref="rule"><bounds x="3614" y="235.5" width="103" height="2"/></element>
+		<element ref="label_shift"><bounds x="2991.1" y="246.48" width="103.5" height="25.74"/></element>
+		<element ref="label_undo"><bounds x="3148.7" y="246.48" width="86.4" height="25.74"/></element>
+		<element ref="label_efx"><bounds x="3307.65" y="246.48" width="69.3" height="25.74"/></element>
+		<element ref="label_chorus"><bounds x="3432.4" y="246.48" width="120.6" height="25.74"/></element>
+		<element ref="label_reverb"><bounds x="3581.5" y="246.48" width="120.6" height="25.74"/></element>
+		<repeat count="3">
+			<param name="key_x" start="2967.5" increment="150"/>
+			<param name="key_port" start="4" increment="-1"/>
+			<element ref="key" inputtag="SW~key_port~" inputmask="0x40"><bounds x="~key_x~" y="277" width="147" height="47"/></element>
+		</repeat>
+		<element name="led3" ref="win_red"><bounds x="3325" y="283" width="32" height="11"/></element>
+		<element ref="key" inputtag="SW1" inputmask="0x40"><bounds x="3417.5" y="277" width="147" height="47"/></element>
+		<element name="led2" ref="win_red"><bounds x="3475" y="283" width="32" height="11"/></element>
+		<element ref="key" inputtag="SW0" inputmask="0x40"><bounds x="3567.5" y="277" width="147" height="47"/></element>
+		<element name="led1" ref="win_red"><bounds x="3625" y="283" width="32" height="11"/></element>
+		<element ref="label_user"><bounds x="2997.9" y="397.48" width="86.4" height="25.74"/></element>
+		<element ref="label_card"><bounds x="3148.3" y="397.48" width="86.4" height="25.74"/></element>
+		<element ref="label_preset"><bounds x="3281.6" y="397.48" width="120.6" height="25.74"/></element>
+		<element ref="label_exp"><bounds x="3458.05" y="397.48" width="69.3" height="25.74"/></element>
+		<element ref="label_category"><bounds x="3564.45" y="397.48" width="154.8" height="25.74"/></element>
+		<repeat count="5">
+			<param name="key_x" start="2967.5" increment="150"/>
+			<param name="key_port" start="4" increment="-1"/>
+			<param name="lamp_x" start="3025" increment="150"/>
+			<param name="lamp_output" start="11" increment="-1"/>
+			<element ref="key" inputtag="SW~key_port~" inputmask="0x20"><bounds x="~key_x~" y="428" width="147" height="47"/></element>
+			<element name="led~lamp_output~" ref="win_red"><bounds x="~lamp_x~" y="434" width="32" height="11"/></element>
+		</repeat>
+		<element ref="label_tone_switch"><bounds x="3161.55" y="520.68" width="206.1" height="25.74"/></element>
+		<element ref="rule_orange"><bounds x="2963.8" y="536.75" width="201.2" height="3.5"/></element>
+		<element ref="rule_orange"><bounds x="3365" y="536.75" width="203.7" height="3.5"/></element>
+		<element ref="label_1"><bounds x="3021.45" y="548.08" width="35.1" height="25.74"/></element>
+		<element ref="label_2"><bounds x="3173.1" y="548.08" width="35.1" height="25.74"/></element>
+		<element ref="label_3"><bounds x="3322.25" y="548.08" width="35.1" height="25.74"/></element>
+		<element ref="label_4"><bounds x="3473.5" y="548.08" width="35.1" height="25.74"/></element>
+		<element ref="label_1_8"><bounds x="3628.7" y="515.58" width="69.3" height="25.74"/></element>
+		<element ref="label_9_16"><bounds x="3622.25" y="543.78" width="86.4" height="25.74"/></element>
+		<repeat count="5">
+			<param name="key_x" start="2967.5" increment="150"/>
+			<param name="key_port" start="4" increment="-1"/>
+			<param name="lamp_x" start="3025" increment="150"/>
+			<param name="lamp_output" start="17" increment="-1"/>
+			<element ref="key" inputtag="SW~key_port~" inputmask="0x10"><bounds x="~key_x~" y="579" width="147" height="47"/></element>
+			<element name="led~lamp_output~" ref="win_red"><bounds x="~lamp_x~" y="585" width="32" height="11"/></element>
+		</repeat>
+		<element ref="label_a"><bounds x="2967.4" y="634.28" width="35.1" height="25.74"/></element>
+		<element ref="label_1_9"><bounds x="3046.6" y="634.28" width="69.3" height="25.74"/></element>
+		<element ref="label_b"><bounds x="3118.2" y="634.28" width="35.1" height="25.74"/></element>
+		<element ref="label_2_10"><bounds x="3180.4" y="634.28" width="86.4" height="25.74"/></element>
+		<element ref="label_c"><bounds x="3267.75" y="634.28" width="35.1" height="25.74"/></element>
+		<element ref="label_3_11"><bounds x="3327.4" y="634.28" width="86.4" height="25.74"/></element>
+		<element ref="label_d"><bounds x="3418.55" y="634.28" width="35.1" height="25.74"/></element>
+		<element ref="label_4_12"><bounds x="3480.35" y="634.28" width="86.4" height="25.74"/></element>
+		<element ref="label_gm_patch"><bounds x="3406.6" y="658.26" width="168" height="22.88"/></element>
+		<element ref="label_tone_select"><bounds x="3161.2" y="671.78" width="206.1" height="25.74"/></element>
+		<element ref="rule_orange"><bounds x="2963" y="687.55" width="208" height="3.5"/></element>
+		<element ref="rule_orange"><bounds x="3357.5" y="687.55" width="210.4" height="3.5"/></element>
+		<element ref="label_1"><bounds x="3021.05" y="698.48" width="35.1" height="25.74"/></element>
+		<element ref="label_2"><bounds x="3172.65" y="698.48" width="35.1" height="25.74"/></element>
+		<element ref="label_3"><bounds x="3321.8" y="698.48" width="35.1" height="25.74"/></element>
+		<element ref="label_4"><bounds x="3473.05" y="698.48" width="35.1" height="25.74"/></element>
+		<element ref="label_rx"><bounds x="3615.7" y="698.28" width="52.2" height="25.74"/></element>
+		<repeat count="5">
+			<param name="key_x" start="2967.5" increment="150"/>
+			<param name="key_port" start="4" increment="-1"/>
+			<param name="lamp_x" start="3025" increment="150"/>
+			<param name="lamp_output" start="23" increment="-1"/>
+			<element ref="key" inputtag="SW~key_port~" inputmask="0x08"><bounds x="~key_x~" y="729.5" width="147" height="47"/></element>
+			<element name="led~lamp_output~" ref="win_red"><bounds x="~lamp_x~" y="735.5" width="32" height="11"/></element>
+		</repeat>
+		<element ref="label_e"><bounds x="2966.55" y="784.48" width="35.1" height="25.74"/></element>
+		<element ref="label_5_13"><bounds x="3029.6" y="784.48" width="86.4" height="25.74"/></element>
+		<element ref="label_f"><bounds x="3117.75" y="784.48" width="35.1" height="25.74"/></element>
+		<element ref="label_6_14"><bounds x="3180" y="784.48" width="86.4" height="25.74"/></element>
+		<element ref="label_g"><bounds x="3266.05" y="784.48" width="35.1" height="25.74"/></element>
+		<element ref="label_7_15"><bounds x="3329.95" y="784.48" width="86.4" height="25.74"/></element>
+		<element ref="label_h"><bounds x="3417.25" y="784.48" width="35.1" height="25.74"/></element>
+		<element ref="label_8_16"><bounds x="3480.35" y="784.48" width="86.4" height="25.74"/></element>
+		<element ref="label_part_select"><bounds x="3157.075" y="811.54" width="217.55" height="27.17"/></element>
+		<element ref="rule_blue"><bounds x="2963.5" y="814.25" width="207.3" height="3.5"/></element>
+		<element ref="rule_blue"><bounds x="3360.9" y="814.25" width="205.3" height="3.5"/></element>
+		<element ref="label_data"><bounds x="4085.3" y="63.98" width="86.4" height="25.74"/></element>
+		<element ref="label_card"><bounds x="4086.15" y="87.88" width="86.4" height="25.74"/></element>
+		<element ref="recess"><bounds x="4011" y="133" width="102" height="610.5"/></element>
+		<element ref="mouth"><bounds x="4051.8" y="151.315" width="22.44" height="573.87"/></element>
+		<element ref="label_midi_message"><bounds x="4242.3" y="247.8" width="248" height="28.6"/></element>
+		<element name="led24" ref="bar_green"><bounds x="4340" y="289" width="52.5" height="15"/></element>
+		<element ref="label_power"><bounds x="4305.925" y="409.76" width="120.75" height="30.03"/></element>
+		<element ref="key"><bounds x="4276" y="449" width="178" height="179"/></element>
+	</view>
+
+</mamelayout>
