@@ -207,8 +207,8 @@ void sh7034_device::peripheral_map(address_map &map)
 	map(0x05fffecd, 0x05fffecd).r(m_sci[1], FUNC(sh_sci_device::rdr_r));
 
 	map(0x05fffee0, 0x05fffee7).r(FUNC(sh7034_device::addr_r));
-	map(0x05fffef8, 0x05fffef8).rw(FUNC(sh7034_device::adcsr_r), FUNC(sh7034_device::adcsr_w));
-	map(0x05fffef9, 0x05fffef9).rw(FUNC(sh7034_device::adcr_r), FUNC(sh7034_device::adcr_w));
+	map(0x05fffee8, 0x05fffee8).mirror(0x10).rw(FUNC(sh7034_device::adcsr_r), FUNC(sh7034_device::adcsr_w));
+	map(0x05fffee9, 0x05fffee9).mirror(0x10).rw(FUNC(sh7034_device::adcr_r), FUNC(sh7034_device::adcr_w));
 
 	map(0x05ffff00, 0x05ffff00).rw(m_itu, FUNC(sh_itu_device::tstr_r), FUNC(sh_itu_device::tstr_w));
 	map(0x05ffff01, 0x05ffff01).rw(m_itu, FUNC(sh_itu_device::tsnc_r), FUNC(sh_itu_device::tsnc_w));
