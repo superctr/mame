@@ -350,7 +350,7 @@ void roland_xp_device::load_latch(offs_t address, offs_t lane)
 		if (BIT(address, 1))
 		{
 			const int c = host_cell(address);
-			m_read_latch = u32(m_iram[c]) & (c >= 128 ? 0x3ffffff : 0xffffff);
+			m_read_latch = u32(m_iram[c]) & ((c >= 128 && 0xc0 + (c & 0x3f) >= ramp_base()) ? 0x3ffffff : 0xffffff);
 		}
 	}
 	else if (address < PRAM_BASE)
@@ -1611,7 +1611,7 @@ void roland_xp_device::dsp_step()
 		}
 		else
 		{
-			d.now = v;
+			d.now = wrap24(v);
 			d.now_valid = 1;
 		}
 	}
