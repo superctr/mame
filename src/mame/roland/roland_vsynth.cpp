@@ -52,8 +52,9 @@
     - from the CPU: F0 reports on/off, A0/A1 version,
       A2 switch rows, 96 beep (tone value: 2, 7 and 2 bits), 97 LEDs (off, on, blinking)
     - to the CPU: B0-B2 replies, 90/91 switches, 92/93 keys, 94 analog
-      inputs (the Time Trip pad raw on 4 across and 5 up, both 0 when let
-      go), 95 the VALUE dial, CB/CC/CD touch panel
+      inputs (the knobs and sliders, 12-39, 00-7F; the Time Trip pad raw
+      on 4 across and 5 up, both 0 when let go), 95 the VALUE dial,
+      CB/CC/CD touch panel
 
     V-Synth XT main board:
     - IC2 HD6417297BP267 (SH7750R), 22.17 MHz x 12, little-endian
@@ -1117,6 +1118,8 @@ u16 vsynth_state::sub_analog(int number) const
 	case 9:
 		return BIT(value, 0) ? 0x3ff : 0;
 	default:
+		if (number >= 12)
+			return std::min<u32>(value, 100) * 0x7f / 100;
 		return vsynth_base_state::sub_analog(number);
 	}
 }
