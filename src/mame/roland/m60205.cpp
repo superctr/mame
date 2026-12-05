@@ -4,12 +4,13 @@
 
     Mitsubishi M60205-0601FP, Roland's SH-bus peripheral gate array.
 
-    Fitted as IC1 on the JV-1080, IC13 on the XP-60 and IC8 on the MT-300.
+    Fitted as IC1 on the JV-1080, IC6 on the JV-2080, IC13 on the XP-60 and
+    IC8 on the MT-300.
     It sits on the CPU bus behind one chip select, subdivides that select
     into twelve of its own, generates wait states, scans a switch matrix and
     an LED matrix, counts a quadrature encoder, and drives an HD44780.  Its
     sixty-four registers are undocumented; what is modelled here is what the
-    JV-1080's firmware uses.
+    JV-1080's and JV-2080's firmware use.
 
 ****************************************************************************/
 
@@ -60,7 +61,7 @@ void m60205_device::device_reset()
 	std::fill(std::begin(m_config), std::end(m_config), 0);
 	std::fill(std::begin(m_led), std::end(m_led), 0);
 	std::fill(std::begin(m_scan_state), std::end(m_scan_state), 0);
-	m_port_out = 0;
+	std::fill(std::begin(m_port_out), std::end(m_port_out), 0);
 	m_encoder_state = 0;
 	m_encoder_delta = 0;
 	m_fifo_head = m_fifo_tail = 0;
@@ -142,14 +143,17 @@ u8 m60205_device::read(offs_t offset)
 	switch (offset)
 	{
 	case 0x00: case 0x01: case 0x02: case 0x03:
+	case 0x04: case 0x05: case 0x06: case 0x07:
 		return m_scan_state[offset];
 
 	case 0x10: case 0x11: case 0x12: case 0x13:
 	case 0x14: case 0x15: case 0x16: case 0x17:
-		return m_led[offset & 7];
+	case 0x18: case 0x19: case 0x1a: case 0x1b:
+	case 0x1c: case 0x1d: case 0x1e: case 0x1f:
+		return m_led[offset & 15];
 
 	case 0x3a:
-		return (m_port_cb[0]() & 0xfe) | (m_port_out & 0x01);
+		return (m_port_cb[0]() & 0xfe) | (m_port_out[0] & 0x01);
 
 	case 0x3b:
 		return m_port_cb[1]();
@@ -209,13 +213,15 @@ void m60205_device::write(offs_t offset, u8 data)
 	{
 	case 0x10: case 0x11: case 0x12: case 0x13:
 	case 0x14: case 0x15: case 0x16: case 0x17:
-		m_led[offset & 7] = data;
-		m_led_cb(offset & 7, data);
+	case 0x18: case 0x19: case 0x1a: case 0x1b:
+	case 0x1c: case 0x1d: case 0x1e: case 0x1f:
+		m_led[offset & 15] = data;
+		m_led_cb(offset & 15, data);
 		break;
 
-	case 0x3a:
-		m_port_out = data;
-		m_port_out_cb(data);
+	case 0x3a: case 0x3b:
+		m_port_out[offset & 1] = data;
+		m_port_out_cb[offset & 1](data);
 		break;
 
 	case 0x38:

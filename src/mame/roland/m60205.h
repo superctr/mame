@@ -17,7 +17,7 @@ public:
 	auto write_led() { return m_led_cb.bind(); }
 	template <u32 N> auto read_scan() { return m_scan_cb[N].bind(); }
 	template <u32 N> auto read_port() { return m_port_cb[N].bind(); }
-	auto write_port() { return m_port_out_cb.bind(); }
+	template <u32 N> auto write_port() { return m_port_out_cb[N].bind(); }
 	auto read_encoder() { return m_encoder_cb.bind(); }
 
 	u8 read(offs_t offset);
@@ -28,7 +28,7 @@ protected:
 	virtual void device_reset() override ATTR_COLD;
 
 private:
-	static constexpr u32 SCAN_LINES = 4;
+	static constexpr u32 SCAN_LINES = 8;
 	static constexpr u32 FIFO_SIZE = 16;
 
 	enum : u8
@@ -54,7 +54,7 @@ private:
 	devcb_write8 m_led_cb;
 	devcb_read8::array<SCAN_LINES> m_scan_cb;
 	devcb_read8::array<2> m_port_cb;
-	devcb_write8 m_port_out_cb;
+	devcb_write8::array<2> m_port_out_cb;
 	devcb_read8 m_encoder_cb;
 
 	emu_timer *m_timer_a;
@@ -64,9 +64,9 @@ private:
 	u16 m_pending;
 	u8 m_int_state;
 	u8 m_config[0x10];
-	u8 m_led[8];
+	u8 m_led[16];
 	u8 m_scan_state[SCAN_LINES];
-	u8 m_port_out;
+	u8 m_port_out[2];
 	u8 m_encoder_state;
 	s16 m_encoder_delta;
 	u8 m_fifo[FIFO_SIZE];
