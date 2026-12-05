@@ -525,6 +525,7 @@ const double XTAL::known_xtals[] = {
 	 61'440'000, // 61.44_MHz_XTAL         Donkey Kong
 	 64'000'000, // 64_MHz_XTAL            BattleToads
 	 64'108'800, // 64.1088_MHz_XTAL       HP Topcat high-res
+	 65'536'000, // 65.536_MHz_XTAL        Roland JV-2080
 	 66'000'000, // 66_MHz_XTAL            Access Virus A
 	 66'666'700, // 66.6667_MHz_XTAL       Later Midway games
 	 67'737'600, // 67.7376_MHz_XTAL       PSX-based h/w, Sony ZN1-2-based

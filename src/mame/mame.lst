@@ -40492,6 +40492,7 @@ jp8080
 
 @source:roland/roland_jv1080.cpp
 jv1080
+jv2080
 
 @source:roland/roland_jv80.cpp
 jv880
