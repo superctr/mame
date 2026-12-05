@@ -52,7 +52,8 @@
     - from the CPU: F0 reports on/off, A0/A1 version,
       A2 switch rows, 96 beep (tone value: 2, 7 and 2 bits), 97 LEDs (off, on, blinking)
     - to the CPU: B0-B2 replies, 90/91 switches, 92/93 keys, 94 analog
-      inputs, 95 the VALUE dial, CB/CC/CD touch panel and Time Trip pad
+      inputs (the Time Trip pad raw on 4 across and 5 up, both 0 when let
+      go), 95 the VALUE dial, CB/CC/CD touch panel
 
     V-Synth XT main board:
     - IC2 HD6417297BP267 (SH7750R), 22.17 MHz x 12, little-endian
@@ -217,6 +218,14 @@ constexpr u8 KEY_SPEED[4][2] =
 
 constexpr u8 KEY_RELEASE_SPEED = 203;
 
+// the Time Trip pad's factory calibration: raw at 5 % in from the left
+// (bottom), its dead zone's middle, 5 % in from the right (top); the
+// program adds 64 to a report
+struct pad_axis { int low, middle, high; };
+constexpr pad_axis PAD_ACROSS = { 160, (456 + 486) / 2, 870 };
+constexpr pad_axis PAD_UP = { 165, (483 + 507) / 2, 881 };
+constexpr int PAD_ADDED = 64;
+
 class vsynth_base_state : public driver_device
 {
 public:
@@ -375,6 +384,7 @@ private:
 
 	u64 flash_r(offs_t offset, u64 mem_mask);
 	void flash_w(offs_t offset, u64 data, u64 mem_mask);
+	static u16 pad_raw(const pad_axis &axis, int place);
 
 	required_device<sharp_lh28f320bf_device> m_flash;
 	required_device<m66273_device> m_lcdc;
@@ -1128,8 +1138,7 @@ void vsynth_state::sub_snapshot()
 	vsynth_base_state::sub_snapshot();
 	m_sub_keys = m_keys[0]->read() | u64(m_keys[1]->read()) << 32;
 	m_sub_pad_on = false;
-	for (int i = 0; i < 2; i++)
-		m_sub_pad_xy[i] = m_pad[i]->read();
+	m_sub_pad_xy[0] = m_sub_pad_xy[1] = 0;
 }
 
 void vsynth_base_state::sub_xy(int path, required_ioport_array<3> &port, bool &on, u16 *xy)
@@ -1202,7 +1211,25 @@ void vsynth_state::sub_scan_more()
 		sub_send(BIT(keys, key) ? 0x93 : 0x92, key, speed & 0x0f, speed >> 4);
 	}
 
-	sub_xy(0x08, m_pad, m_sub_pad_on, m_sub_pad_xy);
+	const bool on = BIT(m_pad[2]->read(), 0);
+	const u16 across = on ? pad_raw(PAD_ACROSS, m_pad[0]->read() & 0x3ff) : 0;
+	const u16 up = on ? pad_raw(PAD_UP, 0x3ff - (m_pad[1]->read() & 0x3ff)) : 0;
+	if (on == m_sub_pad_on && (!on || (across == m_sub_pad_xy[0] && up == m_sub_pad_xy[1])))
+		return;
+	m_sub_pad_on = on;
+	m_sub_pad_xy[0] = across;
+	m_sub_pad_xy[1] = up;
+	sub_send(0x94, 4, across & 0x3f, across >> 6);
+	sub_send(0x94, 5, up & 0x3f, up >> 6);
+}
+
+u16 vsynth_state::pad_raw(const pad_axis &axis, int place)
+{
+	const int edge = 0x3ff / 20, half = 0x3ff / 2;
+	const int raw = place < half
+			? axis.middle - (axis.middle - axis.low) * (half - place) / (half - edge)
+			: axis.middle + (axis.high - axis.middle) * (place - half) / (0x3ff - edge - half);
+	return std::max(raw - PAD_ADDED, 1);
 }
 
 void vsynth_base_state::sub_led(int position)
