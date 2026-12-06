@@ -38,6 +38,7 @@
 
 #include "emu.h"
 
+#include "tc160g22af.h"
 #include "wavecard.h"
 
 #include "bus/midi/midiinport.h"
@@ -64,8 +65,7 @@
 #include "roland_xv3080.lh"
 #include "roland_xv5080.lh"
 
-#define LOG_GA      (1U << 1)
-#define LOG_PORT    (1U << 2)
+#define LOG_PORT    (1U << 1)
 
 #define VERBOSE (0)
 #include "logmacro.h"
@@ -79,37 +79,14 @@ public:
 	void init_waverom() ATTR_COLD;
 
 protected:
-	static constexpr int GA_SOURCE_KEY = 0;
-	static constexpr int GA_SOURCE_ENCODER = 1;
-	static constexpr int GA_SOURCE_SENSING = 7;
-	static constexpr int GA_SOURCE_TICK = 9;
-
-	static constexpr int GA_TICK_HZ = 1000;
-	static constexpr int GA_SENSING_HZ = 10;
-	static constexpr int GA_SCAN_HZ = 120;
-
 	static constexpr int DISPLAY_REQUEST_US = 40;
 	static constexpr int LCDC_REQUEST_NS = 1000;
-
-	static constexpr u8 GA_LEDS = 0x10;
-	static constexpr u8 GA_LCD_COMMAND = 0x38;
-	static constexpr u8 GA_LCD_DATA = 0x39;
-	static constexpr u8 GA_CLOCK = 0x38;
-	static constexpr u8 GA_CARD = 0x39;
-	static constexpr u8 GA_DIRECT_ROW = 0x3a;
-	static constexpr u8 GA_SWITCHES = 0x3b;
-	static constexpr u8 GA_ENABLE_LOW = 0x3e;
-	static constexpr u8 GA_ENABLE_HIGH = 0x3f;
-	static constexpr u8 GA_SOURCE = 0x40;
-	static constexpr u8 GA_ENCODER = 0x42;
-	static constexpr u8 GA_KEY = 0x43;
 
 	xv_state(const machine_config &mconfig, device_type type, const char *tag, int display_channel)
 		: driver_device(mconfig, type, tag)
 		, m_maincpu(*this, "maincpu")
+		, m_ga(*this, "ga")
 		, m_exp(*this, "exp%u", 0U)
-		, m_keys(*this, "KEY%u", 0U)
-		, m_dial(*this, "VALUE")
 		, m_panel(*this, "PANEL")
 		, m_leds(*this, "led%u", 0U)
 		, m_display_channel(display_channel)
@@ -122,42 +99,20 @@ protected:
 	void common(machine_config &config) ATTR_COLD;
 	void common_map(address_map &map) ATTR_COLD;
 
-	u8 ga_r(offs_t offset);
-	virtual void ga_w(offs_t offset, u8 data);
-	virtual u8 ga_switches_r(u8 reg) = 0;
-	void ga_raise(int source);
-	void ga_lower(int source);
-	void ga_update();
-	bool ga_enabled(int source) const;
-	void key_enqueue(u8 code);
-	void key_deliver();
-	TIMER_CALLBACK_MEMBER(ga_scan);
-	TIMER_CALLBACK_MEMBER(ga_tick);
+	void ga_leds_w(offs_t offset, u8 data);
+	virtual u8 ga_switches_r() = 0;
 	TIMER_CALLBACK_MEMBER(display_request);
 	void porte_w(offs_t offset, u16 data, u16 ddr);
 	void lcd_palette(palette_device &palette) const ATTR_COLD;
 
 	required_device<sh7042_device> m_maincpu;
+	required_device<tc160g22af_device> m_ga;
 	required_device_array<roland_srjv80_slot_device, 4> m_exp;
-	required_ioport_array<8> m_keys;
-	required_ioport m_dial;
 	required_ioport m_panel;
 	output_finder<32> m_leds;
 
 	const int m_display_channel;
-	emu_timer *m_ga_scan_timer = nullptr;
-	emu_timer *m_ga_tick_timer = nullptr;
 	emu_timer *m_display_timer = nullptr;
-	u8 m_ga_regs[0x100]{};
-	u16 m_ga_requests = 0;
-	u8 m_ga_key = 0;
-	u8 m_key_fifo[64]{};
-	u8 m_key_head = 0;
-	u8 m_key_tail = 0;
-	bool m_key_busy = false;
-	u8 m_key_state[8]{};
-	u8 m_dial_position = 0;
-	s32 m_encoder = 0;
 };
 
 class xv3080_state : public xv_state
@@ -174,16 +129,13 @@ public:
 	void xv3080(machine_config &config) ATTR_COLD;
 
 protected:
-	virtual void machine_start() override ATTR_COLD;
-	virtual void machine_reset() override ATTR_COLD;
-	virtual void ga_w(offs_t offset, u8 data) override;
-	virtual u8 ga_switches_r(u8 reg) override;
+	virtual u8 ga_switches_r() override;
 
 private:
+	void ga_lcd_w(offs_t offset, u8 data);
 	void xv3080_map(address_map &map) ATTR_COLD;
 	void xp_rom_map(address_map &map) ATTR_COLD;
 
-	TIMER_CALLBACK_MEMBER(ga_sensing);
 	void pump_slave(int state);
 	u32 master_link_r(offs_t strobe);
 	u32 slave_link_r(offs_t strobe);
@@ -191,8 +143,6 @@ private:
 	required_device_array<roland_xp_device, 2> m_xp;
 	required_device_array<roland_srx_slot_device, 2> m_srx;
 	required_device<hd44780_device> m_lcd;
-
-	emu_timer *m_ga_sensing_timer = nullptr;
 };
 
 class xv5080_state : public xv_state
@@ -214,10 +164,10 @@ public:
 protected:
 	virtual void machine_start() override ATTR_COLD;
 	virtual void machine_reset() override ATTR_COLD;
-	virtual void ga_w(offs_t offset, u8 data) override;
-	virtual u8 ga_switches_r(u8 reg) override;
+	virtual u8 ga_switches_r() override;
 
 private:
+	void ga_lp_w(u8 data);
 	static constexpr XTAL XV_CLOCK_44K = 33.8688_MHz_XTAL / 2;
 	static constexpr XTAL XV_CLOCK_48K = 36.864_MHz_XTAL / 2;
 
@@ -249,6 +199,7 @@ private:
 
 	std::unique_ptr<u16 []> m_simm_ram[2];
 	bool m_scsi_drq = false;
+	u8 m_card_lines = 0;
 };
 
 
@@ -259,48 +210,12 @@ void xv_state::init_waverom()
 
 void xv_state::machine_start()
 {
-	m_ga_scan_timer = timer_alloc(FUNC(xv_state::ga_scan), this);
-	m_ga_tick_timer = timer_alloc(FUNC(xv_state::ga_tick), this);
 	m_display_timer = timer_alloc(FUNC(xv_state::display_request), this);
-
-	save_item(NAME(m_ga_regs));
-	save_item(NAME(m_ga_requests));
-	save_item(NAME(m_ga_key));
-	save_item(NAME(m_key_fifo));
-	save_item(NAME(m_key_head));
-	save_item(NAME(m_key_tail));
-	save_item(NAME(m_key_busy));
-	save_item(NAME(m_key_state));
-	save_item(NAME(m_dial_position));
-	save_item(NAME(m_encoder));
 }
 
 void xv_state::machine_reset()
 {
-	std::fill(std::begin(m_ga_regs), std::end(m_ga_regs), 0);
-	std::fill(std::begin(m_key_state), std::end(m_key_state), 0);
-	m_ga_requests = 0;
-	m_ga_key = 0;
-	m_key_head = m_key_tail = 0;
-	m_key_busy = false;
-	m_dial_position = m_dial->read();
-	m_encoder = 0;
-
-	m_ga_scan_timer->adjust(attotime::from_hz(GA_SCAN_HZ), 0, attotime::from_hz(GA_SCAN_HZ));
-	m_ga_tick_timer->adjust(attotime::from_hz(GA_TICK_HZ), 0, attotime::from_hz(GA_TICK_HZ));
 	m_display_timer->adjust(attotime::from_usec(DISPLAY_REQUEST_US), 0, attotime::from_usec(DISPLAY_REQUEST_US));
-}
-
-void xv3080_state::machine_start()
-{
-	xv_state::machine_start();
-	m_ga_sensing_timer = timer_alloc(FUNC(xv3080_state::ga_sensing), this);
-}
-
-void xv3080_state::machine_reset()
-{
-	xv_state::machine_reset();
-	m_ga_sensing_timer->adjust(attotime::from_hz(GA_SENSING_HZ), 0, attotime::from_hz(GA_SENSING_HZ));
 }
 
 void xv5080_state::machine_start()
@@ -313,11 +228,13 @@ void xv5080_state::machine_start()
 		save_pointer(NAME(m_simm_ram[slot]), SIMM_WINDOW, slot);
 	}
 	save_item(NAME(m_scsi_drq));
+	save_item(NAME(m_card_lines));
 }
 
 void xv5080_state::machine_reset()
 {
 	xv_state::machine_reset();
+	m_card_lines = 0;
 	simm_install();
 	for (auto &xv : m_xv)
 		xv->set_unscaled_clock(XV_CLOCK_44K);
@@ -372,14 +289,14 @@ void xv5080_state::scsi_dack()
 
 u8 xv5080_state::card_r()
 {
-	if (BIT(m_ga_regs[GA_CARD], 1))
+	if (BIT(m_card_lines, 1))
 		return 0xff;
 	return m_card->data_r();
 }
 
 void xv5080_state::card_w(u8 data)
 {
-	const u8 lines = m_ga_regs[GA_CARD];
+	const u8 lines = m_card_lines;
 	if (BIT(lines, 1))
 		return;
 	if (BIT(lines, 2))
@@ -404,90 +321,6 @@ u16 xv5080_state::porte_r()
 	return data;
 }
 
-
-bool xv_state::ga_enabled(int source) const
-{
-	switch (source)
-	{
-	case GA_SOURCE_KEY: return BIT(m_ga_regs[GA_ENABLE_LOW], 0);
-	case GA_SOURCE_ENCODER: return BIT(m_ga_regs[GA_ENABLE_LOW], 1);
-	case GA_SOURCE_TICK: return BIT(m_ga_regs[GA_ENABLE_HIGH], 0);
-	case GA_SOURCE_SENSING: return BIT(m_ga_regs[GA_ENABLE_HIGH], 1);
-	default: return true;
-	}
-}
-
-void xv_state::ga_update()
-{
-	m_maincpu->set_input_line(0, m_ga_requests ? ASSERT_LINE : CLEAR_LINE);
-}
-
-void xv_state::ga_raise(int source)
-{
-	if (!ga_enabled(source))
-		return;
-	m_ga_requests |= 1 << source;
-	ga_update();
-}
-
-void xv_state::ga_lower(int source)
-{
-	m_ga_requests &= ~(1 << source);
-	m_maincpu->set_input_line(0, CLEAR_LINE);
-	ga_update();
-}
-
-void xv_state::key_enqueue(u8 code)
-{
-	const u8 next = (m_key_tail + 1) % std::size(m_key_fifo);
-	if (next == m_key_head)
-		return;
-	m_key_fifo[m_key_tail] = code;
-	m_key_tail = next;
-}
-
-void xv_state::key_deliver()
-{
-	if (m_key_busy || m_key_head == m_key_tail)
-		return;
-	m_ga_key = m_key_fifo[m_key_head];
-	m_key_head = (m_key_head + 1) % std::size(m_key_fifo);
-	m_key_busy = true;
-	ga_raise(GA_SOURCE_KEY);
-}
-
-TIMER_CALLBACK_MEMBER(xv_state::ga_scan)
-{
-	const u8 dial = m_dial->read();
-	const s8 moved = s8(dial - m_dial_position);
-	m_dial_position = dial;
-	if (moved != 0)
-	{
-		m_encoder = std::clamp<s32>(m_encoder + moved, -128, 127);
-		ga_raise(GA_SOURCE_ENCODER);
-	}
-
-	for (int row = 0; row < 8; row++)
-	{
-		const u8 now = m_keys[row]->read();
-		const u8 changed = now ^ m_key_state[row];
-		m_key_state[row] = now;
-		for (int column = 0; column < 8; column++)
-			if (BIT(changed, column))
-				key_enqueue((row << 3) | column | (BIT(now, column) ? 0x80 : 0x00));
-	}
-	key_deliver();
-}
-
-TIMER_CALLBACK_MEMBER(xv_state::ga_tick)
-{
-	ga_raise(GA_SOURCE_TICK);
-}
-
-TIMER_CALLBACK_MEMBER(xv3080_state::ga_sensing)
-{
-	ga_raise(GA_SOURCE_SENSING);
-}
 
 void xv_state::porte_w(offs_t offset, u16 data, u16 ddr)
 {
@@ -518,124 +351,49 @@ void xv5080_state::lcdc_taken()
 		m_display_timer->adjust(attotime::from_nsec(LCDC_REQUEST_NS), 0, attotime::from_usec(DISPLAY_REQUEST_US));
 }
 
-u8 xv3080_state::ga_switches_r(u8 reg)
+u8 xv3080_state::ga_switches_r()
 {
 	u8 data = 0xff;
-	if (reg == GA_SWITCHES)
-	{
-		if (!BIT(m_panel->read(), 0))
-			data &= ~0x01;
-		if (!BIT(m_panel->read(), 1))
-			data &= ~0x02;
-	}
+	if (!BIT(m_panel->read(), 0))
+		data &= ~0x01;
+	if (!BIT(m_panel->read(), 1))
+		data &= ~0x02;
 	return data;
 }
 
-u8 xv5080_state::ga_switches_r(u8 reg)
+u8 xv5080_state::ga_switches_r()
 {
 	u8 data = 0xff;
-	if (reg == GA_SWITCHES)
-	{
-		if (!BIT(m_panel->read(), 0))
-			data &= ~0x02;
-		if (!BIT(m_panel->read(), 1))
-			data &= ~0x04;
-	}
+	if (!BIT(m_panel->read(), 0))
+		data &= ~0x02;
+	if (!BIT(m_panel->read(), 1))
+		data &= ~0x04;
 	return data;
 }
 
-u8 xv_state::ga_r(offs_t offset)
+void xv_state::ga_leds_w(offs_t offset, u8 data)
 {
-	const u8 reg = offset & 0xff;
-	u8 data = m_ga_regs[reg];
-	switch (reg)
-	{
-	case GA_SOURCE:
-		data = 0;
-		for (int source = 15; source >= 0; source--)
-			if (BIT(m_ga_requests, source))
-			{
-				data = source;
-				break;
-			}
-		if (!machine().side_effects_disabled())
-			ga_lower(data);
-		break;
-
-	case GA_ENCODER:
-		data = u8(m_encoder);
-		if (!machine().side_effects_disabled())
-			m_encoder = 0;
-		break;
-
-	case GA_KEY:
-		data = m_ga_key;
-		if (!machine().side_effects_disabled())
-		{
-			m_key_busy = false;
-			key_deliver();
-		}
-		break;
-
-	case 0x00: case 0x01: case 0x02: case 0x03:
-	case 0x04: case 0x05: case 0x06: case 0x07:
-		data = m_keys[reg]->read();
-		break;
-
-	case GA_DIRECT_ROW:
-	case GA_SWITCHES:
-		data = ga_switches_r(reg);
-		break;
-
-	default:
-		if (!machine().side_effects_disabled())
-			LOGMASKED(LOG_GA, "%s: gate array read %03x = %02x\n", machine().describe_context(), offset, data);
-		break;
-	}
-	return data;
-}
-
-void xv_state::ga_w(offs_t offset, u8 data)
-{
-	const u8 reg = offset & 0xff;
-	m_ga_regs[reg] = data;
-	switch (reg)
-	{
-	case GA_LEDS + 0:
-	case GA_LEDS + 1:
-	case GA_LEDS + 2:
-	case GA_LEDS + 3:
+	if (offset < 4)
 		for (int i = 0; i < 8; i++)
-			m_leds[(reg - GA_LEDS) * 8 + i] = BIT(data, i);
-		break;
-
-	case GA_ENABLE_LOW:
-	case GA_ENABLE_HIGH:
-		LOGMASKED(LOG_GA, "%s: gate array enables %02x = %02x\n", machine().describe_context(), reg, data);
-		break;
-
-	default:
-		LOGMASKED(LOG_GA, "%s: gate array write %03x = %02x\n", machine().describe_context(), offset, data);
-		break;
-	}
+			m_leds[offset * 8 + i] = BIT(data, i);
 }
 
-void xv3080_state::ga_w(offs_t offset, u8 data)
+void xv3080_state::ga_lcd_w(offs_t offset, u8 data)
 {
-	xv_state::ga_w(offset, data);
-	switch (offset & 0xff)
-	{
-	case GA_LCD_COMMAND: m_lcd->control_w(data); break;
-	case GA_LCD_DATA:    m_lcd->data_w(data);    break;
-	}
+	if (offset)
+		m_lcd->data_w(data);
+	else
+		m_lcd->control_w(data);
 }
 
-void xv5080_state::ga_w(offs_t offset, u8 data)
+// LP0-3 are the SmartMedia's ALE, CE, CLE and DIR, LP4-6 CLKSEL0-2
+void xv5080_state::ga_lp_w(u8 data)
 {
-	xv_state::ga_w(offset, data);
-	if ((offset & 0xff) == GA_CLOCK)
-		for (auto &xv : m_xv)
-			xv->set_unscaled_clock(BIT(data, 0) ? XV_CLOCK_48K : XV_CLOCK_44K);
+	const XTAL clock = BIT(data, 4) ? XV_CLOCK_48K : XV_CLOCK_44K;
+	for (auto &xv : m_xv)
+		if (xv->unscaled_clock() != clock.value())
+			xv->set_unscaled_clock(clock);
+	m_card_lines = data & 0x0f;
 }
 
 
@@ -671,7 +429,7 @@ void xv_state::common_map(address_map &map)
 {
 	map(0x00000000, 0x0003ffff).rom().region("cpurom", 0);
 	map(0x00400000, 0x007fffff).ram();
-	map(0x006c0000, 0x006c0fff).rw(FUNC(xv_state::ga_r), FUNC(xv_state::ga_w));
+	map(0x006c0000, 0x006c00ff).mirror(0x00000f00).rw(m_ga, FUNC(tc160g22af_device::read), FUNC(tc160g22af_device::write));
 	map(0x00800000, 0x0083ffff).mirror(0x003c0000).ram().share("nvram");
 	map(0x00d00000, 0x00efffff).rom().region("progrom", 0);
 }
@@ -884,6 +642,20 @@ void xv_state::common(machine_config &config)
 	m_maincpu->read_adc<6>().set_constant(0x266);
 	m_maincpu->read_adc<7>().set_constant(0x266);
 
+	TC160G22AF(config, m_ga);
+	m_ga->int_callback().set_inputline(m_maincpu, 0);
+	m_ga->read_row<0>().set_ioport("KEY0");
+	m_ga->read_row<1>().set_ioport("KEY1");
+	m_ga->read_row<2>().set_ioport("KEY2");
+	m_ga->read_row<3>().set_ioport("KEY3");
+	m_ga->read_row<4>().set_ioport("KEY4");
+	m_ga->read_row<5>().set_ioport("KEY5");
+	m_ga->read_row<6>().set_ioport("KEY6");
+	m_ga->read_row<7>().set_ioport("KEY7");
+	m_ga->read_encoder().set_ioport("VALUE");
+	m_ga->read_port<1>().set(FUNC(xv_state::ga_switches_r));
+	m_ga->write_leds().set(FUNC(xv_state::ga_leds_w));
+
 	midi_port_device &mdin(MIDI_PORT(config, "mdin", midiin_slot, "midiin"));
 	mdin.rxd_handler().set(m_maincpu, FUNC(sh7042_device::sci_rx_w<0>));
 	midi_port_device &mdout(MIDI_PORT(config, "mdout", midiout_slot, "midiout"));
@@ -904,6 +676,9 @@ void xv3080_state::xv3080(machine_config &config)
 	SH7042A(config, m_maincpu, 8.25_MHz_XTAL * 4);
 	m_maincpu->set_addrmap(AS_PROGRAM, &xv3080_state::xv3080_map);
 	common(config);
+	m_ga->set_lcd_bus(true);
+	m_ga->write_lcd().set(FUNC(xv3080_state::ga_lcd_w));
+	subdevice<midi_port_device>("mdin")->rxd_handler().append(m_ga, FUNC(tc160g22af_device::midi_in_w));
 
 	for (int slot = 0; slot < 2; slot++)
 		ROLAND_SRX_SLOT(config, m_srx[slot], 0).set_image_names(util::string_format("xp-%c", 'e' + slot), util::string_format("xp-%c", 'e' + slot)).set_open(0xffff);
@@ -949,6 +724,7 @@ void xv5080_state::xv5080(machine_config &config)
 	m_maincpu->set_addrmap(AS_PROGRAM, &xv5080_state::xv5080_map);
 	common(config);
 	m_maincpu->read_porte().set(FUNC(xv5080_state::porte_r));
+	m_ga->write_lp().set(FUNC(xv5080_state::ga_lp_w));
 
 	midi_port_device &mdin2(MIDI_PORT(config, "mdin2", midiin_slot, "midiin"));
 	mdin2.rxd_handler().set(m_maincpu, FUNC(sh7042_device::sci_rx_w<1>));
