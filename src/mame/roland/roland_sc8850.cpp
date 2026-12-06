@@ -60,6 +60,7 @@
 #include "emu.h"
 
 #include "roland_uipc.h"
+#include "tc160g22af.h"
 #include "wavecard.h"
 
 #include "bus/midi/midiinport.h"
@@ -74,8 +75,6 @@
 #include "speaker.h"
 
 #include <algorithm>
-
-#define LOG_GA      (1U << 1)
 
 #define VERBOSE (LOG_GENERAL)
 #include "logmacro.h"
@@ -95,9 +94,8 @@ public:
 		, m_lcdc(*this, "lcdc")
 		, m_computer_sw(*this, "COMPUTER")
 		, m_uipc(*this, "uipc")
+		, m_ga(*this, "ga")
 		, m_panel(*this, "PANEL")
-		, m_keys(*this, "KEY%u", 0U)
-		, m_dial(*this, "VALUE")
 		, m_leds(*this, "led%u", 0U)
 	{
 	}
@@ -120,14 +118,8 @@ private:
 
 	void lcd_palette(palette_device &palette) const ATTR_COLD;
 
-	u8 ga_r(offs_t offset);
-	void ga_w(offs_t offset, u8 data);
-	void ga_raise(u8 source);
-	void ga_present();
-	void ga_lower();
-	TIMER_CALLBACK_MEMBER(ga_scan);
-	TIMER_CALLBACK_MEMBER(ga_tick);
-	TIMER_CALLBACK_MEMBER(ga_sequencer);
+	void ga_int_w(int state);
+	void ga_lamps_w(u8 data);
 	u16 porta_r();
 
 	u16 sc8820_porte_r();
@@ -150,29 +142,11 @@ private:
 	optional_device<sed1330_device> m_lcdc;
 	optional_ioport m_computer_sw;
 	required_device<roland_uipc_device> m_uipc;
+	optional_device<tc160g22af_device> m_ga;
 	optional_ioport m_panel;
-	optional_ioport_array<4> m_keys;
-	optional_ioport m_dial;
 	output_finder<16> m_leds;
 
-	// the voice service tick, timed against the machine's own portamento
-	static constexpr int TICK_HZ = 100;
-	// the sequencer clock, one millisecond
-	static constexpr int SEQUENCER_HZ = 1000;
-
-	emu_timer *m_ga_timer = nullptr;
-	emu_timer *m_ga_tick_timer = nullptr;
-	emu_timer *m_ga_sequencer_timer = nullptr;
-	u16 m_ga_requests = 0;
-	u8 m_ga_regs[0x100]{};
-	u8 m_ga_event = 0;
-	u8 m_ga_source = 0;
-	bool m_ga_pending = false;
-	u8 m_key_state[4]{};
-	u8 m_scan_position = 0;
-	bool m_scan_encoder = false;
-	u8 m_dial_position = 0;
-	s32 m_encoder = 0;
+	int m_ga_int = 0;
 	u16 m_porta = 0xffff;
 	u16 m_porte = 0xffff;
 	u8 m_lamp_rows[3]{};
@@ -193,20 +167,7 @@ void roland_sc8850_state::init_sc8850()
 
 void roland_sc8850_state::machine_start()
 {
-	m_ga_timer = timer_alloc(FUNC(roland_sc8850_state::ga_scan), this);
-	m_ga_tick_timer = timer_alloc(FUNC(roland_sc8850_state::ga_tick), this);
-	m_ga_sequencer_timer = timer_alloc(FUNC(roland_sc8850_state::ga_sequencer), this);
-
-	save_item(NAME(m_ga_regs));
-	save_item(NAME(m_ga_event));
-	save_item(NAME(m_ga_requests));
-	save_item(NAME(m_ga_source));
-	save_item(NAME(m_ga_pending));
-	save_item(NAME(m_key_state));
-	save_item(NAME(m_scan_position));
-	save_item(NAME(m_scan_encoder));
-	save_item(NAME(m_dial_position));
-	save_item(NAME(m_encoder));
+	save_item(NAME(m_ga_int));
 	save_item(NAME(m_porta));
 	save_item(NAME(m_porte));
 	save_item(NAME(m_lamp_rows));
@@ -214,195 +175,37 @@ void roland_sc8850_state::machine_start()
 
 void roland_sc8850_state::machine_reset()
 {
-	std::fill(std::begin(m_ga_regs), std::end(m_ga_regs), 0);
-	std::fill(std::begin(m_key_state), std::end(m_key_state), 0);
-	m_ga_event = 0;
-	m_ga_source = 0;
-	m_ga_pending = false;
-	m_ga_requests = 0;
-	m_scan_position = 0;
-	m_scan_encoder = false;
-	m_dial_position = 0;
-	m_encoder = 0;
 	m_porta = 0xffff;
 	m_porte = 0xffff;
 	std::fill(std::begin(m_lamp_rows), std::end(m_lamp_rows), 0);
-
-	if (m_keys[0].found())
-	{
-		m_ga_timer->adjust(attotime::from_usec(250), 0, attotime::from_usec(250));
-		m_ga_tick_timer->adjust(attotime::from_hz(TICK_HZ), 0, attotime::from_hz(TICK_HZ));
-		m_ga_sequencer_timer->adjust(attotime::from_hz(SEQUENCER_HZ), 0, attotime::from_hz(SEQUENCER_HZ));
-	}
 }
 
 
 //-------------------------------------------------
-//  the TC160G22AF gate array
-//
-//  Sixteen sources share IRQ2 and the line the CPU sees on PA8.  0x40 names
-//  the one that is waiting; the handler the firmware picks out of a table in
-//  DRAM reads that source's own data register, which is what takes the event
-//  and drops the line.  Two of the sixteen are the front panel.
-//
-//  Source 0 is the switches, a four by eight matrix read at 0x43: the row in
-//  bits 6-3, the column in bits 2-0, and bit 7 set when the switch has come
-//  up.  The two column seven positions are not in the matrix and read the
-//  other way round, which the firmware undoes for exactly those two codes.
-//
-//  Source 1 is the value encoder, read at 0x42 as the movement since the
-//  last read, a signed byte.
-//
-//  Source 10 is the voice service tick, and nothing else in the machine wakes
-//  the task that owns the chip's ramps: its handler counts the tick and posts
-//  that task's only event, so without it a note starts and never moves again.
-//  A source with no data register of its own is taken by the read of 0x40.
-//  It steps a portamento by one pitch step, which is what times it: a glide
-//  takes the same number of steps whatever the rate, and three of them against
-//  the machine make it a hundredth of a second.
-//
-//  Source 11 is the sequencer clock, and it is the machine's millisecond: the
-//  phrase player registers a handler on it only while it has something to
-//  play, and steps the phrase by the microseconds its tempo gives each step.
-//  Without it the preview and the demo start and then stand still.
-//
-//  0x3e and 0x3f carry the sixteen interrupt enables, one bit a source, and
-//  the firmware keeps them shadowed at 0x01052cd9 and 0x01052cda; a source
-//  whose bit is clear waits.  0x38 and 0x39 are the sixteen LED drives, active
-//  low and rewritten whenever the panel is redrawn; five are fitted, SOLO and
-//  MUTE in the first byte and EDIT, DRUM and EFFECT in the second.  0x3a
-//  carries two reset or enable bits.  The rest the boot ROM writes once and
-//  neither it nor the firmware reads.
+//  the TC160G22AF gate array: the switches as source 0 and the value
+//  encoder as source 1, the UIPC's two mailbox events as 2 and 3, the MIDI IN
+//  active sensing watchdog as 7, the active sensing send as 8, the voice
+//  service tick as 10 and the sequencer's millisecond as 11.  The five lamps
+//  hang on the LCD port's latches, active low: EDIT, DRUM and EFFECT on LP0-2,
+//  SOLO and MUTE on LP4-5.  The interrupt also reaches PA8, which the boot ROM
+//  polls with the pin taken off IRQ2.
 //-------------------------------------------------
 
-void roland_sc8850_state::ga_raise(u8 source)
+void roland_sc8850_state::ga_int_w(int state)
 {
-	m_ga_requests |= 1 << source;
-	ga_present();
+	m_ga_int = state;
+	m_maincpu->set_input_line(2, state);
 }
 
-void roland_sc8850_state::ga_present()
+void roland_sc8850_state::ga_lamps_w(u8 data)
 {
-	const u16 enabled = m_ga_requests & (m_ga_regs[0x3e] | (m_ga_regs[0x3f] << 8));
-	if (m_ga_pending || !enabled)
-		return;
-
-	for (m_ga_source = 0; !BIT(enabled, m_ga_source); m_ga_source++) { }
-
-	m_ga_pending = true;
-	m_maincpu->set_input_line(2, ASSERT_LINE);
+	for (int i = 0; i < 8; i++)
+		m_leds[i] = !BIT(data, i);
 }
 
-void roland_sc8850_state::ga_lower()
-{
-	m_ga_requests &= ~(1 << m_ga_source);
-	m_ga_pending = false;
-	m_maincpu->set_input_line(2, CLEAR_LINE);
-	ga_present();
-}
-
-TIMER_CALLBACK_MEMBER(roland_sc8850_state::ga_tick)
-{
-	ga_raise(10);
-}
-
-TIMER_CALLBACK_MEMBER(roland_sc8850_state::ga_sequencer)
-{
-	ga_raise(11);
-}
-
-TIMER_CALLBACK_MEMBER(roland_sc8850_state::ga_scan)
-{
-	if (BIT(m_ga_requests, 0) || BIT(m_ga_requests, 1))
-		return;
-
-	const u8 dial = m_dial.read_safe(0);
-	m_encoder += s8(dial - m_dial_position);
-	m_dial_position = dial;
-
-	m_scan_encoder = !m_scan_encoder;
-	if (m_scan_encoder && m_encoder != 0)
-	{
-		ga_raise(1);
-		return;
-	}
-
-	for (int i = 0; i < 32; i++)
-	{
-		m_scan_position = (m_scan_position + 1) & 0x1f;
-		const int row = m_scan_position >> 3, column = m_scan_position & 7;
-		const u8 mask = 1 << column;
-		if (BIT(m_keys[row].read_safe(0), column) == bool(m_key_state[row] & mask))
-			continue;
-
-		m_key_state[row] ^= mask;
-		const bool up = bool(m_key_state[row] & mask) == (column == 7);
-		m_ga_event = (up ? 0x80 : 0x00) | (row << 3) | column;
-		ga_raise(0);
-		return;
-	}
-}
-
-u8 roland_sc8850_state::ga_r(offs_t offset)
-{
-	u8 data = m_ga_regs[offset];
-	switch (offset)
-	{
-	case 0x40:
-		data = m_ga_source;
-		if (!machine().side_effects_disabled() && m_ga_source > 1)
-			ga_lower();
-		break;
-
-	case 0x42:
-		data = u8(std::clamp<s32>(m_encoder, -128, 127));
-		if (!machine().side_effects_disabled())
-		{
-			m_encoder -= s8(data);
-			ga_lower();
-		}
-		break;
-
-	case 0x43:
-		data = m_ga_event;
-		if (!machine().side_effects_disabled())
-			ga_lower();
-		break;
-
-	default:
-		if (!machine().side_effects_disabled())
-			LOGMASKED(LOG_GA, "%s: gate array read %02x = %02x\n", machine().describe_context(), offset, data);
-		break;
-	}
-	return data;
-}
-
-void roland_sc8850_state::ga_w(offs_t offset, u8 data)
-{
-	m_ga_regs[offset] = data;
-	switch (offset)
-	{
-	case 0x38:
-	case 0x39:
-		for (int i = 0; i < 8; i++)
-			m_leds[(offset & 1) * 8 + i] = !BIT(data, i);
-		break;
-
-	case 0x3e:
-	case 0x3f:
-		ga_present();
-		break;
-	default:
-		LOGMASKED(LOG_GA, "%s: gate array write %02x = %02x\n", machine().describe_context(), offset, data);
-		break;
-	}
-}
-
-// the gate array pulls PA8 down while it has an event waiting.  The boot
-// ROM's own panel pass takes the pin off IRQ2, polls it and puts it back.
 u16 roland_sc8850_state::porta_r()
 {
-	return m_ga_pending ? 0x0000 : 0x0100;
+	return m_ga_int ? 0x0000 : 0x0100;
 }
 
 
@@ -539,7 +342,7 @@ void roland_sc8850_state::sc8850_map(address_map &map)
 	map(0x00540000, 0x00540001).rw(m_uipc, FUNC(roland_uipc_device::tx_r), FUNC(roland_uipc_device::tx_w));
 	map(0x00580000, 0x00580001).rw(m_uipc, FUNC(roland_uipc_device::rx_r), FUNC(roland_uipc_device::rx_w));
 	map(0x005c0000, 0x005c000f).rw(m_lsp, FUNC(roland_lsp_device::host_r), FUNC(roland_lsp_device::host_w));
-	map(0x006c0000, 0x006c00ff).rw(FUNC(roland_sc8850_state::ga_r), FUNC(roland_sc8850_state::ga_w));
+	map(0x006c0000, 0x006c00ff).rw(m_ga, FUNC(tc160g22af_device::read), FUNC(tc160g22af_device::write));
 	map(0x00a00000, 0x00a03fff).rw(m_slave, FUNC(roland_xp_device::read), FUNC(roland_xp_device::write));
 	map(0x00a80000, 0x00a83fff).rw(m_master, FUNC(roland_xp_device::read), FUNC(roland_xp_device::write));
 	map(0x00d00000, 0x00efffff).rom().region("toneprm", 0);
@@ -614,39 +417,40 @@ void roland_sc8850_state::lcd_palette(palette_device &palette) const
 static INPUT_PORTS_START(sc8850)
 	// the switch matrix as the firmware reads it: the row and column of each
 	// code taken from the table at 0x00250410, its name from the one the
-	// switch and LED test prints at 0x00286410
+	// switch and LED test prints at 0x00286410.  A switch in the diode matrix
+	// pulls its line low; the two in column seven are outside it.
 	PORT_START("KEY0")
-	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Map")
-	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("F4")
-	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("F3")
-	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("F2")
-	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("F1")
-	PORT_BIT(0x60, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x01, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("Map")
+	PORT_BIT(0x02, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("F4")
+	PORT_BIT(0x04, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("F3")
+	PORT_BIT(0x08, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("F2")
+	PORT_BIT(0x10, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("F1")
+	PORT_BIT(0x60, IP_ACTIVE_LOW, IPT_UNUSED)
 	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Value")
 
 	PORT_START("KEY1")
-	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Edit")
-	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Drum")
-	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Effect")
-	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Shift")
-	PORT_BIT(0x70, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x01, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("Edit")
+	PORT_BIT(0x02, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("Drum")
+	PORT_BIT(0x04, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("Effect")
+	PORT_BIT(0x08, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("Shift")
+	PORT_BIT(0x70, IP_ACTIVE_LOW, IPT_UNUSED)
 	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Preview")
 
 	PORT_START("KEY2")
-	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Part <")
-	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Down")
-	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Exit")
-	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Solo")
-	PORT_BIT(0xf0, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x01, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("Part <")
+	PORT_BIT(0x02, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("Down")
+	PORT_BIT(0x04, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("Exit")
+	PORT_BIT(0x08, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("Solo")
+	PORT_BIT(0xf0, IP_ACTIVE_LOW, IPT_UNUSED)
 
 	PORT_START("KEY3")
-	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Part >")
-	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Up")
-	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Enter")
-	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Mute")
-	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Dec / -")
-	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Inc / +")
-	PORT_BIT(0xc0, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x01, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("Part >")
+	PORT_BIT(0x02, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("Up")
+	PORT_BIT(0x04, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("Enter")
+	PORT_BIT(0x08, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("Mute")
+	PORT_BIT(0x10, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("Dec / -")
+	PORT_BIT(0x20, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("Inc / +")
+	PORT_BIT(0xc0, IP_ACTIVE_LOW, IPT_UNUSED)
 
 	PORT_START("VALUE")
 	PORT_BIT(0xff, 0x00, IPT_DIAL) PORT_NAME("Value Dial") PORT_SENSITIVITY(25) PORT_KEYDELTA(2) PORT_CODE_DEC(KEYCODE_LEFT) PORT_CODE_INC(KEYCODE_RIGHT)
@@ -685,6 +489,15 @@ void roland_sc8850_state::sc8850(machine_config &config)
 	m_maincpu->sci_tx_w<0>().set("mdout", FUNC(midi_port_device::write_txd));
 	m_maincpu->read_adc<0>().set(FUNC(roland_sc8850_state::computer_sw_r));
 	m_maincpu->read_porta().set(FUNC(roland_sc8850_state::porta_r));
+
+	TC160G22AF(config, m_ga);
+	m_ga->int_callback().set(FUNC(roland_sc8850_state::ga_int_w));
+	m_ga->read_row<0>().set_ioport("KEY0");
+	m_ga->read_row<1>().set_ioport("KEY1");
+	m_ga->read_row<2>().set_ioport("KEY2");
+	m_ga->read_row<3>().set_ioport("KEY3");
+	m_ga->read_encoder().set_ioport("VALUE");
+	m_ga->write_lp().set(FUNC(roland_sc8850_state::ga_lamps_w));
 
 	ROLAND_UIPC(config, m_uipc);
 	m_uipc->set_announcement({ { 0x01, 0xfa }, { 0x91, roland_uipc_device::IFSEL }, { 0x01, 0xff } });
