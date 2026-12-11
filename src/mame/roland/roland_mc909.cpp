@@ -56,7 +56,8 @@
     (every fourth); ESP4 words 82-ae/b2-de return to 2e0-2eb/2f0-2fb.
 
     TODO:
-    - the PPC's A/D line from SDO3; USB; the panel CPU's answers
+    - the PPC's A/D line from SDO3; the panel CPU's pads, knobs, sliders
+      and D Beam
     - the BA's SDRAM and the DIMM on the XV's wave bus
     - the SRX slot's ID EEPROM
 
@@ -75,6 +76,7 @@
 #include "bus/midi/midi.h"
 #include "cpu/sh/sh3comn.h"
 #include "cpu/sh/sh4.h"
+#include "machine/m66291.h"
 #include "machine/nandflash.h"
 #include "sound/roland_esp.h"
 #include "sound/roland_xv.h"
@@ -86,12 +88,13 @@
 #include "softlist_dev.h"
 #include "speaker.h"
 
+#include <deque>
+
 #define LOG_UNKNOWN (1U << 1)
 #define LOG_ESP     (1U << 2)
 #define LOG_PORT    (1U << 3)
 #define LOG_NAND    (1U << 4)
 #define LOG_PPC     (1U << 5)
-#define LOG_USB     (1U << 6)
 #define LOG_PANEL   (1U << 7)
 #define LOG_LATCH   (1U << 8)
 #define LOG_XV      (1U << 9)
@@ -112,11 +115,24 @@ public:
 protected:
 	virtual void device_start() override ATTR_COLD;
 	virtual void device_reset() override ATTR_COLD;
+	virtual ioport_constructor device_input_ports() const override ATTR_COLD;
 
 	virtual void rcv_complete() override;
+	virtual void tra_callback() override;
+	virtual void tra_complete() override;
 
 private:
+	TIMER_CALLBACK_MEMBER(scan);
+	void send(u8 b0, u8 b1, u8 b2, u8 b3);
+
 	devcb_write_line m_txd_cb;
+	required_ioport_array<16> m_switches;
+	emu_timer *m_scan_timer;
+	std::deque<u8> m_tx_queue;
+	u8 m_rx_msg[4];
+	u8 m_rx_pos;
+	bool m_reports;
+	u8 m_lines[16];
 };
 
 } // anonymous namespace
@@ -129,18 +145,197 @@ mc909_panel_device::mc909_panel_device(const machine_config &mconfig, const char
 	: device_t(mconfig, MC909_PANEL, tag, owner, clock)
 	, device_serial_interface(mconfig, *this)
 	, m_txd_cb(*this)
+	, m_switches(*this, "SW%u", 0U)
 {
+}
+
+static INPUT_PORTS_START(mc909_panel)
+	PORT_START("SW0")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Part 12")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Part 4")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Tone Sel4")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("F4")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Chop")
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Tap")
+
+	PORT_START("SW1")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Part 11")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Part 3")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Tone Sel3")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("F3")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Edit")
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_UNUSED)
+
+	PORT_START("SW2")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Part 10")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Part 2")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Tone Sel2")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("F2")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Shift")
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Reverb")
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_UNUSED)
+
+	PORT_START("SW3")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Part 9")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Part 1")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Tone Sel1")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("F1")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pitch")
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("D Beam 2")
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_UNUSED)
+
+	PORT_START("SW4")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Master On")
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Tempo/Mute Ctrl")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Part Sel")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Tone Sw4")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Solo")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("D Beam Assign")
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_UNUSED)
+
+	PORT_START("SW5")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Master Band")
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Hold")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("ARP")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Tone Sw3")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Porta")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("D Beam 1")
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_UNUSED)
+
+	PORT_START("SW6")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("V-LINK")
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Oct Up")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("RPS")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Tone Sw2")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Unison")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Wave Sel")
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_UNUSED)
+
+	PORT_START("SW7")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Chord")
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Oct Down")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pattern Call")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Tone Sw1")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Lfo")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Filter")
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_UNUSED)
+
+	PORT_START("SW8")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Rec")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("FWD")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Cursor Right")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("TTE Hold")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("TTE Push")
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Auto Sync")
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_UNUSED)
+
+	PORT_START("SW9")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Play")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("BWD")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Cursor Up")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("TTE Pitch")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("TTE BPM")
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Mix In")
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_UNUSED)
+
+	PORT_START("SW10")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Stop")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Top")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Cursor Left")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Patch")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("MFX2")
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Sampling")
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_UNUSED)
+
+	PORT_START("SW11")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Part Assign")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Mixer Assign")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Cursor Down")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pattern")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("MFX1")
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Menu")
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_UNUSED)
+
+	PORT_START("SW12")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Part 16")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Part 8")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Enter")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Song")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Comp")
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Time Stretch")
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_UNUSED)
+
+	PORT_START("SW13")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Part 15")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Part 7")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Exit")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Write")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Knob Assign")
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Normalize")
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_UNUSED)
+
+	PORT_START("SW14")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Part 14")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Part 6")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Inc")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("F6")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Combine")
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_UNUSED)
+
+	PORT_START("SW15")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Part 13")
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Part 5")
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Dec")
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("F5")
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Emphasis")
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_UNUSED)
+INPUT_PORTS_END
+
+ioport_constructor mc909_panel_device::device_input_ports() const
+{
+	return INPUT_PORTS_NAME(mc909_panel);
 }
 
 void mc909_panel_device::device_start()
 {
 	set_data_frame(1, 8, PARITY_NONE, STOP_BITS_1);
 	set_rate(clock());
+	m_scan_timer = timer_alloc(FUNC(mc909_panel_device::scan), this);
+
+	save_item(NAME(m_rx_msg));
+	save_item(NAME(m_rx_pos));
+	save_item(NAME(m_reports));
+	save_item(NAME(m_lines));
 }
 
 void mc909_panel_device::device_reset()
 {
 	m_txd_cb(1);
+	m_tx_queue.clear();
+	m_rx_pos = 0;
+	m_reports = false;
+	std::fill(std::begin(m_lines), std::end(m_lines), 0);
+	m_scan_timer->adjust(attotime::from_msec(5), 0, attotime::from_msec(5));
 }
 
 void mc909_panel_device::rcv_complete()
@@ -148,8 +343,55 @@ void mc909_panel_device::rcv_complete()
 	receive_register_extract();
 	const u8 data = get_received_char();
 	LOGMASKED(LOG_PANEL, "panel <- %02x\n", data);
+	if (data >= 0x90)
+		m_rx_pos = 0;
+	else if (m_rx_pos == 0)
+		return;
+	m_rx_msg[m_rx_pos++] = data;
+	if (m_rx_pos == 4)
+	{
+		m_rx_pos = 0;
+		if (m_rx_msg[0] == 0xf0)
+			m_reports = m_rx_msg[2] != 0;
+	}
 }
 
+void mc909_panel_device::tra_callback()
+{
+	m_txd_cb(transmit_register_get_data_bit());
+}
+
+void mc909_panel_device::tra_complete()
+{
+	if (!m_tx_queue.empty())
+	{
+		transmit_register_setup(m_tx_queue.front());
+		m_tx_queue.pop_front();
+	}
+}
+
+void mc909_panel_device::send(u8 b0, u8 b1, u8 b2, u8 b3)
+{
+	LOGMASKED(LOG_PANEL, "panel -> %02x %02x %02x %02x\n", b0, b1, b2, b3);
+	m_tx_queue.insert(m_tx_queue.end(), { b0, b1, b2, b3 });
+	if (is_transmit_register_empty())
+		tra_complete();
+}
+
+TIMER_CALLBACK_MEMBER(mc909_panel_device::scan)
+{
+	if (!m_reports)
+		return;
+	for (int row = 0; row < 16; row++)
+	{
+		const u8 lines = m_switches[row]->read();
+		const u8 changed = lines ^ m_lines[row];
+		m_lines[row] = lines;
+		for (int bit = 0; bit < 8; bit++)
+			if (BIT(changed, bit))
+				send(BIT(lines, bit) ? 0x91 : 0x90, row, bit, 0x00);
+	}
+}
 
 class mc909_state : public driver_device
 {
@@ -159,6 +401,7 @@ public:
 		, m_maincpu(*this, "maincpu")
 		, m_nand(*this, "nand")
 		, m_lcdc(*this, "lcdc")
+		, m_usb(*this, "usb")
 		, m_xv(*this, "xv")
 		, m_esp(*this, "esp")
 		, m_ppc(*this, "ppc")
@@ -198,8 +441,6 @@ private:
 	void latch_w(u8 data);
 	u32 ba_r(offs_t offset);
 	void ba_w(offs_t offset, u32 data);
-	u16 usb_r(offs_t offset);
-	void usb_w(offs_t offset, u16 data);
 	u64 unknown_r(offs_t offset, u64 mem_mask);
 	void unknown_w(offs_t offset, u64 data, u64 mem_mask);
 	u64 port_r(offs_t offset, u64 mem_mask);
@@ -209,6 +450,7 @@ private:
 	required_device<sh7709_device> m_maincpu;
 	required_device<toshiba_tc58256aft_device> m_nand;
 	required_device<m66273_device> m_lcdc;
+	required_device<m66291_device> m_usb;
 	required_device<roland_xv_device> m_xv;
 	required_device<roland_esp_device> m_esp;
 	required_device<tc200e06_device> m_ppc;
@@ -407,18 +649,6 @@ void mc909_state::ba_w(offs_t offset, u32 data)
 	}
 }
 
-u16 mc909_state::usb_r(offs_t offset)
-{
-	if (!machine().side_effects_disabled())
-		LOGMASKED(LOG_USB, "%s: usb read %02x\n", machine().describe_context(), offset << 1);
-	return 0;
-}
-
-void mc909_state::usb_w(offs_t offset, u16 data)
-{
-	LOGMASKED(LOG_USB, "%s: usb write %02x = %04x\n", machine().describe_context(), offset << 1, data);
-}
-
 u64 mc909_state::unknown_r(offs_t offset, u64 mem_mask)
 {
 	if (!machine().side_effects_disabled())
@@ -463,7 +693,7 @@ void mc909_state::main_map(address_map &map)
 			NAME([this] (offs_t offset) { return m_lcdc->read(0x5000 + (offset ^ 1)); }),
 			NAME([this] (offs_t offset, u8 data) { m_lcdc->write(0x5000 + (offset ^ 1), data); }));
 	map(0x18000000, 0x180001ff).r(m_xv, FUNC(roland_xv_device::read)).w(FUNC(mc909_state::xv_w));
-	map(0x18200200, 0x1820027f).rw(FUNC(mc909_state::usb_r), FUNC(mc909_state::usb_w));
+	map(0x18200200, 0x1820027f).rw(m_usb, FUNC(m66291_device::read), FUNC(m66291_device::write));
 }
 
 void mc909_state::io_map(address_map &map)
@@ -486,6 +716,9 @@ void mc909_state::mc909(machine_config &config)
 	m_maincpu->set_addrmap(AS_IO, &mc909_state::io_map);
 
 	TOSHIBA_TC58256AFT(config, m_nand);
+
+	M66291(config, m_usb);
+	m_usb->int0_handler().set_inputline(m_maincpu, 2).invert();
 
 	midi_port_device &mdin(MIDI_PORT(config, "mdin", midiin_slot, "midiin"));
 	mdin.rxd_handler().set(m_maincpu, FUNC(sh7709_device::sci_rxd_w));
