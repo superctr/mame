@@ -11,7 +11,8 @@
     - IC53 TC58DVM82A1 NAND flash, 32 MB: program file and user data
     - IC102 T6TV2TBG-0002 WX tone generator; IC106 64 Mbit effect SDRAM
     - IC28/IC33 (WROM-A) and IC103/IC104 (WROM-B), 128 Mbit wave ROMs
-    - IC20/IC24 SDRAM and a DIMM slot as wave RAM, six SRX slots
+    - IC20/IC24 SDRAM as sample RAM behind the area 2 interface, a DIMM
+      slot, six SRX slots
     - IC56 M66291GP USB function controller
     - IC60 AK4527B codec, IC75 UDA1351TS DAC with receiver, IC62 TC9271FS
       transmitter
@@ -22,10 +23,10 @@
     01000000           NAND data
     03000000-0300c000  panel switch rows, four bytes 16 KiB apart
     03800000-03808000  panel LED latches
-    08000000-08003fff  unidentified, 32 bits (area 2)
+    08000000-0800000b  sample RAM interface, 32 bits (area 2): index, data, port
     0c000000-0cffffff  SDRAM (area 3)
     10000000-100003ff  WX host windows (area 4)
-    10404000-1040407f  M66291 USB controller (area 4)
+    10404000-1040407f  M66291 USB controller (area 4), INT0 on IRQ2
     18000000/18004000  LCD controller, command and data (area 6)
 
     IRQ0 WX.  SCI: MIDI.  Port J: NAND and card ready.
@@ -43,9 +44,9 @@
     at 4000000, 7000000, 8000000, b000000, c000000 and f000000.
 
     TODO:
-    - the LCD controller's part number, the area 2 device, USB, the SRX
-      slots and the DIMM, the cards, which of mix cells 2cc-2cf the I/O
-      table puts on which serial pin
+    - the LCD controller's part number, the SRX slots and the DIMM, the
+      cards, which of mix cells 2cc-2cf the I/O table puts on which serial
+      pin, the sample RAM's size classes beyond 16 MB
 
     The boot program is not in Roland's updates.  A stand-in boot flash, our
     own code, loads B:\ROLAND\FANX.PRG from the NAND, unpacks it to
@@ -59,6 +60,7 @@
 #include "bus/midi/midi.h"
 #include "cpu/sh/sh3comn.h"
 #include "cpu/sh/sh4.h"
+#include "machine/m66291.h"
 #include "machine/nandflash.h"
 #include "sound/roland_xv.h"
 #include "video/st7565.h"
@@ -110,6 +112,8 @@ const led_t s_leds[] =
 	{ 0, 0, 0 },
 };
 
+constexpr u32 SAMPLE_RAM_BYTES = 0x1000000;
+
 class fantomx_state : public driver_device
 {
 public:
@@ -118,6 +122,7 @@ public:
 		, m_maincpu(*this, "maincpu")
 		, m_nand(*this, "nand")
 		, m_wx(*this, "wx")
+		, m_usb(*this, "usb")
 		, m_lcdc(*this, "lcdc")
 		, m_panel(*this, "ROW%u", 0U)
 		, m_encoder(*this, "ENCODER")
@@ -158,8 +163,7 @@ private:
 	void latch_w(u8 data);
 	u32 area2_r(offs_t offset);
 	void area2_w(offs_t offset, u32 data, u32 mem_mask);
-	u16 usb_r(offs_t offset);
-	void usb_w(offs_t offset, u16 data);
+	void usb_int_w(int state);
 	void lcd_palette(palette_device &palette) const ATTR_COLD;
 	u8 lcd_r(offs_t offset);
 	void lcd_w(offs_t offset, u8 data);
@@ -174,8 +178,9 @@ private:
 	TIMER_CALLBACK_MEMBER(encoder_tick);
 
 	required_device<sh7709_device> m_maincpu;
-	required_device<toshiba_tc58256aft_device> m_nand;
+	required_device<toshiba_tc58dvm82a1_device> m_nand;
 	required_device<roland_wx_device> m_wx;
+	required_device<m66291_device> m_usb;
 	required_device<st7565_device> m_lcdc;
 	required_ioport_array<4> m_panel;
 	required_ioport m_encoder;
@@ -200,7 +205,15 @@ private:
 
 	u8 m_latch;
 	u8 m_led[4];
-	u32 m_area2[0x1000];
+	std::unique_ptr<u32 []> m_sample_ram;
+	u32 m_sr_index;
+	u32 m_sr_reg[16];
+	u32 m_sr_buf[128];
+	unsigned m_sr_ptr;
+	bool m_sr_write;
+	void sr_load();
+	void sr_store();
+	void sr_command(u32 data);
 	output_finder<> *m_led_out[18];
 	u8 m_enc_phase;
 	u8 m_enc_last;
@@ -238,7 +251,13 @@ void fantomx_state::machine_start()
 	save_item(NAME(m_enc_steps));
 	save_item(NAME(m_latch));
 	save_item(NAME(m_led));
-	save_item(NAME(m_area2));
+	m_sample_ram = make_unique_clear<u32 []>(SAMPLE_RAM_BYTES / 4);
+	save_pointer(NAME(m_sample_ram), SAMPLE_RAM_BYTES / 4);
+	save_item(NAME(m_sr_index));
+	save_item(NAME(m_sr_reg));
+	save_item(NAME(m_sr_buf));
+	save_item(NAME(m_sr_ptr));
+	save_item(NAME(m_sr_write));
 }
 
 void fantomx_state::machine_reset()
@@ -248,7 +267,11 @@ void fantomx_state::machine_reset()
 	m_enc_last = 0;
 	m_enc_steps = 0;
 	std::fill(std::begin(m_led), std::end(m_led), 0);
-	std::fill(std::begin(m_area2), std::end(m_area2), 0);
+	m_sr_index = 0;
+	m_sr_ptr = 0;
+	m_sr_write = false;
+	std::fill(std::begin(m_sr_reg), std::end(m_sr_reg), 0);
+	std::fill(std::begin(m_sr_buf), std::end(m_sr_buf), 0);
 }
 
 u8 fantomx_state::nand_r()
@@ -277,29 +300,100 @@ void fantomx_state::latch_w(u8 data)
 	m_latch = data;
 }
 
+void fantomx_state::sr_load()
+{
+	const u32 base = (m_sr_reg[8] & (SAMPLE_RAM_BYTES - 1) & ~3U) / 4;
+	for (int n = 0; n < 128; n++)
+		m_sr_buf[n] = m_sample_ram[(base + n) & (SAMPLE_RAM_BYTES / 4 - 1)];
+	m_sr_ptr = 0;
+}
+
+void fantomx_state::sr_store()
+{
+	const u32 base = (m_sr_reg[8] & (SAMPLE_RAM_BYTES - 1) & ~3U) / 4;
+	for (int n = 0; n < 128; n++)
+		m_sample_ram[(base + n) & (SAMPLE_RAM_BYTES / 4 - 1)] = m_sr_buf[n];
+}
+
+void fantomx_state::sr_command(u32 data)
+{
+	switch (data)
+	{
+	case 1:
+		m_sr_write = false;
+		sr_load();
+		break;
+	case 2:
+		m_sr_write = true;
+		m_sr_ptr = 0;
+		break;
+	case 3:
+		sr_store();
+		break;
+	default:
+		LOGMASKED(LOG_AREA2, "%s: sample RAM command %08x\n", machine().describe_context(), data);
+		break;
+	}
+}
+
 u32 fantomx_state::area2_r(offs_t offset)
 {
+	u32 data = 0;
+	switch (offset)
+	{
+	case 0:
+		data = m_sr_index;
+		break;
+	case 1:
+		data = m_sr_index == 10 ? 0 : m_sr_reg[m_sr_index];
+		break;
+	case 2:
+		data = m_sr_buf[m_sr_ptr];
+		if (!machine().side_effects_disabled() && ++m_sr_ptr == 128)
+		{
+			m_sr_reg[8] += 0x200;
+			sr_load();
+		}
+		break;
+	}
 	if (!machine().side_effects_disabled())
-		LOGMASKED(LOG_AREA2, "%s: area 2 read %04x\n", machine().describe_context(), offset << 2);
-	return m_area2[offset];
+		LOGMASKED(LOG_AREA2, "%s: area 2 read %04x = %08x\n", machine().describe_context(), offset << 2, data);
+	return data;
 }
 
 void fantomx_state::area2_w(offs_t offset, u32 data, u32 mem_mask)
 {
 	LOGMASKED(LOG_AREA2, "%s: area 2 %04x = %08x & %08x\n", machine().describe_context(), offset << 2, data, mem_mask);
-	COMBINE_DATA(&m_area2[offset]);
+	switch (offset)
+	{
+	case 0:
+		m_sr_index = data & 15;
+		break;
+	case 1:
+		m_sr_reg[m_sr_index] = data;
+		if (m_sr_index == 10)
+			sr_command(data);
+		break;
+	case 2:
+		m_sr_buf[m_sr_ptr] = data;
+		if (++m_sr_ptr == 128)
+		{
+			if (m_sr_write)
+			{
+				sr_store();
+				m_sr_reg[8] += 0x200;
+			}
+			m_sr_ptr = 0;
+		}
+		break;
+	}
 }
 
-u16 fantomx_state::usb_r(offs_t offset)
+void fantomx_state::usb_int_w(int state)
 {
-	if (!machine().side_effects_disabled())
-		LOGMASKED(LOG_USB, "%s: usb read %02x\n", machine().describe_context(), offset << 1);
-	return 0;
-}
-
-void fantomx_state::usb_w(offs_t offset, u16 data)
-{
-	LOGMASKED(LOG_USB, "%s: usb write %02x = %04x\n", machine().describe_context(), offset << 1, data);
+	m_maincpu->set_input_line(2, state ? CLEAR_LINE : ASSERT_LINE);
+	if (state)
+		m_maincpu->space(AS_PROGRAM).write_byte(0x04000004, 0xfb);
 }
 
 void fantomx_state::lcd_palette(palette_device &palette) const
@@ -410,7 +504,7 @@ void fantomx_state::main_map(address_map &map)
 	map(0x08000000, 0x08003fff).rw(FUNC(fantomx_state::area2_r), FUNC(fantomx_state::area2_w));
 	map(0x0c000000, 0x0cffffff).ram().share("sdram");
 	map(0x10000000, 0x100003ff).rw(m_wx, FUNC(roland_wx_device::read), FUNC(roland_wx_device::write));
-	map(0x10404000, 0x1040407f).rw(FUNC(fantomx_state::usb_r), FUNC(fantomx_state::usb_w));
+	map(0x10404000, 0x1040407f).rw(m_usb, FUNC(m66291_device::read), FUNC(m66291_device::write));
 	map(0x18000000, 0x18000000).rw(FUNC(fantomx_state::lcd_r), FUNC(fantomx_state::lcd_w)).select(0x4000);
 }
 
@@ -434,7 +528,10 @@ void fantomx_state::fantomxr(machine_config &config)
 	m_maincpu->set_addrmap(AS_PROGRAM, &fantomx_state::main_map);
 	m_maincpu->set_addrmap(AS_IO, &fantomx_state::io_map);
 
-	TOSHIBA_TC58256AFT(config, m_nand);
+	TOSHIBA_TC58DVM82A1(config, m_nand);
+
+	M66291(config, m_usb);
+	m_usb->int0_handler().set(FUNC(fantomx_state::usb_int_w));
 
 	midi_port_device &mdin(MIDI_PORT(config, "mdin", midiin_slot, "midiin"));
 	mdin.rxd_handler().set(m_maincpu, FUNC(sh7709_device::sci_rxd_w));
