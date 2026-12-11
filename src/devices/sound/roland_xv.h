@@ -500,7 +500,7 @@ class roland_wx_core_device : public roland_xv_device
 public:
 	static constexpr int ERAM_BITS = 21;
 	static constexpr int STATIC_LINKS = (IBUS_MIX - IBUS_STATIC) / 2;
-	static constexpr int DAC_PAIRS = 3;
+	static constexpr int DAC_PAIRS = 4;
 
 	roland_wx_core_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
 

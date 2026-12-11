@@ -2199,8 +2199,8 @@ namespace {
 
 constexpr int WX_HIGH_QUARTER = 0x15;
 constexpr int WX_HIGH_HALF = 0x16;
-constexpr int WX_DAC_LEFT = 0x2cd;
-constexpr int WX_DAC_RIGHT = 0x2dd;
+constexpr int WX_DAC_LEFT = 0x2cc;
+constexpr int WX_DAC_RIGHT = 0x2dc;
 
 } // anonymous namespace
 
