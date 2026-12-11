@@ -2299,6 +2299,18 @@ end
 
 ---------------------------------------------------
 --
+--@src/devices/machine/m66291.h,MACHINES["M66291"] = true
+---------------------------------------------------
+
+if MACHINES["M66291"] then
+	files {
+		MAME_DIR .. "src/devices/machine/m66291.cpp",
+		MAME_DIR .. "src/devices/machine/m66291.h",
+	}
+end
+
+---------------------------------------------------
+--
 --@src/devices/machine/m68sfdc.h,MACHINES["M68SFDC"] = true
 ---------------------------------------------------
 
