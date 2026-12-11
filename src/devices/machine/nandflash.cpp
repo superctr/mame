@@ -244,7 +244,7 @@ toshiba_tc58256aft_device::toshiba_tc58256aft_device(const machine_config &mconf
 	m_num_pages = 32 * 2048;
 	m_col_address_cycles = 1;
 	m_row_address_cycles = 2;
-	m_sequential_row_read = 0;
+	m_sequential_row_read = 1;
 }
 
 toshiba_tc58dvm82a1_device::toshiba_tc58dvm82a1_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock)
