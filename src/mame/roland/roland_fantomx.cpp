@@ -30,6 +30,10 @@
 
     IRQ0 WX.  SCI: MIDI.  Port J: NAND and card ready.
 
+    WX serial pins: SD0, SD1, SD2 to the codec's DAC inputs 1-3, which feed
+    DIRECT OUT 2 (no jack on the XR), OUTPUT B and OUTPUT A (MIX) with the
+    headphones; SD3 to the digital output; SD4 from the codec's A/D.
+
     WX wave space (16-bit cells): 0000000-0ffffff WROM-A (IC28, IC33),
     3000000-3ffffff WROM-B (IC103, IC104); the program probes the SRX slots
     at 4000000, 7000000, 8000000, b000000, c000000 and f000000.
@@ -37,7 +41,8 @@
     TODO:
     - the panel's switch and LED assignment, the VALUE encoder, the LCD
       controller's part number, the area 2 device, USB, the SRX slots
-      and the DIMM, the cards, which DAC pair is which jack
+      and the DIMM, the cards, which of mix cells 2cc-2cf the I/O table
+      puts on which serial pin
 
     The boot program is not in Roland's updates.  A stand-in boot flash, our
     own code, loads B:\ROLAND\FANX.PRG from the NAND, unpacks it to
@@ -308,19 +313,16 @@ void fantomx_state::fantomxr(machine_config &config)
 	m_lcdc->set_panel(160, 48, 159, -1);
 	m_lcdc->set_first_common(8);
 
-	SPEAKER(config, "outa", 2).front();
-	SPEAKER(config, "outb", 2).front();
-	SPEAKER(config, "outc", 2).front();
+	SPEAKER(config, "out2cc", 2).front();
+	SPEAKER(config, "out2cd", 2).front();
+	SPEAKER(config, "out2ce", 2).front();
+	SPEAKER(config, "out2cf", 2).front();
 
 	ROLAND_WX(config, m_wx, 16.9344_MHz_XTAL);
 	m_wx->set_addrmap(roland_wx_device::AS_WAVE, &fantomx_state::wx_wave_map);
 	m_wx->int_callback().set_inputline(m_maincpu, 0);
-	m_wx->add_route(0, "outa", 1.0, 0);
-	m_wx->add_route(1, "outa", 1.0, 1);
-	m_wx->add_route(2, "outb", 1.0, 0);
-	m_wx->add_route(3, "outb", 1.0, 1);
-	m_wx->add_route(4, "outc", 1.0, 0);
-	m_wx->add_route(5, "outc", 1.0, 1);
+	for (int n = 0; n < 8; n++)
+		m_wx->add_route(n, std::array<const char *, 4>{ "out2cc", "out2cd", "out2ce", "out2cf" }[n >> 1], 1.0, n & 1);
 }
 
 INPUT_PORTS_START(fantomxr)
