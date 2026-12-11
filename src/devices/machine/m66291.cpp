@@ -513,7 +513,7 @@ u16 m66291_device::fifo_control_r(int port) const
 		v |= m_tren[port - 2] << 14;
 	if (e)
 		v |= e->ival << 13;
-	v |= !e << 11;
+	v |= (!e || (!e->in && !e->ival)) << 11;
 	v |= data_length(e, BIT(m_sel[port], 15)) & 0x7ff;
 	return v;
 }
