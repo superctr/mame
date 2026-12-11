@@ -304,7 +304,6 @@ protected:
 	void decode_io();
 	virtual void serial_out();
 	virtual void before_frames() { }
-	virtual void row_written(int n, u16 w0, u16 w1) { }
 	bool in_pram(u16 address) const { return address >= SPACE_PRAM && address < m_pram_end; }
 	u16 reg(int word) const { return m_regs[word]; }
 	void serial_in(const s32 *words, int count);

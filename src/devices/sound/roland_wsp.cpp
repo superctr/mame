@@ -5,7 +5,6 @@
     Roland WSP (T6TZ3AFG-0001, T6TZ3XBG-0001)
 
     TODO:
-    - the row form with W0 bit 14 and W1 bit 15 (V-Synth GT only)
     - the static-cell link's latency between the cores
     - the voices' input scale from the mix cells
     - the 0x4000 space, words 0x1a-0x1f, 0x21, 0x24, 0x3e, 0x3f
@@ -52,6 +51,7 @@ roland_wsp_core_device::roland_wsp_core_device(const machine_config &mconfig, co
 	m_pram_end = SPACE_PRAM + 4 * ROWS;
 	m_eram_mask = (1 << ERAM_BITS) - 1;
 	m_wide_records = true;
+	m_immediate_memory = true;
 	m_voice_from_mix = true;
 	std::fill(std::begin(m_high), std::end(m_high), 0);
 	m_high[HIGH_QUARTER] = 0x20'0000;
@@ -59,12 +59,6 @@ roland_wsp_core_device::roland_wsp_core_device(const machine_config &mconfig, co
 	m_high[HIGH_ZERO] = 0;
 	m_high_constants = m_high;
 	m_static_linked = true;
-}
-
-void roland_wsp_core_device::row_written(int n, u16 w0, u16 w1)
-{
-	if (!BIT(w0, 15) && BIT(w0, 14) && BIT(w1, 15))
-		logerror("row %03x: W0 bit 14 with W1 bit 15 (%04x %04x), run as the XV reads it\n", n, w0, w1);
 }
 
 void roland_wsp_core_device::snapshot()

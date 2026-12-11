@@ -1618,7 +1618,6 @@ void roland_xv_device::run_pair(int n, int kind, s64 *mix, u64 &claimed)
 
 void roland_xv_device::row_changed(int n)
 {
-	row_written(n, m_rows[n].w0, m_rows[n].w1);
 	decode_row(n);
 	if (m_recompiler)
 		m_recompiler->touched(n);

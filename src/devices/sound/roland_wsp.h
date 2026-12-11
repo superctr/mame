@@ -35,7 +35,6 @@ public:
 protected:
 	virtual void serial_out() override;
 	virtual void before_frames() override;
-	virtual void row_written(int n, u16 w0, u16 w1) override;
 
 private:
 	void snapshot();
