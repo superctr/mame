@@ -30,6 +30,7 @@ DEFINE_DEVICE_TYPE(SAMSUNG_K9LAG08U0M,  samsung_k9lag08u0m_device,  "samsung_k9l
 DEFINE_DEVICE_TYPE(SAMSUNG_K9F2G08U0M,  samsung_k9f2g08u0m_device,  "samsung_k9f2g08u0m",  "Samsung K9F2G08U0M")
 DEFINE_DEVICE_TYPE(TOSHIBA_TC58V64BFT,  toshiba_tc58v64bft_device,  "toshiba_tc58v64bft",  "Toshiba TC58V64BFT")
 DEFINE_DEVICE_TYPE(TOSHIBA_TC58256AFT,  toshiba_tc58256aft_device,  "toshiba_tc58256aft",  "Toshiba TC58256AFT")
+DEFINE_DEVICE_TYPE(TOSHIBA_TC58DVM82A1, toshiba_tc58dvm82a1_device, "toshiba_tc58dvm82a1", "Toshiba TC58DVM82A1")
 DEFINE_DEVICE_TYPE(TOSHIBA_TC58DVM92A1, toshiba_tc58dvm92a1_device, "toshiba_tc58dvm92a1", "Toshiba TC58DVM92A1")
 DEFINE_DEVICE_TYPE(GENERALPLUS_GPR27P512A,  generalplus_gpr27p512a,  "generalplus_gpr27p512a",  "GeneralPlus GPR27P512A")
 DEFINE_DEVICE_TYPE(SANDISK_NAND_128MB_512_DEVICE,  sandisk_nand_128mb_512_device,  "sandisk_nand_128mb_512",  "Sandisk 128Mbyte NAND (512+16 block size)") // found on JAKKS Pacific units, part number was erased
@@ -244,6 +245,21 @@ toshiba_tc58256aft_device::toshiba_tc58256aft_device(const machine_config &mconf
 	m_col_address_cycles = 1;
 	m_row_address_cycles = 2;
 	m_sequential_row_read = 0;
+}
+
+toshiba_tc58dvm82a1_device::toshiba_tc58dvm82a1_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock)
+	: nand_device(mconfig, TOSHIBA_TC58DVM82A1, tag, owner, clock)
+{
+	m_id_len = 2;
+	m_id[0] = 0x98;
+	m_id[1] = 0x75;
+	m_page_data_size = 512;
+	m_page_total_size = 512 + 16;
+	m_log2_pages_per_block = compute_log2(32);
+	m_num_pages = 32 * 2048;
+	m_col_address_cycles = 1;
+	m_row_address_cycles = 2;
+	m_sequential_row_read = 1;
 }
 
 toshiba_tc58dvm92a1_device::toshiba_tc58dvm92a1_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock)
