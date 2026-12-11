@@ -34,15 +34,18 @@
     DIRECT OUT 2 (no jack on the XR), OUTPUT B and OUTPUT A (MIX) with the
     headphones; SD3 to the digital output; SD4 from the codec's A/D.
 
+    Panel: 18 switches in three active-low rows (the fourth reads open),
+    18 LEDs in three latches (bit set = lit), the VALUE dial a quadrature
+    pair on SCPDR bits 1 and 3.  The LEDs are outputs led_<name>.
+
     WX wave space (16-bit cells): 0000000-0ffffff WROM-A (IC28, IC33),
     3000000-3ffffff WROM-B (IC103, IC104); the program probes the SRX slots
     at 4000000, 7000000, 8000000, b000000, c000000 and f000000.
 
     TODO:
-    - the panel's switch and LED assignment, the VALUE encoder, the LCD
-      controller's part number, the area 2 device, USB, the SRX slots
-      and the DIMM, the cards, which of mix cells 2cc-2cf the I/O table
-      puts on which serial pin
+    - the LCD controller's part number, the area 2 device, USB, the SRX
+      slots and the DIMM, the cards, which of mix cells 2cc-2cf the I/O
+      table puts on which serial pin
 
     The boot program is not in Roland's updates.  A stand-in boot flash, our
     own code, loads B:\ROLAND\FANX.PRG from the NAND, unpacks it to
@@ -78,6 +81,35 @@
 
 namespace {
 
+struct led_t
+{
+	u8 latch;
+	u8 bit;
+	u8 invert;
+};
+
+const led_t s_leds[] =
+{
+	{ 2, 5, 0 },
+	{ 2, 4, 0 },
+	{ 2, 3, 0 },
+	{ 2, 1, 0 },
+	{ 2, 2, 0 },
+	{ 1, 5, 0 },
+	{ 2, 0, 0 },
+	{ 1, 4, 0 },
+	{ 1, 3, 0 },
+	{ 1, 2, 0 },
+	{ 1, 1, 0 },
+	{ 1, 0, 0 },
+	{ 0, 5, 0 },
+	{ 0, 4, 0 },
+	{ 0, 3, 0 },
+	{ 0, 2, 0 },
+	{ 0, 1, 0 },
+	{ 0, 0, 0 },
+};
+
 class fantomx_state : public driver_device
 {
 public:
@@ -88,6 +120,25 @@ public:
 		, m_wx(*this, "wx")
 		, m_lcdc(*this, "lcdc")
 		, m_panel(*this, "ROW%u", 0U)
+		, m_encoder(*this, "ENCODER")
+		, m_led_midi(*this, "led_midi")
+		, m_led_usb(*this, "led_usb")
+		, m_led_peak(*this, "led_peak")
+		, m_led_menu(*this, "led_menu")
+		, m_led_led4(*this, "led_led4")
+		, m_led_shift(*this, "led_shift")
+		, m_led_led6(*this, "led_led6")
+		, m_led_enter(*this, "led_enter")
+		, m_led_mode_red(*this, "led_mode_red")
+		, m_led_mode_green(*this, "led_mode_green")
+		, m_led_group(*this, "led_group")
+		, m_led_fx(*this, "led_fx")
+		, m_led_arp(*this, "led_arp")
+		, m_led_sampling(*this, "led_sampling")
+		, m_led_tone_switch1(*this, "led_tone_switch1")
+		, m_led_tone_switch2(*this, "led_tone_switch2")
+		, m_led_tone_switch3(*this, "led_tone_switch3")
+		, m_led_tone_switch4(*this, "led_tone_switch4")
 	{
 	}
 
@@ -119,20 +170,72 @@ private:
 	u8 panel_r(offs_t offset);
 	void led_w(offs_t offset, u8 data);
 	u64 portj_r();
+	u64 portsc_r();
+	TIMER_CALLBACK_MEMBER(encoder_tick);
 
 	required_device<sh7709_device> m_maincpu;
 	required_device<toshiba_tc58256aft_device> m_nand;
 	required_device<roland_wx_device> m_wx;
 	required_device<st7565_device> m_lcdc;
 	required_ioport_array<4> m_panel;
+	required_ioport m_encoder;
+	output_finder<> m_led_midi;
+	output_finder<> m_led_usb;
+	output_finder<> m_led_peak;
+	output_finder<> m_led_menu;
+	output_finder<> m_led_led4;
+	output_finder<> m_led_shift;
+	output_finder<> m_led_led6;
+	output_finder<> m_led_enter;
+	output_finder<> m_led_mode_red;
+	output_finder<> m_led_mode_green;
+	output_finder<> m_led_group;
+	output_finder<> m_led_fx;
+	output_finder<> m_led_arp;
+	output_finder<> m_led_sampling;
+	output_finder<> m_led_tone_switch1;
+	output_finder<> m_led_tone_switch2;
+	output_finder<> m_led_tone_switch3;
+	output_finder<> m_led_tone_switch4;
 
 	u8 m_latch;
 	u8 m_led[4];
 	u32 m_area2[0x1000];
+	output_finder<> *m_led_out[18];
+	u8 m_enc_phase;
+	u8 m_enc_last;
+	int m_enc_steps;
+	emu_timer *m_enc_timer;
 };
 
 void fantomx_state::machine_start()
 {
+	output_finder<> *const outs[18] = {
+		&m_led_midi,
+		&m_led_usb,
+		&m_led_peak,
+		&m_led_menu,
+		&m_led_led4,
+		&m_led_shift,
+		&m_led_led6,
+		&m_led_enter,
+		&m_led_mode_red,
+		&m_led_mode_green,
+		&m_led_group,
+		&m_led_fx,
+		&m_led_arp,
+		&m_led_sampling,
+		&m_led_tone_switch1,
+		&m_led_tone_switch2,
+		&m_led_tone_switch3,
+		&m_led_tone_switch4
+	};
+	std::copy(std::begin(outs), std::end(outs), std::begin(m_led_out));
+	m_enc_timer = timer_alloc(FUNC(fantomx_state::encoder_tick), this);
+	m_enc_timer->adjust(attotime::from_msec(1), 0, attotime::from_msec(1));
+	save_item(NAME(m_enc_phase));
+	save_item(NAME(m_enc_last));
+	save_item(NAME(m_enc_steps));
 	save_item(NAME(m_latch));
 	save_item(NAME(m_led));
 	save_item(NAME(m_area2));
@@ -141,6 +244,9 @@ void fantomx_state::machine_start()
 void fantomx_state::machine_reset()
 {
 	m_latch = 0;
+	m_enc_phase = 2;
+	m_enc_last = 0;
+	m_enc_steps = 0;
 	std::fill(std::begin(m_led), std::end(m_led), 0);
 	std::fill(std::begin(m_area2), std::end(m_area2), 0);
 }
@@ -249,9 +355,43 @@ u8 fantomx_state::panel_r(offs_t offset)
 
 void fantomx_state::led_w(offs_t offset, u8 data)
 {
-	if (data != m_led[offset >> 14])
-		LOGMASKED(LOG_PANEL, "%s: led latch %d = %02x\n", machine().describe_context(), offset >> 14, data);
-	m_led[offset >> 14] = data;
+	const int latch = offset >> 14;
+	if (data != m_led[latch])
+		LOGMASKED(LOG_PANEL, "%s: led latch %d = %02x\n", machine().describe_context(), latch, data);
+	const u8 changed = data ^ m_led[latch];
+	m_led[latch] = data;
+	for (const led_t &led : s_leds)
+	{
+		if (led.latch == latch && BIT(changed, led.bit))
+			*m_led_out[&led - s_leds] = BIT(data, led.bit) ^ led.invert;
+	}
+}
+
+TIMER_CALLBACK_MEMBER(fantomx_state::encoder_tick)
+{
+	const u8 now = m_encoder->read();
+	const u8 pressed = now & ~m_enc_last;
+	m_enc_last = now;
+	if (BIT(pressed, 0))
+		m_enc_steps -= 4;
+	if (BIT(pressed, 1))
+		m_enc_steps += 4;
+	if (m_enc_steps > 0)
+	{
+		m_enc_phase = (m_enc_phase + 1) & 3;
+		m_enc_steps--;
+	}
+	else if (m_enc_steps < 0)
+	{
+		m_enc_phase = (m_enc_phase - 1) & 3;
+		m_enc_steps++;
+	}
+}
+
+u64 fantomx_state::portsc_r()
+{
+	const u8 state = m_enc_phase ^ (m_enc_phase >> 1);
+	return 0xf5 | (BIT(state, 0) << 1) | (BIT(state, 1) << 3);
 }
 
 u64 fantomx_state::portj_r()
@@ -278,6 +418,7 @@ void fantomx_state::io_map(address_map &map)
 {
 	map(SH3_PORT_A, SH3_PORT_SC + 7).rw(FUNC(fantomx_state::port_r), FUNC(fantomx_state::port_w));
 	map(SH3_PORT_J, SH3_PORT_J + 7).r(FUNC(fantomx_state::portj_r));
+	map(SH3_PORT_SC, SH3_PORT_SC + 7).r(FUNC(fantomx_state::portsc_r));
 }
 
 void fantomx_state::wx_wave_map(address_map &map)
@@ -327,13 +468,38 @@ void fantomx_state::fantomxr(machine_config &config)
 
 INPUT_PORTS_START(fantomxr)
 	PORT_START("ROW0")
-	PORT_BIT(0xff, IP_ACTIVE_HIGH, IPT_UNKNOWN)
+	PORT_BIT(0x01, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("GROUP")
+	PORT_BIT(0x02, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("SAMPLING")
+	PORT_BIT(0x04, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("UP")
+	PORT_BIT(0x08, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("RIGHT")
+	PORT_BIT(0x10, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("EXIT")
+	PORT_BIT(0xe0, IP_ACTIVE_LOW, IPT_UNUSED)
+
 	PORT_START("ROW1")
-	PORT_BIT(0xff, IP_ACTIVE_HIGH, IPT_UNKNOWN)
+	PORT_BIT(0x01, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("MODE")
+	PORT_BIT(0x02, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("ARP")
+	PORT_BIT(0x04, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("DEC")
+	PORT_BIT(0x08, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("DOWN")
+	PORT_BIT(0x10, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("ENTER")
+	PORT_BIT(0x20, IP_ACTIVE_LOW, IPT_UNUSED)
+	PORT_BIT(0x40, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("VALUE Push")
+	PORT_BIT(0x80, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("OUTPUT Push")
+
 	PORT_START("ROW2")
-	PORT_BIT(0xff, IP_ACTIVE_HIGH, IPT_UNKNOWN)
+	PORT_BIT(0x01, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("INC")
+	PORT_BIT(0x02, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("FX")
+	PORT_BIT(0x04, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("SHIFT")
+	PORT_BIT(0x08, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("LEFT")
+	PORT_BIT(0x10, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("MENU")
+	PORT_BIT(0x60, IP_ACTIVE_LOW, IPT_UNUSED)
+	PORT_BIT(0x80, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("INPUT Push")
+
 	PORT_START("ROW3")
-	PORT_BIT(0xff, IP_ACTIVE_HIGH, IPT_UNKNOWN)
+	PORT_BIT(0xff, IP_ACTIVE_LOW, IPT_UNUSED)
+
+	PORT_START("ENCODER")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("VALUE Dial Left")
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("VALUE Dial Right")
 INPUT_PORTS_END
 
 ROM_START( fantomxr )
@@ -361,4 +527,4 @@ ROM_END
 } // anonymous namespace
 
 
-SYST( 2004, fantomxr, 0, 0, fantomx_state::fantomxr, fantomxr, fantomx_state, empty_init, "Roland", "Fantom-XR Sound Module", MACHINE_NOT_WORKING )
+SYST( 2004, fantomxr, 0, 0, fantomx_state::fantomxr, fantomxr, fantomx_state, empty_init, "Roland", "Fantom-XR Sound Module", MACHINE_IMPERFECT_SOUND )
