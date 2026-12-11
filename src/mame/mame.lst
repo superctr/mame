@@ -40480,6 +40480,9 @@ re3
 @source:roland/roland_fantom.cpp
 fantom
 
+@source:roland/roland_fantomx.cpp
+fantomxr
+
 @source:roland/roland_jd800.cpp
 jd800
 
