@@ -17,6 +17,13 @@
     - five serial stereo outputs; a link to a second chip or, with SYNC,
       to an outside processor
 
+    Roland WX (T6TV2TB-0001): the Fantom-X's and Fantom-XR's
+    - two cores at +000 and +200, 64 voices each, numbered 0-127 on +000
+    - one interrupt block, enable and memory configuration on +000
+    - one 2^21-cell effect RAM, 22-bit records; the cores trade the
+      cells 200-27f a sample apart; one voice mix for both DSPs
+    - three DAC pairs from 2cd-2cf/2dd-2df
+
     TODO:
     - which of the filter's integrators moves first; types 0-6 and the
       saturation with moving integrators
@@ -30,6 +37,8 @@
     - configuration words 0x12-0x19 beyond bank 1's width
     - paired structures 4-6
     - whether a one-shot's end raises reason 0; reason 8
+    - WX: its I/O sequencer's words, reason 10, words 0x1a-0x23,
+      0x3e-0x49, the mix shared between the cores
 
 ***************************************************************************/
 
@@ -83,6 +92,7 @@ roland_xv_device::roland_xv_device(const machine_config &mconfig, device_type ty
 	, m_pram_end(SPACE_PRAM + 4 * DSP_ROWS)
 	, m_eram_mask(ERAM_CELLS - 1)
 	, m_wide_records(false)
+	, m_narrow_bank(true)
 	, m_recompile(true)
 	, m_voice_from_mix(false)
 	, m_high_constants(nullptr)
@@ -375,6 +385,12 @@ void roland_xv_device::frame()
 {
 	s64 mix[BUSES] = { 0 };
 	u64 claimed = 0;
+	voices(mix, claimed);
+	run_dsp(mix, claimed);
+}
+
+void roland_xv_device::voices(s64 *mix, u64 &claimed)
+{
 	m_threshold = ramp_threshold(m_ramp_phase);
 	for (int n = 0; n < OBJECTS; n++)
 	{
@@ -387,7 +403,6 @@ void roland_xv_device::frame()
 		else
 			run_voice(n, mix, claimed);
 	}
-	run_dsp(mix, claimed);
 }
 
 //-------------------------------------------------
@@ -2172,4 +2187,230 @@ void roland_xv_device::execute(const dsp_row &row, bool commit, bool predicate)
 	s.last = raw;
 	s.last_carry = carry;
 	s.last_hold = row.gated && !commit && row.condition;
+}
+
+
+//-------------------------------------------------
+//  the WX: two cores behind one front end
+//-------------------------------------------------
+
+namespace {
+
+constexpr int WX_HIGH_QUARTER = 0x15;
+constexpr int WX_HIGH_HALF = 0x16;
+constexpr int WX_DAC_LEFT = 0x2cd;
+constexpr int WX_DAC_RIGHT = 0x2dd;
+
+} // anonymous namespace
+
+DEFINE_DEVICE_TYPE(ROLAND_WX_CORE, roland_wx_core_device, "roland_wx_core", "Roland WX core")
+DEFINE_DEVICE_TYPE(ROLAND_WX, roland_wx_device, "roland_wx", "Roland WX")
+
+roland_wx_core_device::roland_wx_core_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
+	: roland_xv_device(mconfig, ROLAND_WX_CORE, tag, owner, clock)
+	, m_peer(nullptr)
+	, m_front(false)
+{
+	m_eram_mask = (1 << ERAM_BITS) - 1;
+	m_wide_records = true;
+	m_narrow_bank = false;
+	std::fill(std::begin(m_high), std::end(m_high), 0);
+	m_high[WX_HIGH_QUARTER] = 0x20'0000;
+	m_high[WX_HIGH_HALF] = 0x40'0000;
+	m_high_constants = m_high;
+	m_static_linked = true;
+}
+
+void roland_wx_core_device::frame()
+{
+	if (!m_front)
+		return;
+	s64 mix[BUSES] = { 0 };
+	u64 claimed = 0;
+	m_peer->voices(mix, claimed);
+	voices(mix, claimed);
+	m_peer->run_dsp(mix, claimed);
+	run_dsp(mix, claimed);
+}
+
+void roland_wx_core_device::snapshot()
+{
+	for (int i = 0; i < STATIC_LINKS; i++)
+		m_peer->m_static_link[i] = util::sext(m_iram[IBUS_STATIC + 2 * i], 24);
+}
+
+void roland_wx_core_device::before_frames()
+{
+	if (!m_front)
+		return;
+	snapshot();
+	m_peer->snapshot();
+}
+
+void roland_wx_core_device::serial_out()
+{
+	std::fill(std::begin(m_out), std::end(m_out), 0);
+	if (!m_front)
+		return;
+	for (int k = 0; k < DAC_PAIRS; k++)
+	{
+		m_out[2 * k] = m_bus[WX_DAC_LEFT + k - IBUS_MIX];
+		m_out[2 * k + 1] = m_bus[WX_DAC_RIGHT + k - IBUS_MIX];
+	}
+}
+
+
+roland_wx_device::roland_wx_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
+	: device_t(mconfig, ROLAND_WX, tag, owner, clock)
+	, device_memory_interface(mconfig, *this)
+	, device_mixer_interface(mconfig, *this)
+	, m_core(*this, "core%u", 0U)
+	, m_wave_config("wave", ENDIANNESS_LITTLE, 16, 28, -1)
+	, m_int_cb(*this)
+{
+}
+
+device_memory_interface::space_config_vector roland_wx_device::memory_space_config() const
+{
+	return space_config_vector { std::make_pair(AS_WAVE, &m_wave_config) };
+}
+
+void roland_wx_device::core_wave_map(address_map &map)
+{
+	map(0x0000000, 0xfffffff).rw(FUNC(roland_wx_device::wave_r), FUNC(roland_wx_device::wave_w));
+}
+
+void roland_wx_device::device_add_mconfig(machine_config &config)
+{
+	for (int c = 0; c < CORES; c++)
+	{
+		ROLAND_WX_CORE(config, m_core[c], DERIVED_CLOCK(1, 1));
+		m_core[c]->set_addrmap(roland_xv_device::AS_WAVE, *this, &roland_wx_device::core_wave_map);
+		m_core[c]->int_callback().set([this, c] (int state) { core_int(c, state); });
+	}
+	m_core[0]->set_link(m_core[1]);
+	for (int n = 0; n < 2 * roland_wx_core_device::DAC_PAIRS; n++)
+		m_core[0]->add_route(n, *this, 1.0, n);
+}
+
+void roland_wx_device::device_start()
+{
+	space(AS_WAVE).specific(m_wave);
+	m_eram = std::make_unique<s32[]>(1 << roland_wx_core_device::ERAM_BITS);
+	std::fill_n(m_eram.get(), 1 << roland_wx_core_device::ERAM_BITS, 0);
+	m_core[0]->set_shared(m_eram.get(), m_core[1], true);
+	m_core[1]->set_shared(m_eram.get(), m_core[0], false);
+	save_pointer(NAME(m_eram), 1 << roland_wx_core_device::ERAM_BITS);
+	save_item(NAME(m_int));
+	save_item(NAME(m_presented));
+	save_item(NAME(m_read_word));
+	save_item(NAME(m_write_high));
+}
+
+void roland_wx_device::device_reset()
+{
+	std::fill(std::begin(m_int), std::end(m_int), false);
+	std::fill(std::begin(m_presented), std::end(m_presented), -1);
+	m_read_word = 0;
+	m_write_high = 0;
+	m_int_cb(0);
+}
+
+void roland_wx_device::core_int(int c, int state)
+{
+	m_int[c] = state;
+	m_int_cb((m_int[0] || m_int[1]) ? 1 : 0);
+}
+
+// written on window 0, taken by both cores: the interrupt enable and the memory configuration
+bool roland_wx_device::shared_word(int word)
+{
+	return word == roland_xv_device::IRQ_MASK || (word > roland_xv_device::IRQ_ACK && word <= 0x19);
+}
+
+// read on window 0 for both cores: the pending mask and the reasons' voice numbers
+bool roland_wx_device::arbitrated_word(int word)
+{
+	return word == roland_xv_device::IRQ_MASK || (word >= roland_xv_device::IRQ_VOICE && word < roland_xv_device::STATUS);
+}
+
+u16 roland_wx_device::core_r(int c, int word)
+{
+	const u8 high = m_core[c]->read(2 * word);
+	return (high << 8) | m_core[c]->read(2 * word + 1);
+}
+
+void roland_wx_device::core_w(int c, int word, u16 data)
+{
+	m_core[c]->write(2 * word, data >> 8);
+	m_core[c]->write(2 * word + 1, data & 0xff);
+}
+
+u16 roland_wx_device::front_r(int word)
+{
+	if (word == roland_xv_device::IRQ_MASK)
+		return core_r(0, word) | core_r(1, word);
+	const int reason = word - roland_xv_device::IRQ_VOICE;
+	for (int c = 0; c < CORES; c++)
+	{
+		if (BIT(core_r(c, roland_xv_device::IRQ_MASK), reason))
+		{
+			if (!machine().side_effects_disabled())
+				m_presented[reason] = c;
+			return core_r(c, word) + c * roland_xv_device::OBJECTS;
+		}
+	}
+	return core_r(0, word);
+}
+
+void roland_wx_device::acknowledge(u16 reasons)
+{
+	u16 mask[CORES] = { 0, 0 };
+	const u16 pending0 = core_r(0, roland_xv_device::IRQ_MASK);
+	for (int r = 0; r < roland_xv_device::IRQ_REASONS; r++)
+	{
+		if (!BIT(reasons, r))
+			continue;
+		const int c = m_presented[r] >= 0 ? m_presented[r] : BIT(pending0, r) ? 0 : 1;
+		mask[c] |= 1 << r;
+		m_presented[r] = -1;
+	}
+	for (int c = 0; c < CORES; c++)
+		if (mask[c])
+			core_w(c, roland_xv_device::IRQ_ACK, mask[c]);
+}
+
+u8 roland_wx_device::read(offs_t offset)
+{
+	const int c = BIT(offset, 9);
+	const int word = (offset >> 1) & 0xff;
+	if (c || !arbitrated_word(word))
+		return m_core[c]->read(offset & (WINDOW_BYTES - 1));
+	if (BIT(offset, 0))
+		return machine().side_effects_disabled() ? front_r(word) & 0xff : m_read_word & 0xff;
+	const u16 data = front_r(word);
+	if (!machine().side_effects_disabled())
+		m_read_word = data;
+	return data >> 8;
+}
+
+void roland_wx_device::write(offs_t offset, u8 data)
+{
+	const int c = BIT(offset, 9);
+	const int word = (offset >> 1) & 0xff;
+	if (!c && word == roland_xv_device::IRQ_ACK)
+	{
+		if (!BIT(offset, 0))
+			m_write_high = data;
+		else
+			acknowledge((m_write_high << 8) | data);
+		return;
+	}
+	if (!c && shared_word(word))
+	{
+		for (int k = 0; k < CORES; k++)
+			m_core[k]->write(offset & (WINDOW_BYTES - 1), data);
+		return;
+	}
+	m_core[c]->write(offset & (WINDOW_BYTES - 1), data);
 }

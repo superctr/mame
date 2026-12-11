@@ -298,6 +298,8 @@ protected:
 	u32 object_long(int voice, int word) const { return (u32(object_word(voice, word)) << 16) | object_word(voice, word + 1); }
 	bool running(int voice) const { return BIT(m_run_mask, voice); }
 
+	virtual void frame();
+	void voices(s64 *mix, u64 &claimed);
 	void run_dsp(const s64 *mix, u64 claimed);
 	void decode_io();
 	virtual void serial_out();
@@ -321,6 +323,7 @@ protected:
 	u16 m_pram_end;
 	u32 m_eram_mask;
 	bool m_wide_records;
+	bool m_narrow_bank;
 	bool m_recompile;
 	bool m_voice_from_mix;
 	const s32 *m_high_constants;
@@ -365,7 +368,7 @@ private:
 	static u32 bank_slot(int index) { return (12 * index + DSP_ROW_BUDGET - 42) % DSP_ROW_BUDGET; }
 	s32 bank_r(int index) const { return m_dsp->steps >= bank_slot(index) ? m_bank_next[index] : m_bank[index]; }
 
-	bool byte_wide(u32 sample) const { return ((sample >> 25) & 7) == BANK_BYTE_WIDE && !BIT(m_regs[BANK_ONE_CONFIG], BANK_WORD_WIDE_BIT); }
+	bool byte_wide(u32 sample) const { return m_narrow_bank && ((sample >> 25) & 7) == BANK_BYTE_WIDE && !BIT(m_regs[BANK_ONE_CONFIG], BANK_WORD_WIDE_BIT); }
 	u32 cell_of(u32 sample, bool wide) const;
 	static u32 in_page(u32 address, u32 index) { return (address & ~PAGE_MASK) | (index & PAGE_MASK); }
 	static u32 in_bank(u32 address, u32 index) { return (address & ~INDEX_MASK) | (index & INDEX_MASK); }
@@ -399,7 +402,6 @@ private:
 	int object() const { return m_regs[MODE] & (OBJECTS - 1); }
 
 	void sync();
-	void frame();
 	static bool sixteen_bit(u16 address);
 	void space_w(u16 address, u32 data);
 	u32 space_r(u16 address) const;
@@ -492,6 +494,80 @@ private:
 	s16 m_interp_weights[3][128];
 };
 
+
+class roland_wx_core_device : public roland_xv_device
+{
+public:
+	static constexpr int ERAM_BITS = 21;
+	static constexpr int STATIC_LINKS = (IBUS_MIX - IBUS_STATIC) / 2;
+	static constexpr int DAC_PAIRS = 3;
+
+	roland_wx_core_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
+
+	void set_shared(s32 *eram, roland_wx_core_device *peer, bool front) { m_eram_cells = eram; m_peer = peer; m_front = front; }
+
+protected:
+	virtual void frame() override;
+	virtual void serial_out() override;
+	virtual void before_frames() override;
+
+private:
+	void snapshot();
+
+	roland_wx_core_device *m_peer;
+	bool m_front;
+	s32 m_high[HIGH_CELLS];
+};
+
+class roland_wx_device : public device_t, public device_memory_interface, public device_mixer_interface
+{
+public:
+	static constexpr feature_type imperfect_features() { return feature::SOUND; }
+
+	enum { AS_WAVE = 0 };
+
+	static constexpr int CORES = 2;
+	static constexpr int WINDOW_BYTES = 0x200;
+
+	roland_wx_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
+
+	auto int_callback() { return m_int_cb.bind(); }
+
+	u8 read(offs_t offset);
+	void write(offs_t offset, u8 data);
+
+protected:
+	virtual void device_add_mconfig(machine_config &config) override ATTR_COLD;
+	virtual void device_start() override ATTR_COLD;
+	virtual void device_reset() override ATTR_COLD;
+
+	virtual space_config_vector memory_space_config() const override ATTR_COLD;
+
+private:
+	static bool shared_word(int word);
+	static bool arbitrated_word(int word);
+	void core_wave_map(address_map &map) ATTR_COLD;
+	u16 wave_r(offs_t offset) { return m_wave.read_word(offset); }
+	void wave_w(offs_t offset, u16 data) { m_wave.write_word(offset, data); }
+	void core_int(int c, int state);
+	u16 core_r(int c, int word);
+	void core_w(int c, int word, u16 data);
+	u16 front_r(int word);
+	void acknowledge(u16 reasons);
+
+	required_device_array<roland_wx_core_device, CORES> m_core;
+	address_space_config m_wave_config;
+	memory_access<32, 1, -1, ENDIANNESS_LITTLE>::specific m_wave;
+	devcb_write_line m_int_cb;
+	std::unique_ptr<s32[]> m_eram;
+	bool m_int[CORES];
+	s8 m_presented[roland_xv_device::IRQ_REASONS];
+	u16 m_read_word;
+	u8 m_write_high;
+};
+
 DECLARE_DEVICE_TYPE(ROLAND_XV, roland_xv_device)
+DECLARE_DEVICE_TYPE(ROLAND_WX_CORE, roland_wx_core_device)
+DECLARE_DEVICE_TYPE(ROLAND_WX, roland_wx_device)
 
 #endif // MAME_SOUND_ROLAND_XV_H
