@@ -93,6 +93,7 @@ roland_xv_device::roland_xv_device(const machine_config &mconfig, device_type ty
 	, m_eram_mask(ERAM_CELLS - 1)
 	, m_wide_records(false)
 	, m_narrow_bank(true)
+	, m_immediate_memory(false)
 	, m_recompile(true)
 	, m_voice_from_mix(false)
 	, m_high_constants(nullptr)
@@ -1656,8 +1657,9 @@ void roland_xv_device::decode_row(int n)
 	r.address = bus & 0x3ff;
 	r.mode2 = (r.operand >> 10) & 7;
 	r.address2 = r.operand & 0x3ff;
-	r.second = flow_memory || ((parameter || (BIT(control, 14) && !BIT(bus, 15))) && r.mode2 != MEM_NONE);
-	const u16 literal = (flow_memory || (r.second && parameter)) ? (r.operand & 0xe000) : r.second ? 0 : r.operand;
+	const bool immediate_memory = m_immediate_memory && !conditional && BIT(control, 14) && BIT(bus, 15);
+	r.second = flow_memory || ((parameter || immediate_memory || (BIT(control, 14) && !BIT(bus, 15))) && r.mode2 != MEM_NONE);
+	const u16 literal = (flow_memory || immediate_memory || (r.second && parameter)) ? (r.operand & 0xe000) : r.second ? 0 : r.operand;
 	r.coefficient = s32(s16(literal)) * 256;
 	r.gated = predicated && (r.predicate == PREDICATE_WRITE || r.predicate == PREDICATE_SHIFT || r.predicate == PREDICATE_SPECIAL);
 	r.special = predicated && (r.predicate == PREDICATE_SHIFT || r.predicate == PREDICATE_SPECIAL);
@@ -2214,6 +2216,7 @@ roland_wx_core_device::roland_wx_core_device(const machine_config &mconfig, cons
 	m_eram_mask = (1 << ERAM_BITS) - 1;
 	m_wide_records = true;
 	m_narrow_bank = false;
+	m_immediate_memory = true;
 	std::fill(std::begin(m_high), std::end(m_high), 0);
 	m_high[WX_HIGH_QUARTER] = 0x20'0000;
 	m_high[WX_HIGH_HALF] = 0x40'0000;

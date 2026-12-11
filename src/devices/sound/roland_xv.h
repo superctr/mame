@@ -324,6 +324,7 @@ protected:
 	u32 m_eram_mask;
 	bool m_wide_records;
 	bool m_narrow_bank;
+	bool m_immediate_memory;
 	bool m_recompile;
 	bool m_voice_from_mix;
 	const s32 *m_high_constants;
