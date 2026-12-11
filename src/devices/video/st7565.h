@@ -20,6 +20,8 @@ public:
 	st7565_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock = 0);
 
 	void set_panel(u32 columns, u32 lines, int first_segment = 0, int segment_step = 1);
+	void set_segments(u32 segments) { m_segments = segments; }
+	void set_first_common(int common) { m_first_common = common; }
 
 	void write(offs_t offset, uint8_t data);
 	uint8_t read(offs_t offset);
@@ -41,6 +43,8 @@ private:
 	static constexpr u32 SEGS = 132;
 	static constexpr u32 PAGES = 9;
 
+	u32 m_segments;
+	int m_first_common;
 	u32 m_columns;
 	u32 m_lines;
 	int m_first_segment;
@@ -64,7 +68,7 @@ private:
 	bool m_bias;
 	bool m_modify_write;
 
-	uint8_t m_ddr[PAGES * SEGS];
+	std::unique_ptr<uint8_t[]> m_ddr;
 };
 
 

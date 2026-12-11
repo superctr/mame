@@ -6,6 +6,8 @@
 
     - 65 x 132 dot driver with on-chip display data RAM
     - nine pages of 132 bytes, the ninth one line deep for the indicator
+    - wider relatives: the segment count and the first common line set
+      by the machine
 
     TODO:
     - the static indicator, the power saver and the busy flag
@@ -31,6 +33,8 @@ DEFINE_DEVICE_TYPE(SED1565, sed1565_device, "sed1565", "Epson SED1565 LCD Driver
 
 st7565_device::st7565_device(const machine_config &mconfig, device_type type, const char *tag, device_t *owner, uint32_t clock)
 	: device_t(mconfig, type, tag, owner, clock)
+	, m_segments(SEGS)
+	, m_first_common(0)
 	, m_columns(SEGS)
 	, m_lines(65)
 	, m_first_segment(0)
@@ -59,7 +63,8 @@ void st7565_device::set_panel(u32 columns, u32 lines, int first_segment, int seg
 
 void st7565_device::device_start()
 {
-	std::fill(std::begin(m_ddr), std::end(m_ddr), 0);
+	m_ddr = std::make_unique<uint8_t[]>(PAGES * m_segments);
+	std::fill_n(m_ddr.get(), PAGES * m_segments, 0);
 
 	save_item(NAME(m_page));
 	save_item(NAME(m_column));
@@ -78,7 +83,7 @@ void st7565_device::device_start()
 	save_item(NAME(m_all_on));
 	save_item(NAME(m_bias));
 	save_item(NAME(m_modify_write));
-	save_item(NAME(m_ddr));
+	save_pointer(NAME(m_ddr), PAGES * m_segments);
 }
 
 void st7565_device::device_reset()
@@ -125,9 +130,9 @@ void st7565_device::data_write(uint8_t data)
 {
 	LOGMASKED(LOG_DATA, "%s: page %d column %3d <- %02x\n", machine().describe_context(), m_page, m_column, data);
 	m_data = data;
-	if (m_page < PAGES && m_column < SEGS)
-		m_ddr[m_page * SEGS + m_column] = data;
-	if (m_column < 0x83)
+	if (m_page < PAGES && m_column < m_segments)
+		m_ddr[m_page * m_segments + m_column] = data;
+	if (m_column < m_segments - 1)
 		m_column++;
 }
 
@@ -137,8 +142,8 @@ uint8_t st7565_device::data_read()
 	if (machine().side_effects_disabled())
 		return data;
 
-	m_data = (m_page < PAGES && m_column < SEGS) ? m_ddr[m_page * SEGS + m_column] : 0;
-	if (!m_modify_write && m_column < 0x83)
+	m_data = (m_page < PAGES && m_column < m_segments) ? m_ddr[m_page * m_segments + m_column] : 0;
+	if (!m_modify_write && m_column < m_segments - 1)
 		m_column++;
 
 	return data;
@@ -219,16 +224,16 @@ uint32_t st7565_device::screen_update(screen_device &screen, bitmap_ind16 &bitma
 {
 	for (int y = cliprect.top(); y <= cliprect.bottom(); y++)
 	{
-		const int common = m_common_reverse ? (m_lines - 1 - y) : y;
+		const int common = m_first_common + (m_common_reverse ? (m_lines - 1 - y) : y);
 		const int line = (common < 64) ? ((common + m_start_line) & 0x3f) : 64;
-		const uint8_t *const page = &m_ddr[(line >> 3) * SEGS];
+		const uint8_t *const page = &m_ddr[(line >> 3) * m_segments];
 		uint16_t *const dst = &bitmap.pix(y);
 
 		for (int x = cliprect.left(); x <= cliprect.right(); x++)
 		{
 			const int segment = m_first_segment + x * m_segment_step;
-			const int column = m_column_reverse ? (int(SEGS) - 1 - segment) : segment;
-			const bool on = m_lcd_on && (m_all_on || (column >= 0 && column < int(SEGS) && BIT(page[column], line & 7)));
+			const int column = m_column_reverse ? (int(m_segments) - 1 - segment) : segment;
+			const bool on = m_lcd_on && (m_all_on || (column >= 0 && column < int(m_segments) && BIT(page[column], line & 7)));
 			dst[x] = on != m_display_reverse;
 		}
 	}
