@@ -96,8 +96,8 @@
       the XT's 9B
     - the PPC's A/D lines (ESP4 words 10-16), so the XT's VC-2 hears no
       microphone; which converter each DA line feeds
-    - USB; the card's power and interrupt; port A bit 12's card kind; the
-      XT's TUSB3200 (on the UART's other side)
+    - the XT's USB; the card's power and interrupt; port A bit 12's card
+      kind; the XT's TUSB3200 (on the UART's other side)
 
 ****************************************************************************/
 
@@ -112,6 +112,7 @@
 #include "machine/i2cmem.h"
 #include "machine/ins8250.h"
 #include "machine/intelfsh.h"
+#include "machine/m66291.h"
 #include "machine/nandflash.h"
 #include "sound/beep.h"
 #include "sound/flt_rc.h"
@@ -355,6 +356,7 @@ public:
 		: vsynth_base_state(mconfig, type, tag)
 		, m_flash(*this, "flash")
 		, m_lcdc(*this, "lcdc")
+		, m_usb(*this, "usb")
 		, m_outcap(*this, "outcap%u", 0U)
 		, m_keys(*this, "KEY%u", 0U)
 		, m_pad(*this, { "PAD_X", "PAD_Y", "PAD" })
@@ -389,6 +391,7 @@ private:
 
 	required_device<sharp_lh28f320bf_device> m_flash;
 	required_device<m66273_device> m_lcdc;
+	required_device<m66291_device> m_usb;
 	required_device_array<filter_rc_device, 2> m_outcap;
 	required_ioport_array<2> m_keys;
 	required_ioport_array<3> m_pad;
@@ -407,6 +410,7 @@ public:
 		: vsynth_base_state(mconfig, type, tag)
 		, m_flash(*this, "flash")
 		, m_lcdc(*this, "lcdc")
+		, m_usb(*this, "usb")
 		, m_leds(*this, "led%u", 0U)
 	{
 		m_card_detect = 0x0200;
@@ -436,6 +440,7 @@ private:
 
 	required_device<sharp_lh28f320bf_device> m_flash;
 	required_device<hd44780_device> m_lcdc;
+	required_device<m66291_device> m_usb;
 	output_finder<64> m_leds;
 
 	u8 m_lcd_data;
@@ -1364,9 +1369,7 @@ void vsynth_state::main_map(address_map &map)
 	common_map(map);
 	map(0x00000000, 0x003fffff).rw(FUNC(vsynth_state::flash_r), FUNC(vsynth_state::flash_w));
 	map(0x02000000, 0x02007fff).rw(FUNC(vsynth_state::lcdc_r), FUNC(vsynth_state::lcdc_w));
-	map(0x04000000, 0x0400007f).lrw16(
-			NAME([this] (offs_t offset) -> u16 { if (!machine().side_effects_disabled()) LOGMASKED(LOG_USB, "%s: usb read %02x\n", machine().describe_context(), offset << 1); return 0; }),
-			NAME([this] (offs_t offset, u16 data) { LOGMASKED(LOG_USB, "%s: usb write %02x = %04x\n", machine().describe_context(), offset << 1, data); }));
+	map(0x04000000, 0x0400007f).rw(m_usb, FUNC(m66291_device::read), FUNC(m66291_device::write));
 	map(0x08000000, 0x0803ffff).m(m_ppc, FUNC(tc200e06_device::map));
 	map(0x0c000000, 0x0fffffff).ram().share(m_sdram);
 	map(0x11000000, 0x11000000).w(FUNC(vsynth_state::latch_w));
@@ -1393,9 +1396,7 @@ void varios_state::main_map(address_map &map)
 {
 	common_map(map);
 	map(0x00000000, 0x003fffff).rw(FUNC(varios_state::flash_r), FUNC(varios_state::flash_w));
-	map(0x04000000, 0x0400007f).lrw16(
-			NAME([this] (offs_t offset) -> u16 { if (!machine().side_effects_disabled()) LOGMASKED(LOG_USB, "%s: usb read %02x\n", machine().describe_context(), offset << 1); return 0; }),
-			NAME([this] (offs_t offset, u16 data) { LOGMASKED(LOG_USB, "%s: usb write %02x = %04x\n", machine().describe_context(), offset << 1, data); }));
+	map(0x04000000, 0x0400007f).rw(m_usb, FUNC(m66291_device::read), FUNC(m66291_device::write));
 	map(0x08000000, 0x0803ffff).m(m_ppc, FUNC(tc200e06_device::map));
 	map(0x0c000000, 0x0fffffff).ram().share(m_sdram);
 	map(0x11000000, 0x11000002).rw(FUNC(varios_state::usb_r), FUNC(varios_state::usb_w));
@@ -1894,6 +1895,9 @@ void vsynth_state::vsynth(machine_config &config)
 	SAMSUNG_K9F5608U0B(config, m_nand);
 	I2C_24C32(config, m_eeprom);
 
+	M66291(config, m_usb);
+	m_usb->int0_handler().set_inputline(m_maincpu, SH4_IRL0).invert();
+
 	screen_device &screen(SCREEN(config, "screen").set_lcd());
 	screen.set_refresh_hz(60);
 	screen.set_size(320, 240);
@@ -1951,6 +1955,9 @@ void varios_state::varios(machine_config &config)
 	SHARP_LH28F320BF(config, m_flash);
 	SAMSUNG_K9F5608U0B(config, m_nand);
 	I2C_24C32(config, m_eeprom);
+
+	M66291(config, m_usb);
+	m_usb->int0_handler().set_inputline(m_maincpu, SH4_IRL0).invert();
 
 	m_esp->set_external_sync(true);
 
