@@ -448,6 +448,7 @@ void fantomx_state::fantomxr(machine_config &config)
 	ROLAND_WX(config, m_wx, 16.9344_MHz_XTAL);
 	// the WX's own BA, behind its CS32 pin
 	TC200E1005(config, m_ba).set_sdram(0x5f00'0000, 0x100'0000);
+	m_ba->set_read_latency(1);
 	m_wx->set_addrmap(roland_wx_device::AS_WAVE, &fantomx_state::wx_wave_map);
 	m_wx->int_callback().set_inputline(m_maincpu, 0);
 	for (int n = 0; n < 8; n++)

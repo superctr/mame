@@ -23,6 +23,9 @@ public:
 	// the SDRAM's window in the BA's byte addresses; other addresses read all ones
 	void set_sdram(u32 base, u32 bytes) { m_base = base; m_bytes = bytes; }
 
+	// reads through the port that return nothing after each block is loaded (the WX's port: one)
+	void set_read_latency(unsigned words) { m_latency = words; }
+
 	// host interface: index, indexed register, block port; 32 bits each
 	void map(address_map &map) ATTR_COLD;
 
@@ -50,11 +53,14 @@ private:
 
 	u32 m_base;
 	u32 m_bytes;
+	unsigned m_latency;
 	std::unique_ptr<u32[]> m_sdram;
 	u32 m_index;
 	u32 m_reg[16];
 	u32 m_buf[BLOCK_WORDS];
 	u32 m_ptr;
+	u32 m_wait;
+	u32 m_latch;
 };
 
 DECLARE_DEVICE_TYPE(TC200E1005, tc200e1005_device)

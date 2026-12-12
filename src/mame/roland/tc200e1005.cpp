@@ -9,7 +9,9 @@
     - 10: the command (1 read a block, 2 write blocks through the port,
       3 write the buffer); read, bits 5:4 are busy
     The block port at +8 moves 128 longs, after which the address steps
-    by 512 bytes: reads load the next block, writes store theirs.
+    by 512 bytes: reads load the next block, writes store theirs.  A long
+    comes back with its 16-bit halves exchanged; the exchange is put on
+    the way in.  On the WX's port each block's first read returns nothing.
 
     TODO:
     - registers 0, 1, 4 and 5 (timing, geometry, chip selects), the DIMM
@@ -29,6 +31,7 @@ tc200e1005_device::tc200e1005_device(const machine_config &mconfig, const char *
 	: device_t(mconfig, TC200E1005, tag, owner, clock)
 	, m_base(0)
 	, m_bytes(0x100'0000)
+	, m_latency(0)
 {
 }
 
@@ -40,12 +43,16 @@ void tc200e1005_device::device_start()
 	save_item(NAME(m_reg));
 	save_item(NAME(m_buf));
 	save_item(NAME(m_ptr));
+	save_item(NAME(m_wait));
+	save_item(NAME(m_latch));
 }
 
 void tc200e1005_device::device_reset()
 {
 	m_index = 0;
 	m_ptr = 0;
+	m_wait = 0;
+	m_latch = 0;
 	std::fill(std::begin(m_reg), std::end(m_reg), 0);
 	std::fill(std::begin(m_buf), std::end(m_buf), 0);
 }
@@ -83,7 +90,13 @@ void tc200e1005_device::reg_w(u32 data)
 
 u32 tc200e1005_device::port_r()
 {
-	const u32 data = m_buf[m_ptr];
+	if (m_wait)
+	{
+		if (!machine().side_effects_disabled())
+			m_wait--;
+		return m_latch;
+	}
+	const u32 data = m_latch = m_buf[m_ptr];
 	if (!machine().side_effects_disabled() && ++m_ptr == BLOCK_WORDS)
 	{
 		advance();
@@ -94,7 +107,7 @@ u32 tc200e1005_device::port_r()
 
 void tc200e1005_device::port_w(u32 data)
 {
-	m_buf[m_ptr] = data;
+	m_buf[m_ptr] = (data << 16) | (data >> 16);
 	if (++m_ptr == BLOCK_WORDS)
 	{
 		m_ptr = 0;
@@ -126,6 +139,7 @@ void tc200e1005_device::load()
 	for (unsigned n = 0; n < BLOCK_WORDS; n++)
 		m_buf[n] = offset < m_bytes ? m_sdram[((offset & ~3U) / 4 + n) & (m_bytes / 4 - 1)] : 0xffff'ffff;
 	m_ptr = 0;
+	m_wait = m_latency;
 }
 
 void tc200e1005_device::store()
