@@ -10,7 +10,10 @@
     B:\ROLAND\FANS.PRG, loaded at 8c040000; its panel CPU (HD6433061G45) is
     on the jack board with the keyboard's SSC1080F0B.  Its DAC 1 stage is
     not fitted: OUTPUT A (MIX) is SDO6, OUTPUT B (or INDIVIDUAL 1-4) SDO5.
-    Its panel stand-in sends 64 switches in eight rows, the 61 keys (C2-C7),
+    The Fantom-S88 is the same board and program with 88 keys (A0-C8) on
+    the same panel CPU.  The program takes keys 0-60 as C2-C7 only, so the
+    S88's stand-in sends those and holds back the rest.
+    The panel stand-in sends 64 switches in eight rows, the keys,
     16 pads as levels (analog 0-15), the bender, modulation, aftertouch,
     pedals, four knobs and D Beam (16-25) and the VALUE dial.
 
@@ -180,6 +183,8 @@ public:
 	fantoms_panel_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
 
 protected:
+	fantoms_panel_device(const machine_config &mconfig, device_type type, const char *tag, device_t *owner, u32 clock, int keys, int lowest);
+
 	virtual void device_start() override ATTR_COLD;
 	virtual void device_reset() override ATTR_COLD;
 	virtual ioport_constructor device_input_ports() const override ATTR_COLD;
@@ -187,20 +192,31 @@ protected:
 	virtual void scan_inputs() override;
 
 private:
-	enum : int { PADS = 16, ANALOGS = 26, KEYS = 61 };
+	enum : int { PADS = 16, ANALOGS = 26, PROGRAM_KEYS = 61, PROGRAM_LOWEST = 36 };
 
 	u16 analog(int number) const;
 
+	const int m_key_count;
+	const int m_lowest;
 	required_ioport_array<8> m_switches;
-	required_ioport_array<2> m_keys;
+	optional_ioport_array<3> m_keys;
 	required_ioport m_pads;
 	optional_ioport_array<ANALOGS> m_analog;
 	required_ioport m_dial;
 	required_ioport m_config;
 	u8 m_lines[8];
-	u64 m_key_state;
+	u8 m_key_state[96];
 	s16 m_analog_sent[ANALOGS];
 	u8 m_dial_last;
+};
+
+class fantoms88_panel_device : public fantoms_panel_device
+{
+public:
+	fantoms88_panel_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
+
+protected:
+	virtual ioport_constructor device_input_ports() const override ATTR_COLD;
 };
 
 constexpr u8 KEY_SPEED[4][2] =
@@ -219,6 +235,7 @@ constexpr u8 PAD_PRESSURE[4] = { 72, 128, 192, 255 };
 
 DEFINE_DEVICE_TYPE_PRIVATE(MC909_PANEL, mc909_panel_device, mc909_panel_device, "mc909_panel", "Roland MC-909 panel CPU (stand-in)")
 DEFINE_DEVICE_TYPE_PRIVATE(FANTOMS_PANEL, fantoms_panel_device, fantoms_panel_device, "fantoms_panel", "Roland Fantom-S panel CPU (stand-in)")
+DEFINE_DEVICE_TYPE_PRIVATE(FANTOMS88_PANEL, fantoms88_panel_device, fantoms88_panel_device, "fantoms88_panel", "Roland Fantom-S88 panel CPU (stand-in)")
 
 namespace {
 
@@ -486,7 +503,14 @@ void mc909_panel_device::scan_inputs()
 }
 
 fantoms_panel_device::fantoms_panel_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
-	: panel_standin_device(mconfig, FANTOMS_PANEL, tag, owner, clock)
+	: fantoms_panel_device(mconfig, FANTOMS_PANEL, tag, owner, clock, 61, 36)
+{
+}
+
+fantoms_panel_device::fantoms_panel_device(const machine_config &mconfig, device_type type, const char *tag, device_t *owner, u32 clock, int keys, int lowest)
+	: panel_standin_device(mconfig, type, tag, owner, clock)
+	, m_key_count(keys)
+	, m_lowest(lowest)
 	, m_switches(*this, "SW%u", 0U)
 	, m_keys(*this, "KEY%u", 0U)
 	, m_pads(*this, "PADS")
@@ -496,7 +520,7 @@ fantoms_panel_device::fantoms_panel_device(const machine_config &mconfig, const 
 {
 }
 
-static INPUT_PORTS_START(fantoms_panel)
+static INPUT_PORTS_START(fantoms_panel_common)
 	PORT_START("SW0")
 	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Effects")
 	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Dec")
@@ -577,6 +601,73 @@ static INPUT_PORTS_START(fantoms_panel)
 	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Tempo")
 	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("F8")
 
+	PORT_START("PADS")
+	PORT_BIT(0x0001, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 1")
+	PORT_BIT(0x0002, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 2")
+	PORT_BIT(0x0004, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 3")
+	PORT_BIT(0x0008, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 4")
+	PORT_BIT(0x0010, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 5")
+	PORT_BIT(0x0020, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 6")
+	PORT_BIT(0x0040, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 7")
+	PORT_BIT(0x0080, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 8")
+	PORT_BIT(0x0100, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 9")
+	PORT_BIT(0x0200, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 10")
+	PORT_BIT(0x0400, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 11")
+	PORT_BIT(0x0800, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 12")
+	PORT_BIT(0x1000, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 13")
+	PORT_BIT(0x2000, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 14")
+	PORT_BIT(0x4000, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 15")
+	PORT_BIT(0x8000, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 16")
+
+	PORT_START("AN16")
+	PORT_BIT(0x3ff, 0x200, IPT_PADDLE) PORT_NAME("Pitch Bend Lever") PORT_MINMAX(0x000, 0x3ff) PORT_SENSITIVITY(50) PORT_KEYDELTA(32) PORT_CENTERDELTA(64)
+
+	PORT_START("AN17")
+	PORT_ADJUSTER(0, "Modulation Lever")
+
+	PORT_START("AN18")
+	PORT_BIT(0xff, 0x00, IPT_PEDAL) PORT_NAME("Aftertouch") PORT_MINMAX(0x00, 0xff) PORT_SENSITIVITY(50) PORT_KEYDELTA(8)
+
+	PORT_START("AN19")
+	PORT_ADJUSTER(0, "Control Pedal")
+
+	PORT_START("AN20")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Hold Pedal")
+
+	PORT_START("AN21")
+	PORT_ADJUSTER(50, "Realtime Control Knob 1")
+
+	PORT_START("AN22")
+	PORT_ADJUSTER(50, "Realtime Control Knob 2")
+
+	PORT_START("AN23")
+	PORT_ADJUSTER(50, "Realtime Control Knob 3")
+
+	PORT_START("AN24")
+	PORT_ADJUSTER(50, "Realtime Control Knob 4")
+
+	PORT_START("AN25")
+	PORT_ADJUSTER(0, "D Beam")
+
+	PORT_START("DIAL")
+	PORT_BIT(0xff, 0x00, IPT_POSITIONAL) PORT_NAME("Value Dial") PORT_POSITIONS(256) PORT_WRAPS PORT_SENSITIVITY(15) PORT_KEYDELTA(1)
+
+	PORT_START("CONFIG")
+	PORT_CONFNAME(0x03, 0x02, "Key Velocity")
+	PORT_CONFSETTING(0x00, "32")
+	PORT_CONFSETTING(0x01, "64")
+	PORT_CONFSETTING(0x02, "100")
+	PORT_CONFSETTING(0x03, "127")
+	PORT_CONFNAME(0x0c, 0x08, "Pad Pressure")
+	PORT_CONFSETTING(0x00, "Light")
+	PORT_CONFSETTING(0x04, "Medium")
+	PORT_CONFSETTING(0x08, "Firm")
+	PORT_CONFSETTING(0x0c, "Full")
+INPUT_PORTS_END
+
+static INPUT_PORTS_START(fantoms_panel)
+	PORT_INCLUDE(fantoms_panel_common)
+
 	PORT_START("KEY0")
 	PORT_BIT(0x00000001, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C2")
 	PORT_BIT(0x00000002, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C#2")
@@ -642,73 +733,120 @@ static INPUT_PORTS_START(fantoms_panel)
 	PORT_BIT(0x08000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("B6")
 	PORT_BIT(0x10000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C7")
 
-	PORT_START("PADS")
-	PORT_BIT(0x0001, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 1")
-	PORT_BIT(0x0002, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 2")
-	PORT_BIT(0x0004, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 3")
-	PORT_BIT(0x0008, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 4")
-	PORT_BIT(0x0010, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 5")
-	PORT_BIT(0x0020, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 6")
-	PORT_BIT(0x0040, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 7")
-	PORT_BIT(0x0080, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 8")
-	PORT_BIT(0x0100, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 9")
-	PORT_BIT(0x0200, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 10")
-	PORT_BIT(0x0400, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 11")
-	PORT_BIT(0x0800, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 12")
-	PORT_BIT(0x1000, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 13")
-	PORT_BIT(0x2000, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 14")
-	PORT_BIT(0x4000, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 15")
-	PORT_BIT(0x8000, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Pad 16")
+INPUT_PORTS_END
 
-	PORT_START("AN16")
-	PORT_BIT(0x3ff, 0x200, IPT_PADDLE) PORT_NAME("Pitch Bend Lever") PORT_MINMAX(0x000, 0x3ff) PORT_SENSITIVITY(50) PORT_KEYDELTA(32) PORT_CENTERDELTA(64)
+static INPUT_PORTS_START(fantoms88_panel)
+	PORT_INCLUDE(fantoms_panel_common)
 
-	PORT_START("AN17")
-	PORT_ADJUSTER(0, "Modulation Lever")
+	PORT_START("KEY0")
+	PORT_BIT(0x00000001, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("A0")
+	PORT_BIT(0x00000002, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("A#0")
+	PORT_BIT(0x00000004, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("B0")
+	PORT_BIT(0x00000008, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C1")
+	PORT_BIT(0x00000010, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C#1")
+	PORT_BIT(0x00000020, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("D1")
+	PORT_BIT(0x00000040, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("D#1")
+	PORT_BIT(0x00000080, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("E1")
+	PORT_BIT(0x00000100, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("F1")
+	PORT_BIT(0x00000200, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("F#1")
+	PORT_BIT(0x00000400, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("G1")
+	PORT_BIT(0x00000800, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("G#1")
+	PORT_BIT(0x00001000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("A1")
+	PORT_BIT(0x00002000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("A#1")
+	PORT_BIT(0x00004000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("B1")
+	PORT_BIT(0x00008000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C2")
+	PORT_BIT(0x00010000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C#2")
+	PORT_BIT(0x00020000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("D2")
+	PORT_BIT(0x00040000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("D#2")
+	PORT_BIT(0x00080000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("E2")
+	PORT_BIT(0x00100000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("F2")
+	PORT_BIT(0x00200000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("F#2")
+	PORT_BIT(0x00400000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("G2")
+	PORT_BIT(0x00800000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("G#2")
+	PORT_BIT(0x01000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("A2")
+	PORT_BIT(0x02000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("A#2")
+	PORT_BIT(0x04000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("B2")
+	PORT_BIT(0x08000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C3")
+	PORT_BIT(0x10000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C#3")
+	PORT_BIT(0x20000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("D3")
+	PORT_BIT(0x40000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("D#3")
+	PORT_BIT(0x80000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("E3")
 
-	PORT_START("AN18")
-	PORT_BIT(0xff, 0x00, IPT_PEDAL) PORT_NAME("Aftertouch") PORT_MINMAX(0x00, 0xff) PORT_SENSITIVITY(50) PORT_KEYDELTA(8)
+	PORT_START("KEY1")
+	PORT_BIT(0x00000001, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("F3")
+	PORT_BIT(0x00000002, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("F#3")
+	PORT_BIT(0x00000004, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("G3")
+	PORT_BIT(0x00000008, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("G#3")
+	PORT_BIT(0x00000010, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("A3")
+	PORT_BIT(0x00000020, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("A#3")
+	PORT_BIT(0x00000040, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("B3")
+	PORT_BIT(0x00000080, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C4")
+	PORT_BIT(0x00000100, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C#4")
+	PORT_BIT(0x00000200, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("D4")
+	PORT_BIT(0x00000400, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("D#4")
+	PORT_BIT(0x00000800, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("E4")
+	PORT_BIT(0x00001000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("F4")
+	PORT_BIT(0x00002000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("F#4")
+	PORT_BIT(0x00004000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("G4")
+	PORT_BIT(0x00008000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("G#4")
+	PORT_BIT(0x00010000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("A4")
+	PORT_BIT(0x00020000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("A#4")
+	PORT_BIT(0x00040000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("B4")
+	PORT_BIT(0x00080000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C5")
+	PORT_BIT(0x00100000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C#5")
+	PORT_BIT(0x00200000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("D5")
+	PORT_BIT(0x00400000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("D#5")
+	PORT_BIT(0x00800000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("E5")
+	PORT_BIT(0x01000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("F5")
+	PORT_BIT(0x02000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("F#5")
+	PORT_BIT(0x04000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("G5")
+	PORT_BIT(0x08000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("G#5")
+	PORT_BIT(0x10000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("A5")
+	PORT_BIT(0x20000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("A#5")
+	PORT_BIT(0x40000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("B5")
+	PORT_BIT(0x80000000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C6")
 
-	PORT_START("AN19")
-	PORT_ADJUSTER(0, "Control Pedal")
+	PORT_START("KEY2")
+	PORT_BIT(0x00000001, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C#6")
+	PORT_BIT(0x00000002, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("D6")
+	PORT_BIT(0x00000004, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("D#6")
+	PORT_BIT(0x00000008, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("E6")
+	PORT_BIT(0x00000010, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("F6")
+	PORT_BIT(0x00000020, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("F#6")
+	PORT_BIT(0x00000040, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("G6")
+	PORT_BIT(0x00000080, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("G#6")
+	PORT_BIT(0x00000100, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("A6")
+	PORT_BIT(0x00000200, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("A#6")
+	PORT_BIT(0x00000400, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("B6")
+	PORT_BIT(0x00000800, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C7")
+	PORT_BIT(0x00001000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C#7")
+	PORT_BIT(0x00002000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("D7")
+	PORT_BIT(0x00004000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("D#7")
+	PORT_BIT(0x00008000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("E7")
+	PORT_BIT(0x00010000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("F7")
+	PORT_BIT(0x00020000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("F#7")
+	PORT_BIT(0x00040000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("G7")
+	PORT_BIT(0x00080000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("G#7")
+	PORT_BIT(0x00100000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("A7")
+	PORT_BIT(0x00200000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("A#7")
+	PORT_BIT(0x00400000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("B7")
+	PORT_BIT(0x00800000, IP_ACTIVE_HIGH, IPT_KEYBOARD) PORT_NAME("C8")
 
-	PORT_START("AN20")
-	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Hold Pedal")
-
-	PORT_START("AN21")
-	PORT_ADJUSTER(50, "Realtime Control Knob 1")
-
-	PORT_START("AN22")
-	PORT_ADJUSTER(50, "Realtime Control Knob 2")
-
-	PORT_START("AN23")
-	PORT_ADJUSTER(50, "Realtime Control Knob 3")
-
-	PORT_START("AN24")
-	PORT_ADJUSTER(50, "Realtime Control Knob 4")
-
-	PORT_START("AN25")
-	PORT_ADJUSTER(0, "D Beam")
-
-	PORT_START("DIAL")
-	PORT_BIT(0xff, 0x00, IPT_POSITIONAL) PORT_NAME("Value Dial") PORT_POSITIONS(256) PORT_WRAPS PORT_SENSITIVITY(15) PORT_KEYDELTA(1)
-
-	PORT_START("CONFIG")
-	PORT_CONFNAME(0x03, 0x02, "Key Velocity")
-	PORT_CONFSETTING(0x00, "32")
-	PORT_CONFSETTING(0x01, "64")
-	PORT_CONFSETTING(0x02, "100")
-	PORT_CONFSETTING(0x03, "127")
-	PORT_CONFNAME(0x0c, 0x08, "Pad Pressure")
-	PORT_CONFSETTING(0x00, "Light")
-	PORT_CONFSETTING(0x04, "Medium")
-	PORT_CONFSETTING(0x08, "Firm")
-	PORT_CONFSETTING(0x0c, "Full")
 INPUT_PORTS_END
 
 ioport_constructor fantoms_panel_device::device_input_ports() const
 {
 	return INPUT_PORTS_NAME(fantoms_panel);
+}
+
+fantoms88_panel_device::fantoms88_panel_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
+	: fantoms_panel_device(mconfig, FANTOMS88_PANEL, tag, owner, clock, 88, 21)
+{
+}
+
+ioport_constructor fantoms88_panel_device::device_input_ports() const
+{
+	return INPUT_PORTS_NAME(fantoms88_panel);
 }
 
 void fantoms_panel_device::device_start()
@@ -724,7 +862,7 @@ void fantoms_panel_device::device_reset()
 {
 	panel_standin_device::device_reset();
 	std::fill(std::begin(m_lines), std::end(m_lines), 0);
-	m_key_state = 0;
+	std::fill(std::begin(m_key_state), std::end(m_key_state), 0);
 	std::fill(std::begin(m_analog_sent), std::end(m_analog_sent), -1);
 	m_dial_last = m_dial->read();
 }
@@ -755,16 +893,18 @@ void fantoms_panel_device::scan_inputs()
 {
 	send_switches(m_switches, m_lines);
 
-	const u64 keys = m_keys[0]->read() | u64(m_keys[1]->read()) << 32;
-	const u64 changed = keys ^ m_key_state;
-	m_key_state = keys;
 	const u8 *speeds = KEY_SPEED[m_config->read() & 3];
-	for (int key = 0; key < KEYS; key++)
+	for (int key = 0; key < m_key_count; key++)
 	{
-		if (!BIT(changed, key))
+		const u8 down = BIT(m_keys[key >> 5]->read(), key & 31);
+		if (down == m_key_state[key])
 			continue;
-		const u8 speed = BIT(keys, key) ? speeds[BIT(0x54a, key % 12)] : KEY_RELEASE_SPEED;
-		send(BIT(keys, key) ? 0x93 : 0x92, key, speed & 0x0f, speed >> 4);
+		m_key_state[key] = down;
+		const int k = m_lowest + key - PROGRAM_LOWEST;
+		if (k < 0 || k >= PROGRAM_KEYS)
+			continue;
+		const u8 speed = down ? speeds[BIT(0x54a, k % 12)] : KEY_RELEASE_SPEED;
+		send(down ? 0x93 : 0x92, k, speed & 0x0f, speed >> 4);
 	}
 
 	for (int number = 0; number < ANALOGS; number++)
@@ -806,6 +946,7 @@ public:
 
 	void mc909(machine_config &config) ATTR_COLD;
 	void fantoms(machine_config &config) ATTR_COLD;
+	void fantoms88(machine_config &config) ATTR_COLD;
 
 protected:
 	virtual void machine_start() override ATTR_COLD;
@@ -1134,6 +1275,21 @@ void mc909_state::fantoms(machine_config &config)
 	m_xv->add_route(5, "output_a", 1.0, 1);
 }
 
+void mc909_state::fantoms88(machine_config &config)
+{
+	common(config);
+	m_maincpu->set_addrmap(AS_PROGRAM, &mc909_state::fantoms_map);
+	FANTOMS88_PANEL(config, m_panel, 31250);
+	panel(config);
+
+	SPEAKER(config, "output_a", 2).front();
+	SPEAKER(config, "output_b", 2).front();
+	m_xv->add_route(2, "output_b", 1.0, 0);
+	m_xv->add_route(3, "output_b", 1.0, 1);
+	m_xv->add_route(4, "output_a", 1.0, 0);
+	m_xv->add_route(5, "output_a", 1.0, 1);
+}
+
 INPUT_PORTS_START(mc909)
 	PORT_START("CONFIG")
 	PORT_CONFNAME(0x01, 0x00, "Wave ROM IC33")
@@ -1187,8 +1343,11 @@ ROM_START( fantoms )
 	ROM_LOAD( "hd6433061g45.ic2", 0x00000, 0x20000, NO_DUMP )
 ROM_END
 
+#define rom_fantoms88 rom_fantoms
+
 } // anonymous namespace
 
 
 SYST( 2002, mc909, 0, 0, mc909_state::mc909, mc909, mc909_state, empty_init, "Roland", "MC-909 Sampling Groovebox", MACHINE_NOT_WORKING )
 SYST( 2003, fantoms, 0, 0, mc909_state::fantoms, fantoms, mc909_state, empty_init, "Roland", "Fantom-S", MACHINE_NOT_WORKING )
+SYST( 2003, fantoms88, fantoms, 0, mc909_state::fantoms88, fantoms, mc909_state, empty_init, "Roland", "Fantom-S88", MACHINE_NOT_WORKING )
