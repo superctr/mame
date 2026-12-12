@@ -390,7 +390,7 @@ void fantomx_state::main_map(address_map &map)
 	map(0x01000000, 0x01000003).rw(FUNC(fantomx_state::nand_r), FUNC(fantomx_state::nand_w));
 	map(0x03000000, 0x03000000).select(0xc000).r(FUNC(fantomx_state::panel_r));
 	map(0x03800000, 0x03800000).select(0xc000).w(FUNC(fantomx_state::led_w));
-	map(0x08000000, 0x0800000b).mirror(0x3ff0).m(m_ba, FUNC(tc200e1005_device::map));
+	map(0x08000000, 0x0800000f).mirror(0x3ff0).m(m_ba, FUNC(tc200e1005_device::map));
 	map(0x0c000000, 0x0cffffff).ram().share("sdram");
 	map(0x10000000, 0x100003ff).rw(m_wx, FUNC(roland_wx_device::read), FUNC(roland_wx_device::write));
 	map(0x10404000, 0x1040407f).rw(m_usb, FUNC(m66291_device::read), FUNC(m66291_device::write));
