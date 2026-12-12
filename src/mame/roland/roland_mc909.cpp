@@ -3,6 +3,12 @@
 /****************************************************************************
 
     Roland MC-909 Sampling Groovebox
+    Roland Fantom-S
+
+    The Fantom-S is the same main board with both wave ROMs fitted (the
+    Fantom-X's -536/-535) and 32 MB of work SDRAM (K4S281632D), its program
+    B:\ROLAND\FANS.PRG, loaded at 8c040000; its panel CPU (HD6433061G45) is
+    on the jack board with the keyboard's SSC1080F0B.
 
     Main board:
     - IC1 HD6417706F133 (SH7706), 16 MHz x 8, big-endian
@@ -413,13 +419,16 @@ public:
 	}
 
 	void mc909(machine_config &config) ATTR_COLD;
+	void fantoms(machine_config &config) ATTR_COLD;
 
 protected:
 	virtual void machine_start() override ATTR_COLD;
 	virtual void machine_reset() override ATTR_COLD;
 
 private:
-	void main_map(address_map &map) ATTR_COLD;
+	void common_map(address_map &map) ATTR_COLD;
+	void mc909_map(address_map &map) ATTR_COLD;
+	void fantoms_map(address_map &map) ATTR_COLD;
 	void io_map(address_map &map) ATTR_COLD;
 	void xv_wave_map(address_map &map) ATTR_COLD;
 
@@ -676,14 +685,13 @@ u64 mc909_state::portj_r()
 	return 0xfe | (m_nand->is_busy() ? 0 : 1);
 }
 
-void mc909_state::main_map(address_map &map)
+void mc909_state::common_map(address_map &map)
 {
 	map(0x00000000, 0x1fffffff).rw(FUNC(mc909_state::unknown_r), FUNC(mc909_state::unknown_w));
 	map(0x00000000, 0x001fffff).rom().region("boot", 0);
 	map(0x00800000, 0x00803fff).rw(FUNC(mc909_state::esp_r), FUNC(mc909_state::esp_w));
 	map(0x08000000, 0x0803ffff).m(m_ppc, FUNC(tc200e06_device::map));
 	map(0x08040000, 0x0804000b).mirror(0x3fff0).rw(FUNC(mc909_state::ba_r), FUNC(mc909_state::ba_w));
-	map(0x0c000000, 0x0cffffff).ram().share("sdram");
 	map(0x10000000, 0x10000000).w(FUNC(mc909_state::ctrl_w));
 	map(0x10000004, 0x10000007).rw(FUNC(mc909_state::nand_r), FUNC(mc909_state::nand_w));
 	map(0x10000008, 0x10000008).lr8(NAME([] () -> u8 { return 0xff; }));
@@ -694,6 +702,18 @@ void mc909_state::main_map(address_map &map)
 			NAME([this] (offs_t offset, u8 data) { m_lcdc->write(0x5000 + (offset ^ 1), data); }));
 	map(0x18000000, 0x180001ff).r(m_xv, FUNC(roland_xv_device::read)).w(FUNC(mc909_state::xv_w));
 	map(0x18200200, 0x1820027f).rw(m_usb, FUNC(m66291_device::read), FUNC(m66291_device::write));
+}
+
+void mc909_state::mc909_map(address_map &map)
+{
+	common_map(map);
+	map(0x0c000000, 0x0cffffff).ram();
+}
+
+void mc909_state::fantoms_map(address_map &map)
+{
+	common_map(map);
+	map(0x0c000000, 0x0dffffff).ram();
 }
 
 void mc909_state::io_map(address_map &map)
@@ -712,7 +732,7 @@ void mc909_state::xv_wave_map(address_map &map)
 void mc909_state::mc909(machine_config &config)
 {
 	SH7709(config, m_maincpu, 16_MHz_XTAL * 8, ENDIANNESS_BIG);
-	m_maincpu->set_addrmap(AS_PROGRAM, &mc909_state::main_map);
+	m_maincpu->set_addrmap(AS_PROGRAM, &mc909_state::mc909_map);
 	m_maincpu->set_addrmap(AS_IO, &mc909_state::io_map);
 
 	TOSHIBA_TC58256AFT(config, m_nand);
@@ -771,9 +791,22 @@ void mc909_state::mc909(machine_config &config)
 	m_ppc->dreq_callback<0>().set(m_maincpu, FUNC(sh7709_device::dreq_w<0>));
 }
 
+void mc909_state::fantoms(machine_config &config)
+{
+	mc909(config);
+	m_maincpu->set_addrmap(AS_PROGRAM, &mc909_state::fantoms_map);
+}
+
 INPUT_PORTS_START(mc909)
 	PORT_START("CONFIG")
 	PORT_CONFNAME(0x01, 0x00, "Wave ROM IC33")
+	PORT_CONFSETTING(0x00, "Not fitted")
+	PORT_CONFSETTING(0x01, "Fitted")
+INPUT_PORTS_END
+
+INPUT_PORTS_START(fantoms)
+	PORT_START("CONFIG")
+	PORT_CONFNAME(0x01, 0x01, "Wave ROM IC33")
 	PORT_CONFSETTING(0x00, "Not fitted")
 	PORT_CONFSETTING(0x01, "Fitted")
 INPUT_PORTS_END
@@ -797,7 +830,28 @@ ROM_START( mc909 )
 	ROM_LOAD( "hd6433061g43.ic2", 0x00000, 0x20000, NO_DUMP )
 ROM_END
 
+ROM_START( fantoms )
+	ROM_REGION64_BE( 0x200000, "boot", ROMREGION_ERASEFF )
+	// stand-in for the boot program, built from our own source by mc909/model/fantoms.py
+	ROM_LOAD( "boot_standin.ic19", 0x000000, 0x200000, CRC(51e3831e) SHA1(568e54ed3c9177154ef9b83eaa11b5bd749d2715) )
+
+	// the internal disk holding the 1.09 update's tree, built by mc909/model/fantoms.py
+	ROM_REGION( 0x2100000, "nand", 0 )
+	ROM_LOAD( "tc58256aft.ic53", 0x000000, 0x2100000, CRC(cf85828f) SHA1(f07064525ffe4f9aeb3ac524aa1cec6ab07e93d8) )
+
+	// the Fantom-X's group A, the same chips; stand-ins until they are dumped
+	ROM_REGION16_LE( 0x1000000, "waverom0", ROMREGION_ERASE00 )
+	ROM_LOAD( "upd23c128040algy536mjh.ic28", 0x000000, 0x1000000, BAD_DUMP CRC(69429680) SHA1(ffbdeb43eea55f42eaded3b80fc208a2e60c37e1) )
+
+	ROM_REGION16_LE( 0x1000000, "waverom1", ROMREGION_ERASE00 )
+	ROM_LOAD( "upd23c128040algy535mjh.ic33", 0x000000, 0x1000000, BAD_DUMP CRC(f0351faa) SHA1(5223872a233d0059552c36fc3a5a2006fd5b4863) )
+
+	ROM_REGION( 0x20000, "panelcpu", 0 )
+	ROM_LOAD( "hd6433061g45.ic2", 0x00000, 0x20000, NO_DUMP )
+ROM_END
+
 } // anonymous namespace
 
 
 SYST( 2002, mc909, 0, 0, mc909_state::mc909, mc909, mc909_state, empty_init, "Roland", "MC-909 Sampling Groovebox", MACHINE_NOT_WORKING )
+SYST( 2003, fantoms, 0, 0, mc909_state::fantoms, fantoms, mc909_state, empty_init, "Roland", "Fantom-S", MACHINE_NOT_WORKING )
