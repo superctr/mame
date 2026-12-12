@@ -624,7 +624,7 @@ void mc909_state::common_map(address_map &map)
 	map(0x00000000, 0x001fffff).rom().region("boot", 0);
 	map(0x00800000, 0x00803fff).rw(FUNC(mc909_state::esp_r), FUNC(mc909_state::esp_w));
 	map(0x08000000, 0x0803ffff).m(m_ppc, FUNC(tc200e06_device::map));
-	map(0x08040000, 0x0804000b).mirror(0x3fff0).m(m_ba, FUNC(tc200e1005_device::map));
+	map(0x08040000, 0x0804000f).mirror(0x3fff0).m(m_ba, FUNC(tc200e1005_device::map));
 	map(0x10000000, 0x10000000).w(FUNC(mc909_state::ctrl_w));
 	map(0x10000004, 0x10000007).rw(FUNC(mc909_state::nand_r), FUNC(mc909_state::nand_w));
 	map(0x10000008, 0x10000008).lr8(NAME([] () -> u8 { return 0xff; }));
