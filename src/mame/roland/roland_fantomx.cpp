@@ -371,8 +371,8 @@ void fantomx_state::area2_w(offs_t offset, u32 data, u32 mem_mask)
 		break;
 	case 1:
 		m_sr_reg[m_sr_index] = data;
-		if (m_sr_index == 10)
-			sr_command(data);
+		if (m_sr_index == 8)
+			sr_command(m_sr_reg[10]);
 		break;
 	case 2:
 		m_sr_buf[m_sr_ptr] = data;
