@@ -57,6 +57,8 @@
 
 #include "emu.h"
 
+#include "tc200e1005.h"
+
 #include "bus/midi/midi.h"
 #include "cpu/sh/sh3comn.h"
 #include "cpu/sh/sh4.h"
@@ -72,7 +74,6 @@
 #define LOG_UNKNOWN (1U << 1)
 #define LOG_PORT    (1U << 2)
 #define LOG_NAND    (1U << 3)
-#define LOG_AREA2    (1U << 4)
 #define LOG_USB     (1U << 5)
 #define LOG_LCD     (1U << 6)
 #define LOG_PANEL   (1U << 7)
@@ -112,8 +113,6 @@ const led_t s_leds[] =
 	{ 0, 0, 0 },
 };
 
-constexpr u32 SAMPLE_RAM_BYTES = 0x1000000;
-
 class fantomx_state : public driver_device
 {
 public:
@@ -122,6 +121,7 @@ public:
 		, m_maincpu(*this, "maincpu")
 		, m_nand(*this, "nand")
 		, m_wx(*this, "wx")
+		, m_ba(*this, "ba")
 		, m_usb(*this, "usb")
 		, m_lcdc(*this, "lcdc")
 		, m_panel(*this, "ROW%u", 0U)
@@ -161,8 +161,6 @@ private:
 	u8 nand_r();
 	void nand_w(u8 data);
 	void latch_w(u8 data);
-	u32 area2_r(offs_t offset);
-	void area2_w(offs_t offset, u32 data, u32 mem_mask);
 	void usb_int_w(int state);
 	void lcd_palette(palette_device &palette) const ATTR_COLD;
 	u8 lcd_r(offs_t offset);
@@ -180,6 +178,7 @@ private:
 	required_device<sh7709_device> m_maincpu;
 	required_device<toshiba_tc58dvm82a1_device> m_nand;
 	required_device<roland_wx_device> m_wx;
+	required_device<tc200e1005_device> m_ba;
 	required_device<m66291_device> m_usb;
 	required_device<st7565_device> m_lcdc;
 	required_ioport_array<4> m_panel;
@@ -205,15 +204,6 @@ private:
 
 	u8 m_latch;
 	u8 m_led[4];
-	std::unique_ptr<u32 []> m_sample_ram;
-	u32 m_sr_index;
-	u32 m_sr_reg[16];
-	u32 m_sr_buf[128];
-	unsigned m_sr_ptr;
-	bool m_sr_write;
-	void sr_load();
-	void sr_store();
-	void sr_command(u32 data);
 	output_finder<> *m_led_out[18];
 	u8 m_enc_phase;
 	u8 m_enc_last;
@@ -251,13 +241,6 @@ void fantomx_state::machine_start()
 	save_item(NAME(m_enc_steps));
 	save_item(NAME(m_latch));
 	save_item(NAME(m_led));
-	m_sample_ram = make_unique_clear<u32 []>(SAMPLE_RAM_BYTES / 4);
-	save_pointer(NAME(m_sample_ram), SAMPLE_RAM_BYTES / 4);
-	save_item(NAME(m_sr_index));
-	save_item(NAME(m_sr_reg));
-	save_item(NAME(m_sr_buf));
-	save_item(NAME(m_sr_ptr));
-	save_item(NAME(m_sr_write));
 }
 
 void fantomx_state::machine_reset()
@@ -267,11 +250,6 @@ void fantomx_state::machine_reset()
 	m_enc_last = 0;
 	m_enc_steps = 0;
 	std::fill(std::begin(m_led), std::end(m_led), 0);
-	m_sr_index = 0;
-	m_sr_ptr = 0;
-	m_sr_write = false;
-	std::fill(std::begin(m_sr_reg), std::end(m_sr_reg), 0);
-	std::fill(std::begin(m_sr_buf), std::end(m_sr_buf), 0);
 }
 
 u8 fantomx_state::nand_r()
@@ -298,95 +276,6 @@ void fantomx_state::latch_w(u8 data)
 	if (data != m_latch)
 		LOGMASKED(LOG_NAND, "%s: nand latch %02x\n", machine().describe_context(), data);
 	m_latch = data;
-}
-
-void fantomx_state::sr_load()
-{
-	const u32 base = (m_sr_reg[8] & (SAMPLE_RAM_BYTES - 1) & ~3U) / 4;
-	for (int n = 0; n < 128; n++)
-		m_sr_buf[n] = m_sample_ram[(base + n) & (SAMPLE_RAM_BYTES / 4 - 1)];
-	m_sr_ptr = 0;
-}
-
-void fantomx_state::sr_store()
-{
-	const u32 base = (m_sr_reg[8] & (SAMPLE_RAM_BYTES - 1) & ~3U) / 4;
-	for (int n = 0; n < 128; n++)
-		m_sample_ram[(base + n) & (SAMPLE_RAM_BYTES / 4 - 1)] = m_sr_buf[n];
-}
-
-void fantomx_state::sr_command(u32 data)
-{
-	switch (data)
-	{
-	case 1:
-		m_sr_write = false;
-		sr_load();
-		break;
-	case 2:
-		m_sr_write = true;
-		m_sr_ptr = 0;
-		break;
-	case 3:
-		sr_store();
-		break;
-	default:
-		LOGMASKED(LOG_AREA2, "%s: sample RAM command %08x\n", machine().describe_context(), data);
-		break;
-	}
-}
-
-u32 fantomx_state::area2_r(offs_t offset)
-{
-	u32 data = 0;
-	switch (offset)
-	{
-	case 0:
-		data = m_sr_index;
-		break;
-	case 1:
-		data = m_sr_index == 10 ? 0 : m_sr_reg[m_sr_index];
-		break;
-	case 2:
-		data = m_sr_buf[m_sr_ptr];
-		if (!machine().side_effects_disabled() && ++m_sr_ptr == 128)
-		{
-			m_sr_reg[8] += 0x200;
-			sr_load();
-		}
-		break;
-	}
-	if (!machine().side_effects_disabled())
-		LOGMASKED(LOG_AREA2, "%s: area 2 read %04x = %08x\n", machine().describe_context(), offset << 2, data);
-	return data;
-}
-
-void fantomx_state::area2_w(offs_t offset, u32 data, u32 mem_mask)
-{
-	LOGMASKED(LOG_AREA2, "%s: area 2 %04x = %08x & %08x\n", machine().describe_context(), offset << 2, data, mem_mask);
-	switch (offset)
-	{
-	case 0:
-		m_sr_index = data & 15;
-		break;
-	case 1:
-		m_sr_reg[m_sr_index] = data;
-		if (m_sr_index == 8)
-			sr_command(m_sr_reg[10]);
-		break;
-	case 2:
-		m_sr_buf[m_sr_ptr] = data;
-		if (++m_sr_ptr == 128)
-		{
-			if (m_sr_write)
-			{
-				sr_store();
-				m_sr_reg[8] += 0x200;
-			}
-			m_sr_ptr = 0;
-		}
-		break;
-	}
 }
 
 void fantomx_state::usb_int_w(int state)
@@ -501,7 +390,7 @@ void fantomx_state::main_map(address_map &map)
 	map(0x01000000, 0x01000003).rw(FUNC(fantomx_state::nand_r), FUNC(fantomx_state::nand_w));
 	map(0x03000000, 0x03000000).select(0xc000).r(FUNC(fantomx_state::panel_r));
 	map(0x03800000, 0x03800000).select(0xc000).w(FUNC(fantomx_state::led_w));
-	map(0x08000000, 0x08003fff).rw(FUNC(fantomx_state::area2_r), FUNC(fantomx_state::area2_w));
+	map(0x08000000, 0x0800000b).mirror(0x3ff0).m(m_ba, FUNC(tc200e1005_device::map));
 	map(0x0c000000, 0x0cffffff).ram().share("sdram");
 	map(0x10000000, 0x100003ff).rw(m_wx, FUNC(roland_wx_device::read), FUNC(roland_wx_device::write));
 	map(0x10404000, 0x1040407f).rw(m_usb, FUNC(m66291_device::read), FUNC(m66291_device::write));
@@ -557,6 +446,8 @@ void fantomx_state::fantomxr(machine_config &config)
 	SPEAKER(config, "out2cf", 2).front();
 
 	ROLAND_WX(config, m_wx, 16.9344_MHz_XTAL);
+	// the WX's own BA, behind its CS32 pin
+	TC200E1005(config, m_ba).set_sdram(0x5f00'0000, 0x100'0000);
 	m_wx->set_addrmap(roland_wx_device::AS_WAVE, &fantomx_state::wx_wave_map);
 	m_wx->int_callback().set_inputline(m_maincpu, 0);
 	for (int n = 0; n < 8; n++)

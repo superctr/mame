@@ -1,0 +1,143 @@
+// license:BSD-3-Clause
+// copyright-holders:superctr
+/***************************************************************************
+
+    Toshiba TC200E1005 (Roland BA gate array)
+
+    Registers, through an index at +0 and the selected register at +4:
+    - 8: a byte address; writing it starts the command in register 10
+    - 10: the command (1 read a block, 2 write blocks through the port,
+      3 write the buffer); read, bits 5:4 are busy
+    The block port at +8 moves 128 longs, after which the address steps
+    by 512 bytes: reads load the next block, writes store theirs.
+
+    TODO:
+    - registers 0, 1, 4 and 5 (timing, geometry, chip selects), the DIMM
+    - the wave bus side, which the XV's voices read the SDRAM through
+
+***************************************************************************/
+
+#include "emu.h"
+#include "tc200e1005.h"
+
+#define VERBOSE (0)
+#include "logmacro.h"
+
+DEFINE_DEVICE_TYPE(TC200E1005, tc200e1005_device, "tc200e1005", "Toshiba TC200E1005 (Roland BA)")
+
+tc200e1005_device::tc200e1005_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
+	: device_t(mconfig, TC200E1005, tag, owner, clock)
+	, m_base(0)
+	, m_bytes(0x100'0000)
+{
+}
+
+void tc200e1005_device::device_start()
+{
+	m_sdram = make_unique_clear<u32[]>(m_bytes / 4);
+	save_pointer(NAME(m_sdram), m_bytes / 4);
+	save_item(NAME(m_index));
+	save_item(NAME(m_reg));
+	save_item(NAME(m_buf));
+	save_item(NAME(m_ptr));
+}
+
+void tc200e1005_device::device_reset()
+{
+	m_index = 0;
+	m_ptr = 0;
+	std::fill(std::begin(m_reg), std::end(m_reg), 0);
+	std::fill(std::begin(m_buf), std::end(m_buf), 0);
+}
+
+void tc200e1005_device::map(address_map &map)
+{
+	map(0x0, 0x3).rw(FUNC(tc200e1005_device::index_r), FUNC(tc200e1005_device::index_w));
+	map(0x4, 0x7).rw(FUNC(tc200e1005_device::reg_r), FUNC(tc200e1005_device::reg_w));
+	map(0x8, 0xb).rw(FUNC(tc200e1005_device::port_r), FUNC(tc200e1005_device::port_w));
+}
+
+u32 tc200e1005_device::index_r()
+{
+	return m_index;
+}
+
+void tc200e1005_device::index_w(u32 data)
+{
+	m_index = data & 15;
+}
+
+u32 tc200e1005_device::reg_r()
+{
+	return m_index == REG_COMMAND ? 0 : m_reg[m_index];
+}
+
+void tc200e1005_device::reg_w(u32 data)
+{
+	if (m_index != REG_ADDRESS && m_index != REG_COMMAND)
+		LOG("%s: register %x = %08x\n", machine().describe_context(), m_index, data);
+	m_reg[m_index] = data;
+	if (m_index == REG_ADDRESS)
+		start(m_reg[REG_COMMAND]);
+}
+
+u32 tc200e1005_device::port_r()
+{
+	const u32 data = m_buf[m_ptr];
+	if (!machine().side_effects_disabled() && ++m_ptr == BLOCK_WORDS)
+	{
+		advance();
+		load();
+	}
+	return data;
+}
+
+void tc200e1005_device::port_w(u32 data)
+{
+	m_buf[m_ptr] = data;
+	if (++m_ptr == BLOCK_WORDS)
+	{
+		m_ptr = 0;
+		if (m_reg[REG_COMMAND] == 2)
+		{
+			store();
+			advance();
+		}
+	}
+}
+
+void tc200e1005_device::start(u32 command)
+{
+	m_ptr = 0;
+	switch (command)
+	{
+	case 1: load(); break;
+	case 2: break;
+	case 3: store(); break;
+	default:
+		LOG("%s: command %x at %08x\n", machine().describe_context(), command, m_reg[REG_ADDRESS]);
+		break;
+	}
+}
+
+void tc200e1005_device::load()
+{
+	const u32 offset = m_reg[REG_ADDRESS] - m_base;
+	for (unsigned n = 0; n < BLOCK_WORDS; n++)
+		m_buf[n] = offset < m_bytes ? m_sdram[((offset & ~3U) / 4 + n) & (m_bytes / 4 - 1)] : 0xffff'ffff;
+	m_ptr = 0;
+}
+
+void tc200e1005_device::store()
+{
+	const u32 offset = m_reg[REG_ADDRESS] - m_base;
+	if (offset >= m_bytes)
+		return;
+	for (unsigned n = 0; n < BLOCK_WORDS; n++)
+		m_sdram[((offset & ~3U) / 4 + n) & (m_bytes / 4 - 1)] = m_buf[n];
+}
+
+void tc200e1005_device::advance()
+{
+	m_reg[REG_ADDRESS] += BLOCK_WORDS * 4;
+}

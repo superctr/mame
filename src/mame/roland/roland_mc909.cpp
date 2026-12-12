@@ -77,6 +77,7 @@
 #include "emu.h"
 
 #include "tc200e06.h"
+#include "tc200e1005.h"
 #include "wavecard.h"
 
 #include "bus/midi/midi.h"
@@ -411,6 +412,7 @@ public:
 		, m_xv(*this, "xv")
 		, m_esp(*this, "esp")
 		, m_ppc(*this, "ppc")
+		, m_ba(*this, "ba")
 		, m_panel(*this, "panel")
 		, m_srx(*this, "srx")
 		, m_waverom(*this, "waverom%u", 0U)
@@ -448,8 +450,6 @@ private:
 	u8 nand_r();
 	void nand_w(u8 data);
 	void latch_w(u8 data);
-	u32 ba_r(offs_t offset);
-	void ba_w(offs_t offset, u32 data);
 	u64 unknown_r(offs_t offset, u64 mem_mask);
 	void unknown_w(offs_t offset, u64 data, u64 mem_mask);
 	u64 port_r(offs_t offset, u64 mem_mask);
@@ -463,6 +463,7 @@ private:
 	required_device<roland_xv_device> m_xv;
 	required_device<roland_esp_device> m_esp;
 	required_device<tc200e06_device> m_ppc;
+	required_device<tc200e1005_device> m_ba;
 	required_device<mc909_panel_device> m_panel;
 	required_device<roland_srx_slot_device> m_srx;
 	required_region_ptr_array<u16, 2> m_waverom;
@@ -471,11 +472,6 @@ private:
 	u8 m_ctrl;
 	u8 m_latch;
 	int m_lcdenb;
-	std::unique_ptr<u32[]> m_smpl;
-	u32 m_ba_index;
-	u32 m_ba_reg[16];
-	u32 m_ba_buf[128];
-	u32 m_ba_pos;
 	u64 m_frame;
 };
 
@@ -484,12 +480,6 @@ void mc909_state::machine_start()
 	save_item(NAME(m_ctrl));
 	save_item(NAME(m_latch));
 	save_item(NAME(m_lcdenb));
-	m_smpl = std::make_unique<u32[]>(0x1000000 / 4);
-	save_pointer(NAME(m_smpl), 0x1000000 / 4);
-	save_item(NAME(m_ba_index));
-	save_item(NAME(m_ba_reg));
-	save_item(NAME(m_ba_buf));
-	save_item(NAME(m_ba_pos));
 	save_item(NAME(m_frame));
 	m_lcdenb = 0;
 	m_frame = 0;
@@ -499,9 +489,6 @@ void mc909_state::machine_reset()
 {
 	m_ctrl = 0;
 	m_latch = 0;
-	m_ba_index = 0;
-	std::fill(std::begin(m_ba_reg), std::end(m_ba_reg), 0);
-	m_ba_pos = 0;
 }
 
 void mc909_state::lcd_palette(palette_device &palette) const
@@ -602,62 +589,6 @@ void mc909_state::latch_w(u8 data)
 	m_latch = data;
 }
 
-u32 mc909_state::ba_r(offs_t offset)
-{
-	switch (offset)
-	{
-	case 1:
-		if (m_ba_index == 10)
-			return 0;
-		if (!machine().side_effects_disabled())
-			LOGMASKED(LOG_PPC, "%s: ba read reg %x\n", machine().describe_context(), m_ba_index);
-		return m_ba_reg[m_ba_index & 15];
-	case 2:
-		if (machine().side_effects_disabled())
-			return m_ba_buf[m_ba_pos & 127];
-		return m_ba_buf[m_ba_pos++ & 127];
-	}
-	return 0;
-}
-
-void mc909_state::ba_w(offs_t offset, u32 data)
-{
-	switch (offset)
-	{
-	case 0:
-		m_ba_index = data & 15;
-		break;
-	case 1:
-		if (m_ba_index != 8 && m_ba_index != 10)
-			LOGMASKED(LOG_PPC, "%s: ba reg %x = %08x\n", machine().describe_context(), m_ba_index, data);
-		m_ba_reg[m_ba_index] = data;
-		if (m_ba_index == 8)
-		{
-			const u32 base = (data & 0xfffe00) >> 2;
-			if ((data & 0xff000000) != 0x17000000)
-				LOGMASKED(LOG_PPC, "%s: ba command %x at %08x\n", machine().describe_context(), m_ba_reg[10], data);
-			m_ba_pos = 0;
-			switch (m_ba_reg[10])
-			{
-			case 1:
-				for (int i = 0; i < 128; i++)
-					m_ba_buf[i] = (data & 0xff000000) == 0x17000000 ? m_smpl[base + i] : 0xffffffff;
-				break;
-			case 3:
-				if ((data & 0xff000000) == 0x17000000)
-					std::copy_n(m_ba_buf, 128, &m_smpl[base]);
-				break;
-			}
-		}
-		break;
-	case 2:
-		m_ba_buf[m_ba_pos++ & 127] = data;
-		if (m_ba_reg[10] == 2 && m_ba_pos == 128 && (m_ba_reg[8] & 0xff000000) == 0x17000000)
-			std::copy_n(m_ba_buf, 128, &m_smpl[(m_ba_reg[8] & 0xfffe00) >> 2]);
-		break;
-	}
-}
-
 u64 mc909_state::unknown_r(offs_t offset, u64 mem_mask)
 {
 	if (!machine().side_effects_disabled())
@@ -691,7 +622,7 @@ void mc909_state::common_map(address_map &map)
 	map(0x00000000, 0x001fffff).rom().region("boot", 0);
 	map(0x00800000, 0x00803fff).rw(FUNC(mc909_state::esp_r), FUNC(mc909_state::esp_w));
 	map(0x08000000, 0x0803ffff).m(m_ppc, FUNC(tc200e06_device::map));
-	map(0x08040000, 0x0804000b).mirror(0x3fff0).rw(FUNC(mc909_state::ba_r), FUNC(mc909_state::ba_w));
+	map(0x08040000, 0x0804000b).mirror(0x3fff0).m(m_ba, FUNC(tc200e1005_device::map));
 	map(0x10000000, 0x10000000).w(FUNC(mc909_state::ctrl_w));
 	map(0x10000004, 0x10000007).rw(FUNC(mc909_state::nand_r), FUNC(mc909_state::nand_w));
 	map(0x10000008, 0x10000008).lr8(NAME([] () -> u8 { return 0xff; }));
@@ -785,6 +716,8 @@ void mc909_state::mc909(machine_config &config)
 	ROLAND_ESP(config, m_esp, 16.9344_MHz_XTAL * 4);
 	m_esp->set_eram_size(0x80000);
 	m_esp->set_external_sync(true);
+
+	TC200E1005(config, m_ba).set_sdram(0x1700'0000, 0x100'0000);
 
 	TC200E06(config, m_ppc, 16.9344_MHz_XTAL / 384);
 	m_ppc->set_external_sync(true);
