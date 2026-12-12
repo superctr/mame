@@ -24,11 +24,6 @@
 
 namespace {
 
-// the constant cells at 3c0-3ff, by their offset from 3c0
-constexpr int HIGH_QUARTER = 0x15;
-constexpr int HIGH_HALF = 0x16;
-constexpr int HIGH_ZERO = 0x1e;
-
 // pin k's configuration words: 0x40 + 4 (7 - k) and the three after it
 constexpr unsigned PIN_WORDS = 0x40;
 constexpr u16 PIN_ENABLE = 0x8000;
@@ -51,13 +46,7 @@ roland_wsp_core_device::roland_wsp_core_device(const machine_config &mconfig, co
 	m_pram_end = SPACE_PRAM + 4 * ROWS;
 	m_eram_mask = (1 << ERAM_BITS) - 1;
 	m_wide_records = true;
-	m_immediate_memory = true;
 	m_voice_from_mix = true;
-	std::fill(std::begin(m_high), std::end(m_high), 0);
-	m_high[HIGH_QUARTER] = 0x20'0000;
-	m_high[HIGH_HALF] = 0x40'0000;
-	m_high[HIGH_ZERO] = 0;
-	m_high_constants = m_high;
 	m_static_linked = true;
 }
 

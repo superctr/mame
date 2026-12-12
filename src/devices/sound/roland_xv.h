@@ -39,6 +39,7 @@ public:
 	static constexpr int TAPS = 2 * 768;
 	static constexpr int IORAM_WORDS = 0x100;
 	static constexpr int HIGH_CELLS = 0x40;
+	static constexpr int HIGH_QUARTER = 0x15, HIGH_HALF = 0x16;
 	static constexpr int SERIAL_OUTS = 5;
 	static constexpr int OUTPUTS = 2 * SERIAL_OUTS;
 	static constexpr u32 ADDRESS_MASK = 0x0fff'ffff;
@@ -323,10 +324,8 @@ protected:
 	u32 m_eram_mask;
 	bool m_wide_records;
 	bool m_narrow_bank;
-	bool m_immediate_memory;
 	bool m_recompile;
 	bool m_voice_from_mix;
-	const s32 *m_high_constants;
 	bool m_static_linked;
 	s32 *m_eram_cells;
 	s32 *m_high_cells;
@@ -516,7 +515,6 @@ private:
 
 	roland_wx_core_device *m_peer;
 	bool m_front;
-	s32 m_high[HIGH_CELLS];
 };
 
 class roland_wx_device : public device_t, public device_memory_interface, public device_mixer_interface

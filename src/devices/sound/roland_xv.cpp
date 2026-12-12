@@ -93,10 +93,8 @@ roland_xv_device::roland_xv_device(const machine_config &mconfig, device_type ty
 	, m_eram_mask(ERAM_CELLS - 1)
 	, m_wide_records(false)
 	, m_narrow_bank(true)
-	, m_immediate_memory(false)
 	, m_recompile(true)
 	, m_voice_from_mix(false)
-	, m_high_constants(nullptr)
 	, m_static_linked(false)
 	, m_eram_cells(nullptr)
 	, m_high_cells(nullptr)
@@ -159,11 +157,10 @@ void roland_xv_device::device_start()
 	m_tap_delay = static_cast<s32 *>(alloc_near(sizeof(s32) * TAPS, alignof(s32)));
 	m_tap_slot = static_cast<u16 *>(alloc_near(sizeof(u16) * TAPS, alignof(u16)));
 	m_late_cell = static_cast<u16 *>(alloc_near(sizeof(u16) * 2, alignof(u16)));
-	if (m_high_constants)
-	{
-		m_high_cells = static_cast<s32 *>(alloc_near(sizeof(s32) * HIGH_CELLS, alignof(s32)));
-		std::copy_n(m_high_constants, HIGH_CELLS, m_high_cells);
-	}
+	m_high_cells = static_cast<s32 *>(alloc_near(sizeof(s32) * HIGH_CELLS, alignof(s32)));
+	std::fill_n(m_high_cells, HIGH_CELLS, 0);
+	m_high_cells[HIGH_QUARTER] = 0x20'0000;
+	m_high_cells[HIGH_HALF] = 0x40'0000;
 	if (m_static_linked)
 	{
 		m_static_link = static_cast<s32 *>(alloc_near(sizeof(s32) * (IBUS_MIX - IBUS_STATIC) / 2, alignof(s32)));
@@ -1656,8 +1653,8 @@ void roland_xv_device::decode_row(int n)
 	r.address = bus & 0x3ff;
 	r.mode2 = (r.operand >> 10) & 7;
 	r.address2 = r.operand & 0x3ff;
-	const bool immediate_memory = m_immediate_memory && !conditional && BIT(control, 14) && BIT(bus, 15);
-	r.second = flow_memory || ((parameter || immediate_memory || (BIT(control, 14) && !BIT(bus, 15))) && r.mode2 != MEM_NONE);
+	const bool immediate_memory = !conditional && BIT(control, 14) && BIT(bus, 15);
+	r.second = flow_memory || ((parameter || BIT(control, 14)) && r.mode2 != MEM_NONE);
 	const u16 literal = (flow_memory || immediate_memory || (r.second && parameter)) ? (r.operand & 0xe000) : r.second ? 0 : r.operand;
 	r.coefficient = s32(s16(literal)) * 256;
 	r.gated = predicated && (r.predicate == PREDICATE_WRITE || r.predicate == PREDICATE_SHIFT || r.predicate == PREDICATE_SPECIAL);
@@ -1787,7 +1784,7 @@ s32 roland_xv_device::cell_r(u16 address) const
 		return m_bus[address - IBUS_MIX];
 	if (address < IBUS_BANK_END)
 		return bank_r(address - IBUS_BANK);
-	return m_high_cells ? m_high_cells[address - IBUS_BANK_END] : 0;
+	return m_high_cells[address - IBUS_BANK_END];
 }
 
 void roland_xv_device::cell_w(u16 address, s32 value)
@@ -2197,8 +2194,6 @@ void roland_xv_device::execute(const dsp_row &row, bool commit, bool predicate)
 
 namespace {
 
-constexpr int WX_HIGH_QUARTER = 0x15;
-constexpr int WX_HIGH_HALF = 0x16;
 constexpr int WX_DAC_LEFT = 0x2cc;
 constexpr int WX_DAC_RIGHT = 0x2dc;
 
@@ -2215,11 +2210,6 @@ roland_wx_core_device::roland_wx_core_device(const machine_config &mconfig, cons
 	m_eram_mask = (1 << ERAM_BITS) - 1;
 	m_wide_records = true;
 	m_narrow_bank = false;
-	m_immediate_memory = true;
-	std::fill(std::begin(m_high), std::end(m_high), 0);
-	m_high[WX_HIGH_QUARTER] = 0x20'0000;
-	m_high[WX_HIGH_HALF] = 0x40'0000;
-	m_high_constants = m_high;
 	m_static_linked = true;
 }
 

@@ -1230,10 +1230,8 @@ void roland_xv_device::dsp_recompiler_impl::emit_cell_read(sink &b, u16 address,
 		UML_CMP(b, REG_Y, dev::bank_slot(index));
 		UML_MOVc(b, COND_AE, REG_X, mem(&d.m_bank_next[index]));
 	}
-	else if (d.m_high_cells)
-		UML_MOV(b, REG_X, mem(&d.m_high_cells[address - dev::IBUS_BANK_END]));
 	else
-		UML_MOV(b, REG_X, 0);
+		UML_MOV(b, REG_X, mem(&d.m_high_cells[address - dev::IBUS_BANK_END]));
 }
 
 void roland_xv_device::dsp_recompiler_impl::emit_cell_write(sink &b, u16 address, int bus_mode)

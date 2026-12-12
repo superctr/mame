@@ -40,7 +40,6 @@ private:
 	void snapshot();
 
 	roland_wsp_core_device *m_peer;
-	s32 m_high[HIGH_CELLS];
 };
 
 class roland_wsp_device : public device_t, public device_mixer_interface
