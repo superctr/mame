@@ -8,7 +8,8 @@
     The Fantom-S is the same main board with both wave ROMs fitted (the
     Fantom-X's -536/-535) and 32 MB of work SDRAM (K4S281632D), its program
     B:\ROLAND\FANS.PRG, loaded at 8c040000; its panel CPU (HD6433061G45) is
-    on the jack board with the keyboard's SSC1080F0B.
+    on the jack board with the keyboard's SSC1080F0B.  Its DAC 1 stage is
+    not fitted: OUTPUT A (MIX) is SDO6, OUTPUT B (or INDIVIDUAL 1-4) SDO5.
 
     Main board:
     - IC1 HD6417706F133 (SH7706), 16 MHz x 8, big-endian
@@ -429,6 +430,7 @@ protected:
 
 private:
 	void common_map(address_map &map) ATTR_COLD;
+	void common(machine_config &config) ATTR_COLD;
 	void mc909_map(address_map &map) ATTR_COLD;
 	void fantoms_map(address_map &map) ATTR_COLD;
 	void io_map(address_map &map) ATTR_COLD;
@@ -660,7 +662,7 @@ void mc909_state::xv_wave_map(address_map &map)
 	map(0x03000000, 0x03ffffff).r(m_srx, FUNC(roland_srx_slot_device::read16));
 }
 
-void mc909_state::mc909(machine_config &config)
+void mc909_state::common(machine_config &config)
 {
 	SH7709(config, m_maincpu, 16_MHz_XTAL * 8, ENDIANNESS_BIG);
 	m_maincpu->set_addrmap(AS_PROGRAM, &mc909_state::mc909_map);
@@ -693,23 +695,12 @@ void mc909_state::mc909(machine_config &config)
 	m_lcdc->cse_callback().set([this] (int state) { m_maincpu->dreq_w<1>(!state); });
 	m_lcdc->lcdenb_callback().set([this] (int state) { m_lcdenb = state; });
 
-	SPEAKER(config, "mix", 2).front();
-	SPEAKER(config, "direct1", 2).front();
-	SPEAKER(config, "direct2", 2).front();
-
 	ROLAND_XV(config, m_xv, 16.9344_MHz_XTAL);
 	m_xv->set_addrmap(roland_xv_device::AS_WAVE, &mc909_state::xv_wave_map);
 	m_xv->int_callback().set_inputline(m_maincpu, 0);
 	m_xv->link_out_callback().set(FUNC(mc909_state::link_send_w));
 	m_xv->link_in_callback().set(FUNC(mc909_state::link_return_r));
 	m_xv->sync_callback().set(FUNC(mc909_state::xv_sync_w));
-	m_xv->add_route(0, "direct2", 1.0, 0);
-	m_xv->add_route(1, "direct2", 1.0, 1);
-	m_xv->add_route(2, "direct1", 1.0, 0);
-	m_xv->add_route(3, "direct1", 1.0, 1);
-	m_xv->add_route(4, "mix", 1.0, 0);
-	m_xv->add_route(5, "mix", 1.0, 1);
-
 	ROLAND_SRX_SLOT(config, m_srx, 0).set_image_names("srx", "srx").set_open(0xffff);
 	SOFTWARE_LIST(config, "srx_list").set_original("roland_srx");
 
@@ -724,10 +715,32 @@ void mc909_state::mc909(machine_config &config)
 	m_ppc->dreq_callback<0>().set(m_maincpu, FUNC(sh7709_device::dreq_w<0>));
 }
 
+void mc909_state::mc909(machine_config &config)
+{
+	common(config);
+
+	SPEAKER(config, "mix", 2).front();
+	SPEAKER(config, "direct1", 2).front();
+	SPEAKER(config, "direct2", 2).front();
+	m_xv->add_route(0, "direct2", 1.0, 0);
+	m_xv->add_route(1, "direct2", 1.0, 1);
+	m_xv->add_route(2, "direct1", 1.0, 0);
+	m_xv->add_route(3, "direct1", 1.0, 1);
+	m_xv->add_route(4, "mix", 1.0, 0);
+	m_xv->add_route(5, "mix", 1.0, 1);
+}
+
 void mc909_state::fantoms(machine_config &config)
 {
-	mc909(config);
+	common(config);
 	m_maincpu->set_addrmap(AS_PROGRAM, &mc909_state::fantoms_map);
+
+	SPEAKER(config, "output_a", 2).front();
+	SPEAKER(config, "output_b", 2).front();
+	m_xv->add_route(2, "output_b", 1.0, 0);
+	m_xv->add_route(3, "output_b", 1.0, 1);
+	m_xv->add_route(4, "output_a", 1.0, 0);
+	m_xv->add_route(5, "output_a", 1.0, 1);
 }
 
 INPUT_PORTS_START(mc909)
