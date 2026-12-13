@@ -28,7 +28,10 @@
       30008/3000c  control words 0 and 1 read back
 
     A frame: eight 32-bit slots each way, one DMA request per frame on
-    each enabled side (control word 0 bit 29 input, bit 30 output).
+    each enabled side (control word 0 bit 29 input, bit 30 output),
+    held until served: the input FIFO's until a word is read, the output
+    FIFO's until the unit arriving fills it.  FIFOs: 16 frames out,
+    4 in.
 
     TODO:
     - the A/D lines, the interrupt outputs, INT-IN merging, IDE
@@ -77,6 +80,7 @@ void tc200e06_device::device_start()
 	save_item(NAME(m_in_count));
 	save_item(NAME(m_da));
 	save_item(NAME(m_syi));
+	save_item(NAME(m_dreq));
 }
 
 void tc200e06_device::device_reset()
@@ -84,6 +88,7 @@ void tc200e06_device::device_reset()
 	m_ctrl[0] = m_ctrl[1] = 0;
 	m_out_head = m_out_count = 0;
 	m_in_head = m_in_count = 0;
+	m_dreq[0] = m_dreq[1] = false;
 	std::fill(std::begin(m_in), std::end(m_in), 0);
 	std::fill(std::begin(m_da), std::end(m_da), 0);
 	if (!m_external_sync)
@@ -126,9 +131,11 @@ void tc200e06_device::ctrl_w(offs_t offset, u32 data, u32 mem_mask)
 void tc200e06_device::out_w(offs_t offset, u32 data, u32 mem_mask)
 {
 	m_stream->update();
-	if (m_out_count == FIFO_WORDS)
+	if (m_out_count >= OUT_WORDS - SLOTS)
+		served(1);
+	if (m_out_count == OUT_WORDS)
 		return;
-	m_out[(m_out_head + m_out_count) % FIFO_WORDS] = s32(data);
+	m_out[(m_out_head + m_out_count) % OUT_WORDS] = s32(data);
 	m_out_count++;
 }
 
@@ -137,10 +144,11 @@ u32 tc200e06_device::in_r(offs_t offset)
 	if (machine().side_effects_disabled())
 		return 0;
 	m_stream->update();
+	served(0);
 	if (!m_in_count)
 		return 0;
 	const s32 data = m_in[m_in_head];
-	m_in_head = (m_in_head + 1) % FIFO_WORDS;
+	m_in_head = (m_in_head + 1) % IN_WORDS;
 	m_in_count--;
 	return data;
 }
@@ -150,9 +158,20 @@ void tc200e06_device::request()
 	for (int n = 0; n < 2; n++)
 		if (BIT(m_ctrl[0], 29 + n))
 		{
+			if (m_dreq[n])
+				m_dreq_cb[n](0);
+			m_dreq[n] = true;
 			m_dreq_cb[n](1);
-			m_dreq_cb[n](0);
 		}
+}
+
+void tc200e06_device::served(int n)
+{
+	if (m_dreq[n])
+	{
+		m_dreq[n] = false;
+		m_dreq_cb[n](0);
+	}
 }
 
 TIMER_CALLBACK_MEMBER(tc200e06_device::frame_timer)
@@ -179,8 +198,8 @@ void tc200e06_device::frame()
 	if (m_out_count >= SLOTS)
 	{
 		for (u32 k = 0; k < SLOTS; k++)
-			slot[k] = m_out[(m_out_head + k) % FIFO_WORDS];
-		m_out_head = (m_out_head + SLOTS) % FIFO_WORDS;
+			slot[k] = m_out[(m_out_head + k) % OUT_WORDS];
+		m_out_head = (m_out_head + SLOTS) % OUT_WORDS;
 		m_out_count -= SLOTS;
 	}
 	for (u32 k = 0; k < SLOTS; k++)
@@ -189,13 +208,13 @@ void tc200e06_device::frame()
 	m_frame_cb(0);
 	m_frame_cb(1);
 
-	if (m_in_count == FIFO_WORDS)
+	if (m_in_count == IN_WORDS)
 	{
-		m_in_head = (m_in_head + SLOTS) % FIFO_WORDS;
+		m_in_head = (m_in_head + SLOTS) % IN_WORDS;
 		m_in_count -= SLOTS;
 	}
 	for (u32 k = 0; k < SLOTS; k++)
-		m_in[(m_in_head + m_in_count + k) % FIFO_WORDS] = s32(m_trr_cb(k)) << 8;
+		m_in[(m_in_head + m_in_count + k) % IN_WORDS] = s32(m_trr_cb(k)) << 8;
 	m_in_count += SLOTS;
 	for (u32 n = 0; n < 2 * DA_LINES; n++)
 		m_da[n] = s32(m_trr_cb(SLOTS + n));

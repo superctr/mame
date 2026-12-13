@@ -52,13 +52,14 @@ protected:
 	virtual void sound_stream_update(sound_stream &stream) override;
 
 private:
-	static constexpr u32 FIFO_FRAMES = 4;
-	static constexpr u32 FIFO_WORDS = FIFO_FRAMES * SLOTS;
+	static constexpr u32 OUT_WORDS = 16 * SLOTS;
+	static constexpr u32 IN_WORDS = 4 * SLOTS;
 
 	TIMER_CALLBACK_MEMBER(frame_timer);
 
 	void frame();
 	void request();
+	void served(int n);
 
 	void out_w(offs_t offset, u32 data, u32 mem_mask);
 	u32 in_r(offs_t offset);
@@ -74,14 +75,15 @@ private:
 	bool m_external_sync;
 
 	u32 m_ctrl[2];
-	s32 m_out[FIFO_WORDS];
+	s32 m_out[OUT_WORDS];
 	u32 m_out_head;
 	u32 m_out_count;
-	s32 m_in[FIFO_WORDS];
+	s32 m_in[IN_WORDS];
 	u32 m_in_head;
 	u32 m_in_count;
 	s32 m_da[2 * DA_LINES];
 	int m_syi;
+	bool m_dreq[2];
 };
 
 DECLARE_DEVICE_TYPE(TC200E06, tc200e06_device)
