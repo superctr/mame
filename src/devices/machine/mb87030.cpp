@@ -44,7 +44,8 @@ mb87030_device::mb87030_device(const machine_config &mconfig, device_type type, 
 	nscsi_device_interface(mconfig, *this),
 	m_irq_handler(*this),
 	m_dreq_handler(*this),
-	m_irq_state(false)
+	m_irq_state(false),
+	m_msg_in_ack(false)
 {
 
 }
@@ -128,6 +129,7 @@ void mb87030_device::device_reset()
 	m_tc = 0;
 	m_exbf = 0;
 	m_fifo.clear();
+	m_msg_in_ack = false;
 	m_dreq_handler(false);
 	m_scsi_bus->ctrl_wait(m_scsi_refid, S_SEL|S_BSY|S_RST, S_ALL);
 	m_delay_state = State::Idle;
@@ -240,7 +242,8 @@ void mb87030_device::scsi_disconnect()
 	LOG("%s: m_tc %d\n", __FUNCTION__, m_tc);
 	m_dreq_handler(false);
 	m_ssts &= ~(SSTS_INIT_CONNECTED|SSTS_TARG_CONNECTED|SSTS_SPC_BUSY|SSTS_XFER_IN_PROGRESS);
-	m_ints = INTS_DISCONNECTED;
+	m_ints = INTS_DISCONNECTED | (m_msg_in_ack ? (m_ints & INTS_COMMAND_COMPLETE) : 0);
+	m_msg_in_ack = false;
 	update_ints();
 	update_state(State::Idle);
 }
@@ -521,6 +524,7 @@ void mb87030_device::step(bool timeout)
 			scsi_set_ctrl(0, S_ACK);
 		m_scsi_bus->data_w(m_scsi_refid, 0);
 		scsi_command_complete();
+		m_msg_in_ack = (ctrl & S_ACK) && (ctrl & S_PHASE_MASK) == S_PHASE_MSG_IN;
 		break;
 	}
 }
@@ -555,6 +559,7 @@ void mb87030_device::device_start()
 	save_item(NAME(m_state));
 	save_item(NAME(m_delay_state));
 	save_item(NAME(m_irq_state));
+	save_item(NAME(m_msg_in_ack));
 }
 
 void mb87030_device::scsi_ctrl_changed()
@@ -645,8 +650,10 @@ void mb87030_device::scmd_w(uint8_t data)
 	if (m_scmd & SCMD_RST_OUT) {
 		m_dreq_handler(false);
 		m_fifo.clear();
+		scsi_set_ctrl(0, S_ALL & ~S_RST);
 		m_scsi_bus->data_w(m_scsi_refid, 0);
 		m_ssts &= ~(SSTS_INIT_CONNECTED | SSTS_TARG_CONNECTED | SSTS_SPC_BUSY | SSTS_XFER_IN_PROGRESS);
+		m_msg_in_ack = false;
 		update_state(State::Idle);
 		update_ints();
 		return;
@@ -693,6 +700,7 @@ void mb87030_device::scmd_w(uint8_t data)
 			break;
 
 		m_dma_transfer = !(data & 0x04);
+		m_msg_in_ack = false;
 		LOG("%s Transfer\n", m_dma_transfer ? "DMA" : "Program");
 		if (!m_dma_transfer)
 			m_dreq_handler(false);
@@ -765,6 +773,8 @@ void mb87030_device::ints_w(uint8_t data)
 		}
 	}
 	m_ints &= ~(data);
+	if (m_msg_in_ack && (scsi_get_ctrl() & S_ACK))
+		m_ints |= INTS_COMMAND_COMPLETE;
 	update_ints();
 }
 
