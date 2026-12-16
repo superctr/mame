@@ -111,8 +111,7 @@ int mcs96_device::take_irq()
 {
 	int level;
 	for(level = 7; level >= 0 && !(PSW & pending_irq & (1<<level)); level--);
-	if(level != 7)
-		pending_irq &= ~(1<<level);
+	pending_irq &= ~(1<<level);
 	return level;
 }
 
