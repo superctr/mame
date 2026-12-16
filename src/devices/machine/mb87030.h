@@ -211,6 +211,7 @@ private:
 
 	bool m_dma_transfer;
 	bool m_irq_state;
+	bool m_msg_in_ack;
 };
 
 class mb89351_device : public mb87030_device
