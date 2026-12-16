@@ -88,7 +88,7 @@ public:
 	recompiler_impl(roland_esp_device &device);
 	virtual ~recompiler_impl();
 
-	virtual void *alloc_near(size_t bytes, size_t align) override { return m_cache.alloc_near(bytes, std::align_val_t(align)); }
+	virtual void *alloc_near(size_t bytes, size_t align) override;
 	virtual void reset() override;
 	virtual void word_changed(u32 index, u32 old, u32 data) override;
 	virtual void patched(u32 index, u8 fields) override;
@@ -342,7 +342,6 @@ private:
 	static void data_callback(void *param);
 
 	roland_esp_device &m_device;
-	drc_cache m_cache;
 	std::unique_ptr<drcuml_state> m_drcuml;
 	near_state *m_near;
 	bool m_verify;
@@ -450,7 +449,6 @@ std::unique_ptr<roland_esp_device::recompiler> roland_esp_device::recompiler::cr
 
 roland_esp_device::recompiler_impl::recompiler_impl(roland_esp_device &device)
 	: m_device(device)
-	, m_cache(CACHE_SIZE)
 	, m_near(nullptr)
 	, m_verify(getenv("ESP_DRC_VERIFY") != nullptr)
 	, m_eager(getenv("ESP_DRC_EAGER") != nullptr)
@@ -478,10 +476,10 @@ roland_esp_device::recompiler_impl::recompiler_impl(roland_esp_device &device)
 	, m_plan(false)
 	, m_label(LABEL_LOCAL)
 {
-	m_cache.allocate_cache(device.mconfig().options().drc_rwx());
-	m_near = m_cache.alloc_near<near_state>();
+	m_drcuml = std::make_unique<drcuml_state>(device, CACHE_SIZE);
+	m_drcuml->initialize(0, 1, 1, 0, 0);
+	m_near = m_drcuml->cache_alloc_near<near_state>();
 	*m_near = near_state();
-	m_drcuml = std::make_unique<drcuml_state>(device, m_cache, 0, 1, 1, 0, 0);
 	for (unsigned i = 0; i < KEYS; i++)
 	{
 		m_key[i] = std::make_unique<key_t>();
@@ -2466,6 +2464,13 @@ bool roland_esp_device::recompiler_impl::run_frame()
 		return false;
 	}
 	return m_verify ? verify_frame() : compiled_frame();
+}
+
+void *roland_esp_device::recompiler_impl::alloc_near(size_t bytes, size_t align)
+{
+	struct alignas(16) chunk { u8 bytes[16]; };
+	assert(align <= alignof(chunk));
+	return m_drcuml->cache_alloc_near<chunk []>((bytes + sizeof(chunk) - 1) / sizeof(chunk));
 }
 
 void roland_esp_device::recompiler_impl::reset()

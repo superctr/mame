@@ -55,7 +55,7 @@ class roland_xv_device::dsp_recompiler_impl : public roland_xv_device::dsp_recom
 public:
 	dsp_recompiler_impl(roland_xv_device &device);
 
-	virtual void *alloc_near(size_t bytes, size_t align) override { return m_cache.alloc_near(bytes, std::align_val_t(align)); }
+	virtual void *alloc_near(size_t bytes, size_t align) override;
 	virtual void reset() override;
 	virtual void touched(int row) override;
 	virtual void run() override;
@@ -155,7 +155,6 @@ private:
 	const int m_last_row;
 	const u32 m_budget;
 	const u16 m_pc_mask;
-	drc_cache m_cache;
 	std::unique_ptr<drcuml_state> m_drcuml;
 	code_handle *m_entry_handle;
 	code_handle *m_nocode;
@@ -196,7 +195,6 @@ roland_xv_device::dsp_recompiler_impl::dsp_recompiler_impl(roland_xv_device &dev
 	, m_last_row(device.m_rows_mapped - 1)
 	, m_budget(device.m_row_budget)
 	, m_pc_mask(device.m_pc_mask)
-	, m_cache(CACHE_SIZE)
 	, m_entry_handle(nullptr)
 	, m_nocode(nullptr)
 	, m_exit(nullptr)
@@ -211,12 +209,19 @@ roland_xv_device::dsp_recompiler_impl::dsp_recompiler_impl(roland_xv_device &dev
 	, m_code{ 0 }
 	, m_rows_end(-1)
 {
-	m_cache.allocate_cache(device.mconfig().options().drc_rwx());
-	m_near = static_cast<near_state *>(m_cache.alloc_near(sizeof(near_state), std::align_val_t(alignof(near_state))));
+	m_drcuml = std::make_unique<drcuml_state>(device, CACHE_SIZE);
+	m_drcuml->initialize(0, MODES, 11, 0, 0);
+	m_near = m_drcuml->cache_alloc_near<near_state>();
 	*m_near = near_state();
-	m_drcuml = std::make_unique<drcuml_state>(device, m_cache, 0, MODES, 11, 0, 0);
 	std::fill(&m_compiled[0][0], &m_compiled[0][0] + MODES * PAGES, false);
 	std::fill(&m_signature[0][0], &m_signature[0][0] + MODES * PAGES, 0);
+}
+
+void *roland_xv_device::dsp_recompiler_impl::alloc_near(size_t bytes, size_t align)
+{
+	struct alignas(16) chunk { u8 bytes[16]; };
+	assert(align <= alignof(chunk));
+	return m_drcuml->cache_alloc_near<chunk []>((bytes + sizeof(chunk) - 1) / sizeof(chunk));
 }
 
 void roland_xv_device::dsp_recompiler_impl::reset()

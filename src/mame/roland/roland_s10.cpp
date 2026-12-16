@@ -12,7 +12,6 @@
 
 #include "emu.h"
 #include "bu3905.h"
-#include "sa16.h"
 #include "bus/midi/midi.h"
 #include "cpu/mcs51/i8052.h"
 #include "machine/i8251.h"
@@ -23,6 +22,7 @@
 #include "machine/rescap.h"
 #include "machine/timer.h"
 #include "machine/upd7001.h"
+#include "sound/roland_sa16.h"
 #include "video/hd44780.h"
 #include "emupal.h"
 #include "screen.h"

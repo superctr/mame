@@ -150,7 +150,6 @@
    00000006
    000e0002
    002e0080
- - Tokimeki Memorial: wrong horizontal flip for mode select arrows;
  */
 
 namespace {
@@ -210,7 +209,7 @@ void konamigx_state::eeprom_w(offs_t offset, u32 data, u32 mem_mask)
 		odata = data >> 24;
 		/*
 		  bit 7: afr, a watchdog timer bit
-		  bit 6: objscan
+		  bit 6: sprite bank
 		  bit 5: background color select: 0 = 338 solid color, 1 = 5^5 gradient
 		  bit 4: coin counter 2
 		  bit 3: coin counter 1
@@ -646,12 +645,9 @@ u32 konamigx_state::type3_sync_r()
 
 void konamigx_state::type4_prot_w(address_space &space, offs_t offset, u32 data)
 {
-	int clk;
-	int i;
-
 	if (offset == 1)
 	{
-		m_last_prot_op = data>>16;
+		m_last_prot_op = data >> 16;
 	}
 	else
 	{
@@ -659,7 +655,7 @@ void konamigx_state::type4_prot_w(address_space &space, offs_t offset, u32 data)
 			m_last_prot_param = data & 0xffff;
 		data >>= 16;
 
-		clk = data & 0x200;
+		int clk = data & 0x200;
 		if ((clk == 0) && (m_last_prot_clk != 0))
 		{
 			if (m_last_prot_op != -1)
@@ -677,12 +673,12 @@ void konamigx_state::type4_prot_w(address_space &space, offs_t offset, u32 data)
 				if ((m_last_prot_op == 0xa56) || (m_last_prot_op == 0xd96) || (m_last_prot_op == 0xd14) || (m_last_prot_op == 0xd1c))
 				{
 					// memcpy from c01000 to c01400 for 0x400 bytes (startup check for type 4 games)
-					for (i = 0; i < 0x400; i += 2)
+					for (int i = 0; i < 0x400; i += 2)
 					{
-						space.write_word(0xc01400+i, space.read_word(0xc01000+i));
+						space.write_word(0xc01400 + i, space.read_word(0xc01000 + i));
 					}
 				}
-				else if (m_last_prot_op == 0x57a)  // winspike
+				else if (m_last_prot_op == 0x57a) // winspike
 				{
 					/* player 1 input buffer protection */
 					space.write_dword(0xc10f00, space.read_dword(0xc00f10));
@@ -694,15 +690,15 @@ void konamigx_state::type4_prot_w(address_space &space, offs_t offset, u32 data)
 					space.write_dword(0xc0fe00, space.read_dword(0xc00f30));
 					space.write_dword(0xc0fe04, space.read_dword(0xc00f34));
 				}
-				else if (m_last_prot_op == 0xd97)  // rushhero
+				else if (m_last_prot_op == 0xd97) // rushhero
 				{
+					// screen 1
+					// if (m_last_prot_param == 0x004a)
 					u32 src = 0xc09ff0;
 					u32 dst = 0xd20000;
 					//u32 input_src = 0xc01cc0;
 					//u32 input_dst = 0xc00507;
 
-					// screen 1
-					// if (m_last_prot_param == 0x004a)
 					// screen 2
 					if (m_last_prot_param == 0x0062)
 					{
@@ -714,9 +710,9 @@ void konamigx_state::type4_prot_w(address_space &space, offs_t offset, u32 data)
 
 					for (int spr = 0; spr < 256; spr++)
 					{
-						for (i = 0; i <= 0x10; i += 4)
+						for (int i = 0; i < 0x10; i += 4)
 						{
-							space.write_dword(dst + i, space.read_dword(src+i));
+							space.write_dword(dst + i, space.read_dword(src + i));
 						}
 
 						src -= 0x10;
@@ -738,9 +734,8 @@ void konamigx_state::type4_prot_w(address_space &space, offs_t offset, u32 data)
 				{
 					int src = 0xc01000;
 					int dst = 0xd20000;
-					int spr;
 
-					for (spr = 0; spr < 0x100; spr++)
+					for (int spr = 0; spr < 0x100; spr++)
 					{
 						space.write_word(dst, space.read_word(src));
 						src += 4;
@@ -765,17 +760,15 @@ void konamigx_state::type4_prot_w(address_space &space, offs_t offset, u32 data)
 				}
 				else if (m_last_prot_op == 0x515) // vsnetscr screen 1
 				{
-					int adr;
 					//printf("GXT4: command %x %d (PC=%x)\n", m_last_prot_op, cc++, m_maincpu->pc());
-					for (adr = 0; adr < 0x400; adr += 2)
-						space.write_word(0xc01c00+adr, space.read_word(0xc01800+adr));
+					for (int adr = 0; adr < 0x400; adr += 2)
+						space.write_word(0xc01c00 + adr, space.read_word(0xc01800 + adr));
 				}
 				else if (m_last_prot_op == 0x115d) // vsnetscr screen 2
 				{
-					int adr;
 					//printf("GXT4: command %x %d (PC=%x)\n", m_last_prot_op, cc++, m_maincpu->pc());
-					for (adr = 0; adr < 0x400; adr += 2)
-						space.write_word(0xc18c00+adr, space.read_word(0xc18800+adr));
+					for (int adr = 0; adr < 0x400; adr += 2)
+						space.write_word(0xc18c00 + adr, space.read_word(0xc18800 + adr));
 				}
 				else
 				{
@@ -1567,6 +1560,7 @@ void konamigx_esc_state::add_esc(machine_config &config, u16 key, u8 cfg, u32 fe
 	m_esc->set_fetch_scramble(fetch_xor, fetch_lanes);
 	m_esc->set_host_space(m_maincpu, AS_PROGRAM);
 	m_esc->irq_cb().set(FUNC(konamigx_esc_state::esc_irq_w));
+	m_type2_spritebank_enable = true;
 }
 
 void konamigx_esc_state::daiskiss(machine_config &config)

@@ -102,7 +102,7 @@ KB-76
 |---------------------------------------------------------------------------------------------|
 |                                          |--CN1--|                                LED1      |
 |                                                                                             |
-| DEL   1!  2"  3#  4$  5%  6&  7'  8(  9)  0   -=  ^~  @\  BREAK       7   8   9   UP  ESC   |
+| DEL   1!  2"  3#  4$  5%  6&  7'  8(  9)  0   -=  ^~  @\  BREAK       7   8   9   UP  ESC   |
 |                                                                                             |
 |   CTRL  Q   W   E   R   T   Y   U   I   O   P   Å   ;+  RETURN        4   5   6   RT  SW1   |
 |                                                                                             |
@@ -117,7 +117,7 @@ KB-76
 Notes:
 
     SW*     - RAFI RS 76 M (mould .516 / code 145 502) switch
-	SW1		- unmarked key
+    SW1     - unmarked key
     LED1    - red power on LED
     CN1     - 10x2 pin keyboard connector PCB header, bottom side of PCB
 
