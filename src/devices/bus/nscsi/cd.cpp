@@ -23,6 +23,7 @@ DEFINE_DEVICE_TYPE(NSCSI_XM5401, nscsi_toshiba_xm5401_device, "nxm5401", "XM-540
 DEFINE_DEVICE_TYPE(NSCSI_XM5401SUN, nscsi_toshiba_xm5401_sun_device, "nxm5401sun", "XM-5401B Sun 4x CD-ROM (New)")
 DEFINE_DEVICE_TYPE(NSCSI_XM5701, nscsi_toshiba_xm5701_device, "nxm5701", "XM-5701B 12x CD-ROM (New)")
 DEFINE_DEVICE_TYPE(NSCSI_XM5701SUN, nscsi_toshiba_xm5701_sun_device, "nxm5701sun", "XM-5701B Sun 12x CD-ROM (New)")
+DEFINE_DEVICE_TYPE(NSCSI_CDU6111, nscsi_cdrom_cdu6111_device, "scsi_cdu6111", "Sony CDU-6111 CD-ROM")
 DEFINE_DEVICE_TYPE(NSCSI_CDROM_APPLE, nscsi_cdrom_apple_device, "scsi_cdrom_apple", "Apple SCSI CD-ROM")
 DEFINE_DEVICE_TYPE(NSCSI_CDROM_APPLE_EXT, nscsi_cdrom_apple_ext_device, "scsi_cdrom_apple_ext", "Apple SCSI CD-ROM (external)")
 
@@ -93,6 +94,11 @@ nscsi_toshiba_xm5701_device::nscsi_toshiba_xm5701_device(const machine_config &m
 
 nscsi_toshiba_xm5701_sun_device::nscsi_toshiba_xm5701_sun_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock) :
 	nscsi_cdrom_device(mconfig, NSCSI_XM5701SUN, tag, owner, "TOSHIBA ", "XM5701TASUN12XCD", "0997", 0x98, 0x02)
+{
+}
+
+nscsi_cdrom_cdu6111_device::nscsi_cdrom_cdu6111_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock) :
+	nscsi_cdrom_device(mconfig, NSCSI_CDU6111, tag, owner, "SONY", "CD-ROM CDU-6XXX", "3.1b", 0x00, 0x01)
 {
 }
 
@@ -1197,6 +1203,147 @@ bool nscsi_cdrom_sgi_device::scsi_command_done(uint8_t command, uint8_t length)
 	default:
 		return nscsi_cdrom_device::scsi_command_done(command, length);
 	}
+}
+
+// Sony CDU-6111 vendor commands, ten bytes long
+enum sony_cdu6111_command_e : uint8_t {
+	SONY_READ_TOC   = 0xc1,
+	SONY_READ_SUB_Q = 0xc2,
+};
+
+// mode pages 01, 02, 07 and 08: current values, then the changeable masks
+static const uint8_t cdu6111_mode_pages[2][32] = {
+	{
+		0x01, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x02, 0x0a, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x07, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x08, 0x02, 0x00, 0x05
+	},
+	{
+		0x01, 0x06, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00,
+		0x02, 0x0a, 0xff, 0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00, 0x00,
+		0x07, 0x06, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00,
+		0x08, 0x02, 0x01, 0x0f
+	}
+};
+
+void nscsi_cdrom_cdu6111_device::scsi_command()
+{
+	if (check_media_change())
+		return;
+
+	switch (m_scsi_cmdbuf[0]) {
+	case SC_INQUIRY: {
+		LOG("command INQUIRY alloc=%02x\n", m_scsi_cmdbuf[4]);
+		const int size = std::min<int>(m_scsi_cmdbuf[4], 36);
+		std::fill_n(m_scsi_cmdbuf, 36, 0);
+		m_scsi_cmdbuf[0] = 0x05; // CD-ROM
+		m_scsi_cmdbuf[1] = 0x80; // removable
+		m_scsi_cmdbuf[2] = 0x01; // SCSI-1
+		m_scsi_cmdbuf[3] = 0x01; // CCS
+		m_scsi_cmdbuf[4] = 0x1f;
+		memcpy(&m_scsi_cmdbuf[8], "SONY    CD-ROM CDU-6XXX 3.1b", 28);
+		scsi_data_in(SBUF_MAIN, size);
+		scsi_status_complete(SS_GOOD);
+		break;
+	}
+
+	case SC_MODE_SENSE_6: {
+		const int page = m_scsi_cmdbuf[2] & 0x3f;
+		const int size = m_scsi_cmdbuf[4];
+		const uint8_t *const values = cdu6111_mode_pages[((m_scsi_cmdbuf[2] >> 6) == 1) ? 1 : 0];
+		LOG("command MODE SENSE 6 page=%02x pc=%d alloc=%02x\n", page, m_scsi_cmdbuf[2] >> 6, size);
+
+		std::fill_n(m_scsi_cmdbuf, 12, 0);
+		m_scsi_cmdbuf[3] = 0x08; // block descriptor length
+		put_u24be(&m_scsi_cmdbuf[9], bytes_per_block);
+		int pos = 12;
+		for (int p = 0; p < std::size(cdu6111_mode_pages[0]); p += 2 + cdu6111_mode_pages[0][p + 1]) {
+			if (page != 0x3f && page != cdu6111_mode_pages[0][p])
+				continue;
+			m_scsi_cmdbuf[pos++] = cdu6111_mode_pages[0][p];
+			m_scsi_cmdbuf[pos++] = cdu6111_mode_pages[0][p + 1];
+			for (int i = 0; i < cdu6111_mode_pages[0][p + 1]; i++)
+				m_scsi_cmdbuf[pos++] = values[p + 2 + i];
+		}
+		if (pos == 12) {
+			scsi_status_complete(SS_CHECK_CONDITION);
+			sense(false, SK_ILLEGAL_REQUEST, SK_ASC_INVALID_FIELD_IN_CDB);
+			break;
+		}
+		m_scsi_cmdbuf[0] = pos - 1;
+		scsi_data_in(SBUF_MAIN, std::min(size, pos));
+		scsi_status_complete(SS_GOOD);
+		break;
+	}
+
+	case SONY_READ_TOC: {
+		const int track = m_scsi_cmdbuf[5];
+		const int size = get_u16be(&m_scsi_cmdbuf[7]);
+		LOG("command READ TOC track=%02x alloc=%04x\n", track, size);
+		if (!image->exists()) {
+			return_no_cd();
+			break;
+		}
+		const int last = image->get_last_track();
+		if (!track || (track != 0xaa && track > last)) {
+			scsi_status_complete(SS_CHECK_CONDITION);
+			sense(false, SK_ILLEGAL_REQUEST, SK_ASC_INVALID_FIELD_IN_CDB);
+			break;
+		}
+
+		int pos = 2;
+		m_scsi_cmdbuf[pos++] = 1;
+		m_scsi_cmdbuf[pos++] = last;
+		for (int t = (track == 0xaa) ? last + 1 : track; t <= last + 1; t++) {
+			const int cdrom_track = (t > last) ? 0xaa : t - 1;
+			const uint8_t adr_control = image->get_adr_control(cdrom_track);
+			m_scsi_cmdbuf[pos++] = (t > last) ? 0xaa : t;
+			m_scsi_cmdbuf[pos++] = (adr_control << 4) | (adr_control >> 4);
+			m_scsi_cmdbuf[pos++] = 0;
+			put_u24be(&m_scsi_cmdbuf[pos], image->get_track_start(cdrom_track));
+			pos += 3;
+		}
+		put_u16be(&m_scsi_cmdbuf[0], pos - 2);
+		scsi_data_in(SBUF_MAIN, std::min(size, pos));
+		scsi_status_complete(SS_GOOD);
+		break;
+	}
+
+	case SONY_READ_SUB_Q: {
+		const int size = get_u16be(&m_scsi_cmdbuf[7]);
+		LOG("command READ SUB-Q format=%02x alloc=%04x\n", m_scsi_cmdbuf[2], size);
+		if (m_scsi_cmdbuf[2] != 0x40) {
+			scsi_status_complete(SS_CHECK_CONDITION);
+			sense(false, SK_ILLEGAL_REQUEST, SK_ASC_INVALID_FIELD_IN_CDB);
+			break;
+		}
+		if (!image->exists()) {
+			return_no_cd();
+			break;
+		}
+		const int cdrom_track = (cdda->audio_active() || cdda->audio_paused()) ? image->get_track(cdda->get_audio_lba()) : 0;
+		std::fill_n(m_scsi_cmdbuf, 9, 0);
+		m_scsi_cmdbuf[0] = (image->get_track_type(cdrom_track) != cdrom_file::CD_TRACK_AUDIO) ? 0x04 : 0x00; // data track
+		m_scsi_cmdbuf[1] = cdrom_track + 1;
+		m_scsi_cmdbuf[2] = 1; // index
+		scsi_data_in(SBUF_MAIN, std::min(size, 9));
+		scsi_status_complete(SS_GOOD);
+		break;
+	}
+
+	default:
+		nscsi_cdrom_device::scsi_command();
+		break;
+	}
+}
+
+bool nscsi_cdrom_cdu6111_device::scsi_command_done(uint8_t command, uint8_t length)
+{
+	if ((command & 0xf0) == 0xc0)
+		return length == 10;
+
+	return nscsi_cdrom_device::scsi_command_done(command, length);
 }
 
 // Apple CDSC commands, from "Apple CD-ROM SCSI Command Set", version 1.4, February 15, 1988.

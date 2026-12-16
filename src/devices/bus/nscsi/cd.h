@@ -52,6 +52,7 @@ protected:
 	void update_directory();
 
 	bool m_removal_prevented;
+	uint32_t bytes_per_block;
 
 private:
 	struct toolbox_directory_entry
@@ -65,7 +66,6 @@ private:
 
 	u32 sequence_counter;
 	uint8_t sector_buffer[bytes_per_sector];
-	uint32_t bytes_per_block;
 	int lba, cur_sector;
 	uint8_t mode_data[256];
 	uint8_t mode_data_size;
@@ -155,6 +155,16 @@ public:
 	nscsi_toshiba_xm5701_sun_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock = 0);
 };
 
+class nscsi_cdrom_cdu6111_device : public nscsi_cdrom_device
+{
+public:
+	nscsi_cdrom_cdu6111_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock = 0);
+
+protected:
+	virtual void scsi_command() override;
+	virtual bool scsi_command_done(uint8_t command, uint8_t length) override;
+};
+
 class nscsi_cdrom_apple_device : public nscsi_cdrom_device
 {
 public:
@@ -194,6 +204,7 @@ DECLARE_DEVICE_TYPE(NSCSI_XM5401, nscsi_toshiba_xm5401_device)
 DECLARE_DEVICE_TYPE(NSCSI_XM5401SUN, nscsi_toshiba_xm5401_sun_device)
 DECLARE_DEVICE_TYPE(NSCSI_XM5701, nscsi_toshiba_xm5701_device)
 DECLARE_DEVICE_TYPE(NSCSI_XM5701SUN, nscsi_toshiba_xm5701_sun_device)
+DECLARE_DEVICE_TYPE(NSCSI_CDU6111, nscsi_cdrom_cdu6111_device)
 DECLARE_DEVICE_TYPE(NSCSI_CDROM_APPLE, nscsi_cdrom_apple_device)
 DECLARE_DEVICE_TYPE(NSCSI_CDROM_APPLE_EXT, nscsi_cdrom_apple_ext_device)
 
