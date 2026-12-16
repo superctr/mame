@@ -1140,6 +1140,7 @@ static void floppy_formats(format_registration &fr)
 
 static void scsi_devices(device_slot_interface &device)
 {
+	device.option_add("cd5", NSCSI_CDU6111);
 	device.option_add("cdrom", NSCSI_CDROM);
 	device.option_add("harddisk", NSCSI_HARDDISK);
 }
