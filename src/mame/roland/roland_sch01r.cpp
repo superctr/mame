@@ -10,6 +10,9 @@
 
     0c000000-0dffffff  SDRAM (area 3); the program runs at 0c000040
 
+    SDO1-3 are the tone generator's cells 340-345: the main mix, a drier
+    mix, and a mix the program assigns at run time.
+
     MIDI IN 1 on SCIF0 (30720 baud from the 24.576 MHz peripheral clock).
     SCIF1 is set to 256000 baud; what it connects to is not known.
 
@@ -103,9 +106,11 @@ void sch01r_state::sch01r(machine_config &config)
 	ROLAND_SSC(config, m_tg, 12'288'000);
 	m_tg->set_addrmap(roland_xv_device::AS_WAVE, &sch01r_state::wave_map);
 	m_tg->int_callback().set(m_maincpu, FUNC(r8a02021_device::tg_irq_w));
-	SPEAKER(config, "speaker", 2).front();
-	m_tg->add_route(0, "speaker", 1.0, 0);
-	m_tg->add_route(1, "speaker", 1.0, 1);
+	SPEAKER(config, "sdo1", 2).front();
+	SPEAKER(config, "sdo2", 2).front();
+	SPEAKER(config, "sdo3", 2).front();
+	for (int n = 0; n < 6; n++)
+		m_tg->add_route(n, std::array<const char *, 3>{ "sdo1", "sdo2", "sdo3" }[n >> 1], 1.0, n & 1);
 
 	midi_port_device &mdin(MIDI_PORT(config, "mdin", midiin_slot, "midiin"));
 	mdin.rxd_handler().set(m_maincpu, FUNC(r8a02021_device::scif_rxd_w<0>));
