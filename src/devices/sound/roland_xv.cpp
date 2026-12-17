@@ -98,6 +98,7 @@ roland_xv_device::roland_xv_device(const machine_config &mconfig, device_type ty
 	, m_static_linked(false)
 	, m_cell_records(false)
 	, m_records(RECORDS)
+	, m_objects(OBJECTS)
 	, m_mix_base(IBUS_MIX)
 	, m_stage_base(IBUS_STAGING)
 	, m_tap_base(0)
@@ -277,7 +278,7 @@ void roland_xv_device::device_reset()
 	m_irq_enable = 0;
 	m_irq_pending = 0;
 	std::fill(std::begin(m_irq_voice), std::end(m_irq_voice), 0);
-	std::fill(std::begin(m_irq_waiting), std::end(m_irq_waiting), 0);
+	std::fill(&m_irq_waiting[0][0], &m_irq_waiting[0][0] + 2 * IRQ_REASONS, 0);
 	m_int_state = false;
 	m_int_callback(0);
 	m_scan_select = -1;
@@ -292,7 +293,7 @@ void roland_xv_device::device_reset()
 	m_scan_timer->adjust(attotime::from_msec(4), 0, attotime::from_msec(4));
 	const attotime sample = attotime::from_hz(sample_rate());
 	m_stream_timer->adjust(m_master ? attotime::never : sample, 0, sample);
-	m_run_mask = 0;
+	m_run_mask[0] = m_run_mask[1] = 0;
 	m_ramp_phase = 0;
 	m_threshold = 0;
 	std::fill_n(m_tap_cell, TAPS, 0);
@@ -317,9 +318,9 @@ void roland_xv_device::device_reset()
 
 void roland_xv_device::clear_memories()
 {
-	std::fill(&m_object_regs[0][0], &m_object_regs[0][0] + OBJECTS * (OBJECT_END - OBJECT_BASE), 0);
-	std::fill(&m_cache[0][0], &m_cache[0][0] + OBJECTS * CACHE_CELLS, 0);
-	for (int n = 0; n < OBJECTS; n++)
+	std::fill(&m_object_regs[0][0], &m_object_regs[0][0] + MAX_OBJECTS * (OBJECT_END - OBJECT_BASE), 0);
+	std::fill(&m_cache[0][0], &m_cache[0][0] + MAX_OBJECTS * CACHE_CELLS, 0);
+	for (int n = 0; n < MAX_OBJECTS; n++)
 	{
 		m_voices[n] = voice();
 		for (int word : { CUTOFF_RAMP, RESONANCE_RAMP, AMPLITUDE_RAMP, SEND_PORT_A, SEND_PORT_B })
@@ -395,7 +396,7 @@ void roland_xv_device::frame()
 void roland_xv_device::voices(s64 *mix, u64 &claimed)
 {
 	m_threshold = ramp_threshold(m_ramp_phase);
-	for (int n = 0; n < OBJECTS; n++)
+	for (int n = 0; n < m_objects; n++)
 	{
 		const int kind = structure(n);
 		if (kind != STRUCTURE_NONE)
@@ -755,10 +756,12 @@ void roland_xv_device::word_w(int word, u16 data)
 		m_irq_pending &= ~data;
 		for (int reason = 0; reason < IRQ_REASONS; reason++)
 		{
-			if (BIT(data, reason) && m_irq_waiting[reason])
+			u64 *waiting = m_irq_waiting[reason];
+			if (BIT(data, reason) && (waiting[0] || waiting[1]))
 			{
-				const int voice = std::countr_zero(m_irq_waiting[reason]);
-				m_irq_waiting[reason] &= ~(u64(1) << voice);
+				const int half = waiting[0] ? 0 : 1;
+				const int voice = 64 * half + std::countr_zero(waiting[half]);
+				waiting[half] &= ~(u64(1) << (voice & 63));
 				m_irq_voice[reason] = voice;
 				m_irq_pending |= 1 << reason;
 			}
@@ -842,15 +845,15 @@ void roland_xv_device::run_mask_w(int word, u16 data)
 		if (!data)
 		{
 			m_run_pending = false;
-			m_run_mask = 0;
+			m_run_mask[0] = 0;
 			for (int w = 0; w < 4; w++)
-				m_run_mask |= u64(m_regs[RUN_MASK + 3 - w]) << (16 * w);
+				m_run_mask[0] |= u64(m_regs[RUN_MASK + 3 - w]) << (16 * w);
 		}
 		LOGMASKED(LOG_REGS, "%s: run mask sync %04x\n", machine().describe_context(), data);
 		return;
 	}
 	m_run_pending = true;
-	m_run_mask &= ~(u64(u16(~data)) << (16 * (RUN_MASK + 3 - word)));
+	m_run_mask[0] &= ~(u64(u16(~data)) << (16 * (RUN_MASK + 3 - word)));
 	LOGMASKED(LOG_REGS, "%s: run mask word %02x = %04x\n", machine().describe_context(), word, data);
 }
 
@@ -1026,7 +1029,7 @@ void roland_xv_device::raise_irq(int reason, int voice)
 {
 	if (BIT(m_irq_pending, reason))
 	{
-		m_irq_waiting[reason] |= u64(1) << voice;
+		m_irq_waiting[reason][voice >> 6] |= u64(1) << (voice & 63);
 		return;
 	}
 	m_irq_voice[reason] = voice;
@@ -1541,7 +1544,7 @@ void roland_xv_device::run_voice(int n, s64 *mix, u64 &claimed)
 
 int roland_xv_device::structure(int n) const
 {
-	if (n + 1 >= OBJECTS || !running(n))
+	if (n + 1 >= m_objects || !running(n))
 		return STRUCTURE_NONE;
 	const int kind = (object_word(n, FILTER_TYPE) >> 8) & 0xf;
 	switch (kind)
@@ -2465,6 +2468,7 @@ roland_ssc_device::roland_ssc_device(const machine_config &mconfig, const char *
 	m_recompile = false;
 	m_cell_records = true;
 	m_records = MAX_RECORDS;
+	m_objects = SSC_VOICES;
 	m_mix_base = SSC_MIX;
 	m_stage_base = SSC_STAGING;
 	m_tap_base = SSC_STAGING;
@@ -2482,6 +2486,8 @@ void roland_ssc_device::device_start()
 	save_pointer(NAME(m_extra), 0x1000);
 	save_pointer(NAME(m_high), 0x800);
 	save_pointer(NAME(m_port_mem), 0x80000);
+	save_item(NAME(m_mask_long));
+	save_item(NAME(m_mask_pending));
 }
 
 void roland_ssc_device::device_reset()
@@ -2490,6 +2496,8 @@ void roland_ssc_device::device_reset()
 	std::fill_n(m_control.get(), 0x80, 0);
 	std::fill_n(m_extra.get(), 0x1000, 0);
 	std::fill_n(m_high.get(), 0x800, 0);
+	std::fill(std::begin(m_mask_long), std::end(m_mask_long), 0);
+	m_mask_pending = false;
 }
 
 void roland_ssc_device::serial_out()
@@ -2545,14 +2553,10 @@ u32 roland_ssc_device::control_r(u32 off)
 {
 	switch (off)
 	{
-	case 0x010: case 0x014:
-		return 0;
-	case 0x018:
-		return (u32(reg(RUN_MASK)) << 16) | reg(RUN_MASK + 1);
-	case 0x01c:
-		return (u32(reg(RUN_MASK + 2)) << 16) | reg(RUN_MASK + 3);
+	case 0x010: case 0x014: case 0x018: case 0x01c:
+		return m_mask_long[(off - 0x010) >> 2];
 	case 0x020:
-		return BIT(word_peek(RUN_COMMIT), 7) ? 0x8000 : 0;
+		return m_mask_pending ? 0x8000 : 0;
 	case 0x024:
 		return word_peek(IRQ_MASK);
 	case 0x060:
@@ -2575,20 +2579,22 @@ void roland_ssc_device::control_w(u32 off, u32 data)
 		m_control[off / 4] = data;
 	switch (off)
 	{
-	case 0x010: case 0x014:
-		if (data)
-			LOGMASKED(LOG_REGS, "%s: run mask %03x = %08x, voices past 63\n", machine().describe_context(), off, data);
+	case 0x010: case 0x014: case 0x018: case 0x01c:
+	{
+		const int k = (off - 0x010) >> 2;
+		const int first = 32 * (3 - k);
+		m_mask_long[k] = data;
+		m_mask_pending = true;
+		m_run_mask[first >> 6] &= ~(u64(~data) << (first & 63));
 		break;
-	case 0x018:
-		word_w(RUN_MASK, data >> 16);
-		word_w(RUN_MASK + 1, data & 0xffff);
-		break;
-	case 0x01c:
-		word_w(RUN_MASK + 2, data >> 16);
-		word_w(RUN_MASK + 3, data & 0xffff);
-		break;
+	}
 	case 0x020:
-		word_w(RUN_COMMIT, data & 0xffff);
+		if (!(data & 0xffff))
+		{
+			m_mask_pending = false;
+			m_run_mask[0] = (u64(m_mask_long[2]) << 32) | m_mask_long[3];
+			m_run_mask[1] = (u64(m_mask_long[0]) << 32) | m_mask_long[1];
+		}
 		break;
 	case 0x024:
 		word_w(IRQ_MASK, data & 0xffff);
@@ -2651,7 +2657,7 @@ u32 roland_ssc_device::read(offs_t offset, u32 mem_mask)
 		const int cell = off >> 9, voice = (off >> 2) & 0x7f;
 		bool pair;
 		const int word = cell_word(cell, pair);
-		if (word < 0 || voice >= OBJECTS)
+		if (word < 0 || voice >= m_objects)
 			return 0;
 		return pair ? object_long(voice, word) : object_word(voice, word);
 	}
@@ -2686,7 +2692,7 @@ void roland_ssc_device::write(offs_t offset, u32 data, u32 mem_mask)
 		const int cell = off >> 9, voice = (off >> 2) & 0x7f;
 		bool pair;
 		const int word = cell_word(cell, pair);
-		if (word < 0 || voice >= OBJECTS)
+		if (word < 0 || voice >= m_objects)
 			return;
 		if (pair)
 		{

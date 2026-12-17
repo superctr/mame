@@ -18,6 +18,7 @@ public:
 	enum { AS_WAVE = 0 };
 
 	static constexpr int OBJECTS = 64;
+	static constexpr int MAX_OBJECTS = 128;
 	static constexpr int FIFO_DEPTH = 512;
 	static constexpr int IRQ_REASONS = 16;
 	static constexpr int BUSES = 64;
@@ -298,7 +299,7 @@ protected:
 	u16 object_word(int voice, int word) const { return m_object_regs[voice][word - OBJECT_BASE]; }
 	u16 &object_ref(int voice, int word) { return m_object_regs[voice][word - OBJECT_BASE]; }
 	u32 object_long(int voice, int word) const { return (u32(object_word(voice, word)) << 16) | object_word(voice, word + 1); }
-	bool running(int voice) const { return BIT(m_run_mask, voice); }
+	bool running(int voice) const { return BIT(m_run_mask[voice >> 6], voice & 63); }
 
 	virtual void frame();
 	void voices(s64 *mix, u64 &claimed);
@@ -330,6 +331,7 @@ protected:
 	bool m_static_linked;
 	bool m_cell_records;
 	int m_records;
+	int m_objects;
 	u16 m_mix_base;
 	u16 m_stage_base;
 	u16 m_tap_base;
@@ -439,8 +441,8 @@ protected:
 	emu_timer *m_stream_timer;
 
 	u16 m_regs[0x100];
-	u16 m_object_regs[OBJECTS][OBJECT_END - OBJECT_BASE];
-	u32 m_cache[OBJECTS][CACHE_CELLS];
+	u16 m_object_regs[MAX_OBJECTS][OBJECT_END - OBJECT_BASE];
+	u32 m_cache[MAX_OBJECTS][CACHE_CELLS];
 	u16 m_address;
 	u16 m_high_latch;
 	u16 m_bus_latch;
@@ -462,10 +464,10 @@ protected:
 	u16 m_irq_enable;
 	u16 m_irq_pending;
 	u8 m_irq_voice[IRQ_REASONS];
-	u64 m_irq_waiting[IRQ_REASONS];
+	u64 m_irq_waiting[IRQ_REASONS][2];
 	bool m_int_state;
-	u64 m_run_mask;
-	voice m_voices[OBJECTS];
+	u64 m_run_mask[2];
+	voice m_voices[MAX_OBJECTS];
 
 	roland_xv_device *m_master;
 	dsp_row m_rows[MAX_ROWS];
@@ -602,6 +604,8 @@ private:
 	std::unique_ptr<u32[]> m_extra;
 	std::unique_ptr<u32[]> m_high;
 	std::unique_ptr<u32[]> m_port_mem;
+	u32 m_mask_long[4];
+	bool m_mask_pending;
 };
 
 DECLARE_DEVICE_TYPE(ROLAND_XV, roland_xv_device)
