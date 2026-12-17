@@ -592,6 +592,7 @@ protected:
 	virtual void device_start() override ATTR_COLD;
 	virtual void device_reset() override ATTR_COLD;
 	virtual void serial_out() override;
+	virtual void frame() override;
 
 private:
 	static int cell_word(int cell, bool &pair);
@@ -606,6 +607,7 @@ private:
 	std::unique_ptr<u32[]> m_port_mem;
 	u32 m_mask_long[4];
 	bool m_mask_pending;
+	u32 m_frames;
 };
 
 DECLARE_DEVICE_TYPE(ROLAND_XV, roland_xv_device)

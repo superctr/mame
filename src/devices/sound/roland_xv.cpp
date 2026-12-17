@@ -2488,6 +2488,7 @@ void roland_ssc_device::device_start()
 	save_pointer(NAME(m_port_mem), 0x80000);
 	save_item(NAME(m_mask_long));
 	save_item(NAME(m_mask_pending));
+	save_item(NAME(m_frames));
 }
 
 void roland_ssc_device::device_reset()
@@ -2498,6 +2499,13 @@ void roland_ssc_device::device_reset()
 	std::fill_n(m_high.get(), 0x800, 0);
 	std::fill(std::begin(m_mask_long), std::end(m_mask_long), 0);
 	m_mask_pending = false;
+	m_frames = 0;
+}
+
+void roland_ssc_device::frame()
+{
+	roland_xv_device::frame();
+	m_frames++;
 }
 
 void roland_ssc_device::serial_out()
@@ -2561,6 +2569,10 @@ u32 roland_ssc_device::control_r(u32 off)
 		return word_peek(IRQ_MASK);
 	case 0x060:
 		return 0;
+	case 0x08c:
+		if (!machine().side_effects_disabled())
+			sync();
+		return m_frames;
 	case 0x0b8:
 		return m_control[off / 4] & 0x1fff'ffff;
 	case 0x10c:
