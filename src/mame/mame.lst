@@ -40755,6 +40755,9 @@ sp700
 @source:roland/roland_sb55.cpp
 sb55
 
+@source:roland/roland_sch01r.cpp
+sch01r
+
 @source:roland/roland_sc55.cpp
 sc55
 sc155
