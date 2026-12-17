@@ -69,6 +69,7 @@ private:
 
 	void map(address_map &map) ATTR_COLD;
 	void wave_map(address_map &map) ATTR_COLD;
+	void sn_wave_map(address_map &map) ATTR_COLD;
 
 	TIMER_DEVICE_CALLBACK_MEMBER(irq7_tick);
 };
@@ -77,6 +78,7 @@ void sch01r_state::map(address_map &map)
 {
 	map(0x00000000, 0x00000007).lr32(NAME([this](offs_t offset) { return offset ? m_stack : m_entry; }));
 	map(0x04000000, 0x0401ffff).rw(m_tg, FUNC(roland_ssc_device::read), FUNC(roland_ssc_device::write));
+	map(0x05000008, 0x0500000b).lr32(NAME([]() { return 0x00030000; }));
 	map(0x0c000000, 0x0dffffff).ram().share(m_sdram);
 }
 
@@ -84,6 +86,13 @@ void sch01r_state::wave_map(address_map &map)
 {
 	map.unmap_value_high();
 	map(0x000000, 0xbfffff).rom().region("waverom", 0);
+}
+
+void sch01r_state::sn_wave_map(address_map &map)
+{
+	map.unmap_value_high();
+	for (int bank = 0; bank < 8; bank++)
+		map(bank << 25, (bank << 25) | 0x00ffffff).rom().region("waverom", bank << 25);
 }
 
 void sch01r_state::init_sch01r()
@@ -116,6 +125,7 @@ void sch01r_state::sn(machine_config &config)
 	m_maincpu->set_clock(200'000'000);
 	m_maincpu->set_peripheral_divider(6);
 	m_tg->set_clock(16'934'400);
+	m_tg->set_addrmap(roland_xv_device::AS_WAVE, &sch01r_state::sn_wave_map);
 	config.device_remove("irq7");
 }
 
@@ -154,7 +164,15 @@ ROM_START( jf1sn )
 	ROM_REGION32_BE( 0x324304, "program", 0 )
 	ROM_LOAD( "ken0000100013_sn.bin", 0x000000, 0x324304, CRC(e2e07155) SHA1(0359e90392550b97cb00013dfc0297e1c6185822) )
 
-	ROM_REGION16_LE( 0x1800000, "waverom", ROMREGION_ERASEFF )
+	ROM_REGION16_LE( 0x10000000, "waverom", ROMREGION_ERASEFF )
+	ROM_LOAD( "sn_wave0.bin", 0x00000000, 0x2000000, NO_DUMP )
+	ROM_LOAD( "sn_wave1.bin", 0x02000000, 0x2000000, NO_DUMP )
+	ROM_LOAD( "sn_wave2.bin", 0x04000000, 0x2000000, NO_DUMP )
+	ROM_LOAD( "sn_wave3.bin", 0x06000000, 0x2000000, NO_DUMP )
+	ROM_LOAD( "sn_wave4.bin", 0x08000000, 0x2000000, NO_DUMP )
+	ROM_LOAD( "sn_wave5.bin", 0x0a000000, 0x2000000, NO_DUMP )
+	ROM_LOAD( "sn_wave6.bin", 0x0c000000, 0x2000000, NO_DUMP )
+	ROM_LOAD( "sn_wave7.bin", 0x0e000000, 0x2000000, NO_DUMP )
 ROM_END
 
 } // anonymous namespace
