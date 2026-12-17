@@ -35,6 +35,7 @@ public:
 	static constexpr int RING_CELLS = 0x200;
 	static constexpr int WORK_CELLS = 0x100;
 	static constexpr int RECORDS = 192;
+	static constexpr int MAX_RECORDS = 256;
 	static constexpr int ERAM_CELLS = 1 << 19;
 	static constexpr int TAPS = 2 * 768;
 	static constexpr int IORAM_WORDS = 0x100;
@@ -327,6 +328,11 @@ protected:
 	bool m_recompile;
 	bool m_voice_from_mix;
 	bool m_static_linked;
+	bool m_cell_records;
+	int m_records;
+	u16 m_mix_base;
+	u16 m_stage_base;
+	u16 m_tap_base;
 	s32 *m_eram_cells;
 	s32 *m_high_cells;
 	s32 *m_static_link;
@@ -341,7 +347,6 @@ protected:
 	dsp_state *m_dsp;
 	u8 m_ramp_phase;
 
-private:
 	class dsp_recompiler_impl;
 
 	void *alloc_near(size_t bytes, size_t align);
@@ -474,11 +479,11 @@ private:
 	s32 *m_tap_delay;
 	u16 *m_tap_slot;
 	u16 *m_late_cell;
-	transfer m_transfers[2 * RECORDS];
+	transfer m_transfers[2 * MAX_RECORDS];
 	int m_transfer_count;
 	bool m_transfers_stale;
 	transfer m_tap_events[5 * TAPS];
-	s32 m_fetched[RECORDS];
+	s32 m_fetched[MAX_RECORDS];
 	s32 m_tap_fetched[TAPS][2];
 	s16 m_return_order[2][WORK_CELLS];
 	u16 m_io_transmit[IORAM_WORDS];

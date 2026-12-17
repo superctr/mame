@@ -96,6 +96,11 @@ roland_xv_device::roland_xv_device(const machine_config &mconfig, device_type ty
 	, m_recompile(true)
 	, m_voice_from_mix(false)
 	, m_static_linked(false)
+	, m_cell_records(false)
+	, m_records(RECORDS)
+	, m_mix_base(IBUS_MIX)
+	, m_stage_base(IBUS_STAGING)
+	, m_tap_base(0)
 	, m_eram_cells(nullptr)
 	, m_high_cells(nullptr)
 	, m_static_link(nullptr)
@@ -955,7 +960,7 @@ void roland_xv_device::space_w(u16 address, u32 data)
 
 	case SPACE_RECORDS:
 		m_space[address] = data;
-		if (address < SPACE_RECORDS + RECORDS)
+		if (address < SPACE_RECORDS + m_records)
 			m_transfers_stale = true;
 		break;
 
@@ -1730,10 +1735,38 @@ void roland_xv_device::decode_transfers()
 	bool open = false, first = false;
 	u16 read = 0, write = 0;
 	u32 fetch = 0, ready = 0;
+	if (m_cell_records)
+	{
+		for (int n = 0; n < m_records; n++)
+		{
+			const u32 word = m_space[SPACE_RECORDS + n];
+			if ((word & 0x3fff'ff00) == 0x3fff'ff00)
+				break;
+			if (!word)
+			{
+				fetch++;
+				continue;
+			}
+			const u16 slot = std::max(fetch, ready);
+			const u32 offset = (word >> 8) & 0x1f'ffff;
+			const u16 cell = m_stage_base + (word & 0xff);
+			if (BIT(word, 29))
+				m_transfers[m_transfer_count++] = transfer{ slot, XFER_WRITE, cell, offset };
+			else
+			{
+				m_transfers[m_transfer_count++] = transfer{ slot, XFER_READ, u16(n), offset };
+				m_transfers[m_transfer_count++] = transfer{ u16(slot + 4), XFER_RETURN, cell, u32(n) };
+			}
+			fetch = ready = slot + 2;
+		}
+		sort_transfers(m_transfers, m_transfer_count);
+		return;
+	}
+
 	const int bits = m_wide_records ? 22 : 20;
 	const u32 header = m_wide_records ? 0x1f'8000 : 0xf'c000;
 	const int write_shift = m_wide_records ? 8 : 7;
-	for (int n = 0; n < RECORDS; n++)
+	for (int n = 0; n < m_records; n++)
 	{
 		const u32 word = m_space[SPACE_RECORDS + n] & ((1 << bits) - 1);
 		if (m_wide_records && word == u32(1 << bits) - 1)
@@ -1878,9 +1911,17 @@ void roland_xv_device::run_dsp(const s64 *mix, u64 claimed)
 {
 	dsp_state &s = *m_dsp;
 	swap_work();
-	for (int bus = 0; claimed; bus++, claimed >>= 1)
-		if (BIT(claimed, 0))
-			m_bus[bus] = clamp24(mix[bus]);
+	if (m_mix_base == IBUS_MIX)
+	{
+		for (int bus = 0; claimed; bus++, claimed >>= 1)
+			if (BIT(claimed, 0))
+				m_bus[bus] = clamp24(mix[bus]);
+	}
+	else
+	{
+		for (int bus = 0; bus < BUSES; bus++)
+			cell_w(m_mix_base + bus, BIT(claimed, bus) ? clamp24(mix[bus]) : 0);
+	}
 	run_transfers();
 	for (u32 n = 0; n < s.late_count; n++)
 		m_bus[m_late_cell[n] - IBUS_MIX] = 0;
@@ -2010,7 +2051,7 @@ void roland_xv_device::execute(const dsp_row &row, bool commit, bool predicate)
 		case MEM_NONE:
 			if (BIT(address, 9) && s.tap_count < TAPS)
 			{
-				m_tap_cell[s.tap_count] = address | 0x100;
+				m_tap_cell[s.tap_count] = m_tap_base ? m_tap_base + (address & 0xff) : address | 0x100;
 				m_tap_delay[s.tap_count] = BIT(address, 8) ? b : a;
 				m_tap_slot[s.tap_count] = s.steps;
 				s.tap_count++;
@@ -2406,3 +2447,4 @@ void roland_wx_device::write(offs_t offset, u8 data)
 	}
 	m_core[c]->write(offset & (WINDOW_BYTES - 1), data);
 }
+
