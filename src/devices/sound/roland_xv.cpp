@@ -2500,6 +2500,7 @@ void roland_ssc_device::device_start()
 	save_item(NAME(m_mask_long));
 	save_item(NAME(m_mask_pending));
 	save_item(NAME(m_frames));
+	fill_constants();
 }
 
 void roland_ssc_device::device_reset()
@@ -2511,12 +2512,21 @@ void roland_ssc_device::device_reset()
 	std::fill(std::begin(m_mask_long), std::end(m_mask_long), 0);
 	m_mask_pending = false;
 	m_frames = 0;
+	fill_constants();
 }
 
 void roland_ssc_device::frame()
 {
 	roland_xv_device::frame();
 	m_frames++;
+}
+
+void roland_ssc_device::fill_constants()
+{
+	std::fill_n(m_high_cells, HIGH_CELLS, 0);
+	for (int n = 0; n < SSC_POWER_CELLS; n++)
+		m_high_cells[n] = util::sext(1 << n, 24);
+	m_high_cells[SSC_ONES_CELL] = SSC_ONES;
 }
 
 void roland_ssc_device::serial_out()

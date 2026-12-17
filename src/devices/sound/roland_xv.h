@@ -586,6 +586,9 @@ public:
 	static constexpr u16 SSC_STAGING = 0x280;
 	static constexpr u16 SSC_OUT = 0x340;
 	static constexpr int SSC_OUT_CELLS = 6;
+	static constexpr int SSC_POWER_CELLS = 24;
+	static constexpr int SSC_ONES_CELL = 0x1f;
+	static constexpr s32 SSC_ONES = -1;
 
 	roland_ssc_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
 
@@ -600,6 +603,7 @@ protected:
 
 private:
 	static int cell_word(int cell, bool &pair);
+	void fill_constants();
 	u32 control_r(u32 off);
 	void control_w(u32 off, u32 data);
 	u32 port_r();
