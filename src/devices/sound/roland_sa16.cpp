@@ -51,7 +51,8 @@
       env reg 3  [rate:target]; rate is signed, logarithmic (8 steps per
                  doubling of speed); a target written with rate 0 is
                  taken at once. Reads give the current level.
-      env reg 7  read: current envelope level, halved (firmware waits for 0)
+      env reg 7  read: current envelope level, halved unless port 7 bit 7
+                 is set (firmware waits for 0)
       env reg 8  written 8080 by the S-50 and S-550 at every release and
                  0 at a voice kill, the target after a rate 0 write by the
                  S-330 and W-30; no effect modelled
@@ -561,12 +562,14 @@ u8 sa16_base_device::read(offs_t offset)
 
 			if (reg == 0x03 || reg == 0x07)
 			{
-				// Envelope reg 3 (low byte) reads back the current level, reg 7 the level
-				// halved: the firmware doubles it before comparing it with a target.
-				// It waits for reg 7 == 0 before reusing a voice and uses it as the
-				// loudness when stealing voices.
+				// Envelope reg 3 (low byte) reads back the current level, and so does reg 7:
+				// halved where port 7's bit 7 is clear (S-550, S-330, W-30, whose firmware
+				// doubles it before comparing it with a target), whole where it is set
+				// (S-10, which compares it as read).
+				// The firmware waits for reg 7 == 0 before reusing a voice and uses it as
+				// the loudness when stealing voices.
 				value = m_voice[(BIT(m_reg800_roffset, 4, 4) + NUM_VOICES - 1) & (NUM_VOICES - 1)].m_env_level;
-				if (reg == 0x07)
+				if (reg == 0x07 && !BIT(m_port7, 7))
 					value >>= 1;
 			}
 			else
