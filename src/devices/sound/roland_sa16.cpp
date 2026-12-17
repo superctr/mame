@@ -50,9 +50,10 @@
                  mode, where the anchor is start + 4).
       env reg 3  [rate:target]. The level moves towards the target by the
                  rate's step each sample: mantissa m (bits 0-2), exponent
-                 e (bits 3-6), step (8 + m) << e, m << 1 when e is 0; a
-                 rate of 81-ff moves as its two's complement. Rate 0
-                 holds. The low byte reads the current level.
+                 e (bits 3-6), step (8 + m) << (e - 1), m when e is 0
+                 (rates 0-15 step by their own number); a rate of 81-ff
+                 moves as its two's complement. Rate 0 holds. The low
+                 byte reads the current level.
       env reg 7  bits 0-6: the level's top seven bits (the firmware
                  doubles the byte and waits for 0)
       env reg 8  the level's low bit and fifteen bits of fraction, which
@@ -61,9 +62,8 @@
                  note's start and 8080 to reg 8 at every release, the
                  S-330 and W-30 0 to reg 8 at a voice kill.
 
-    The step's scale (a full ramp at rate 28 lasts 1.09 s) is the LP's
-    (MB87419) and the S-760's converter's over rates 24-38; the firmware
-    does not fix it.
+    The step is in units of reg 8's low bit (a full ramp at rate 28 lasts
+    2.18 s), as a recording of an S-550 has it.
 
     Key-on is the 16-bit mask in ports 0/1 (bit per voice).
 
@@ -417,7 +417,7 @@ void sa16_base_device::sound_stream_update(sound_stream &stream)
 			const u8 target = r3 & 0xff;
 			const u8 code = r3 >> 8;
 			const u8 mag = (BIT(code, 7) ? 0U - code : code) & 0x7f;
-			const s32 step = (mag >> 3) ? s32(8 | (mag & 7)) << (mag >> 3) : (mag & 7) << 1;
+			const s32 step = (mag >> 3) ? s32(8 | (mag & 7)) << ((mag >> 3) - 1) : (mag & 7);
 			const s32 goal = s32(target) << 15;
 			s32 acc = s32(voice.m_env_level) << 15 | s32(voice.m_env_frac);
 			if (acc < goal)
