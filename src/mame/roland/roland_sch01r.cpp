@@ -51,7 +51,9 @@ public:
 	}
 
 	void sch01r(machine_config &config) ATTR_COLD;
+	void sn(machine_config &config) ATTR_COLD;
 	void init_sch01r() ATTR_COLD;
+	void init_sn() ATTR_COLD;
 
 protected:
 	virtual void machine_reset() override ATTR_COLD;
@@ -61,6 +63,9 @@ private:
 	required_device<roland_ssc_device> m_tg;
 	required_shared_ptr<u32> m_sdram;
 	required_region_ptr<u32> m_program;
+	u32 m_load = 0x40;
+	u32 m_entry = 0x0c000040;
+	u32 m_stack = 0x0e000000;
 
 	void map(address_map &map) ATTR_COLD;
 	void wave_map(address_map &map) ATTR_COLD;
@@ -70,7 +75,7 @@ private:
 
 void sch01r_state::map(address_map &map)
 {
-	map(0x00000000, 0x00000007).lr32(NAME([](offs_t offset) { return offset ? 0x0e000000 : 0x0c000040; }));
+	map(0x00000000, 0x00000007).lr32(NAME([this](offs_t offset) { return offset ? m_stack : m_entry; }));
 	map(0x04000000, 0x0401ffff).rw(m_tg, FUNC(roland_ssc_device::read), FUNC(roland_ssc_device::write));
 	map(0x0c000000, 0x0dffffff).ram().share(m_sdram);
 }
@@ -87,6 +92,13 @@ void sch01r_state::init_sch01r()
 	roland_wavecard_device::descramble(memregion("waverom")->base(), memregion("waverom")->bytes(), ADDRESS_LINES, 18);
 }
 
+void sch01r_state::init_sn()
+{
+	m_load = 0;
+	m_entry = m_program[0];
+	m_stack = m_program[1];
+}
+
 TIMER_DEVICE_CALLBACK_MEMBER(sch01r_state::irq7_tick)
 {
 	m_maincpu->irq_w<7>(ASSERT_LINE);
@@ -95,7 +107,16 @@ TIMER_DEVICE_CALLBACK_MEMBER(sch01r_state::irq7_tick)
 
 void sch01r_state::machine_reset()
 {
-	std::copy_n(m_program.target(), m_program.length(), &m_sdram[0x40 / 4]);
+	std::copy_n(m_program.target(), m_program.length(), &m_sdram[m_load / 4]);
+}
+
+void sch01r_state::sn(machine_config &config)
+{
+	sch01r(config);
+	m_maincpu->set_clock(200'000'000);
+	m_maincpu->set_peripheral_divider(6);
+	m_tg->set_clock(16'934'400);
+	config.device_remove("irq7");
 }
 
 void sch01r_state::sch01r(machine_config &config)
@@ -129,6 +150,14 @@ ROM_START( sch01r )
 	ROM_LOAD( "roland-r02121512-541.ic8", 0x1000000, 0x0800000, BAD_DUMP CRC(38908222) SHA1(c89c88bba5290b6184142da27d7b6949a0ad94b8) )
 ROM_END
 
+ROM_START( jf1sn )
+	ROM_REGION32_BE( 0x324304, "program", 0 )
+	ROM_LOAD( "ken0000100013_sn.bin", 0x000000, 0x324304, CRC(e2e07155) SHA1(0359e90392550b97cb00013dfc0297e1c6185822) )
+
+	ROM_REGION16_LE( 0x1800000, "waverom", ROMREGION_ERASEFF )
+ROM_END
+
 } // anonymous namespace
 
+SYST( 2013, jf1sn,  0, 0, sn,     0, sch01r_state, init_sn,     "Roland", "Joysound F1 SuperNATURAL sound engine", MACHINE_NOT_WORKING )
 SYST( 2013, sch01r, 0, 0, sch01r, 0, sch01r_state, init_sch01r, "Roland", "01-SCH-R GS sound board (Joysound F1)", MACHINE_NOT_WORKING )
