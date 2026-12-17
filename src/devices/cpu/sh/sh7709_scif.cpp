@@ -126,6 +126,27 @@ void sh7709_scif_device::map(address_map &map)
 	map(0x0e, 0x0f).r(FUNC(sh7709_scif_device::scfdr_r));
 }
 
+void sh7709_scif_device::map_sh7203(address_map &map)
+{
+	map(0x00, 0x01).lrw16(
+			NAME([this]() { return u16(scsmr_r()); }),
+			NAME([this](offs_t offset, u16 data, u16 mem_mask) { if (ACCESSING_BITS_0_7) scsmr_w(data); }));
+	map(0x04, 0x04).rw(FUNC(sh7709_scif_device::scbrr_r), FUNC(sh7709_scif_device::scbrr_w));
+	map(0x08, 0x09).lrw16(
+			NAME([this]() { return u16(scscr_r()); }),
+			NAME([this](offs_t offset, u16 data, u16 mem_mask) { if (ACCESSING_BITS_0_7) scscr_w(data); }));
+	map(0x0c, 0x0c).w(FUNC(sh7709_scif_device::scftdr_w));
+	map(0x10, 0x11).rw(FUNC(sh7709_scif_device::scssr_r), FUNC(sh7709_scif_device::scssr_w));
+	map(0x14, 0x14).r(FUNC(sh7709_scif_device::scfrdr_r));
+	map(0x18, 0x19).lrw16(
+			NAME([this]() { return u16(scfcr_r()); }),
+			NAME([this](offs_t offset, u16 data, u16 mem_mask) { if (ACCESSING_BITS_0_7) scfcr_w(data); }));
+	map(0x1c, 0x1d).r(FUNC(sh7709_scif_device::scfdr_r));
+	map(0x20, 0x21).lrw16(NAME([]() { return u16(0); }), NAME([](u16 data) { }));
+	map(0x24, 0x25).lrw16(NAME([]() { return u16(0); }), NAME([](u16 data) { }));
+	map(0x28, 0x29).lrw16(NAME([]() { return u16(0); }), NAME([](u16 data) { }));
+}
+
 
 //**************************************************************************
 //  REGISTERS

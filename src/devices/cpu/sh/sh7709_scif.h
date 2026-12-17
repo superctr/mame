@@ -29,6 +29,7 @@ public:
 	void rxd_w(int state);
 
 	void map(address_map &map) ATTR_COLD;
+	void map_sh7203(address_map &map) ATTR_COLD;
 
 protected:
 	virtual void device_start() override ATTR_COLD;
