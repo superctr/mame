@@ -5,7 +5,8 @@
     Roland 01-SCH-R GS sound board, as in Xing's Joysound F1
 
     - R8A02021, the SSC: SH2A-FPU core and tone generator
-    - SDRAM; the SC-8820's waves are loaded into it at boot
+    - SDRAM; the SC-8820's waves are loaded into it at boot, descrambled,
+      in 16-bit cells
 
     0c000000-0dffffff  SDRAM (area 3); the program runs at 0c000040
 
@@ -27,6 +28,10 @@
 #include "bus/midi/midioutport.h"
 #include "cpu/sh/r8a02021.h"
 #include "machine/timer.h"
+#include "sound/roland_xv.h"
+#include "wavecard.h"
+
+#include "speaker.h"
 
 namespace {
 
@@ -36,22 +41,26 @@ public:
 	sch01r_state(const machine_config &mconfig, device_type type, const char *tag)
 		: driver_device(mconfig, type, tag)
 		, m_maincpu(*this, "maincpu")
+		, m_tg(*this, "tg")
 		, m_sdram(*this, "sdram")
 		, m_program(*this, "program")
 	{
 	}
 
 	void sch01r(machine_config &config) ATTR_COLD;
+	void init_sch01r() ATTR_COLD;
 
 protected:
 	virtual void machine_reset() override ATTR_COLD;
 
 private:
 	required_device<r8a02021_device> m_maincpu;
+	required_device<roland_ssc_device> m_tg;
 	required_shared_ptr<u32> m_sdram;
 	required_region_ptr<u32> m_program;
 
 	void map(address_map &map) ATTR_COLD;
+	void wave_map(address_map &map) ATTR_COLD;
 
 	TIMER_DEVICE_CALLBACK_MEMBER(irq7_tick);
 };
@@ -59,7 +68,20 @@ private:
 void sch01r_state::map(address_map &map)
 {
 	map(0x00000000, 0x00000007).lr32(NAME([](offs_t offset) { return offset ? 0x0e000000 : 0x0c000040; }));
+	map(0x04000000, 0x0401ffff).rw(m_tg, FUNC(roland_ssc_device::read), FUNC(roland_ssc_device::write));
 	map(0x0c000000, 0x0dffffff).ram().share(m_sdram);
+}
+
+void sch01r_state::wave_map(address_map &map)
+{
+	map.unmap_value_high();
+	map(0x000000, 0xbfffff).rom().region("waverom", 0);
+}
+
+void sch01r_state::init_sch01r()
+{
+	constexpr u8 ADDRESS_LINES[18] = { 0, 4, 2, 3, 1, 8, 12, 6, 13, 11, 9, 16, 7, 5, 14, 17, 10, 15 };
+	roland_wavecard_device::descramble(memregion("waverom")->base(), memregion("waverom")->bytes(), ADDRESS_LINES, 18);
 }
 
 TIMER_DEVICE_CALLBACK_MEMBER(sch01r_state::irq7_tick)
@@ -78,6 +100,13 @@ void sch01r_state::sch01r(machine_config &config)
 	R8A02021(config, m_maincpu, 196'608'000);
 	m_maincpu->set_addrmap(AS_PROGRAM, &sch01r_state::map);
 
+	ROLAND_SSC(config, m_tg, 12'288'000);
+	m_tg->set_addrmap(roland_xv_device::AS_WAVE, &sch01r_state::wave_map);
+	m_tg->int_callback().set(m_maincpu, FUNC(r8a02021_device::tg_irq_w));
+	SPEAKER(config, "speaker", 2).front();
+	m_tg->add_route(0, "speaker", 1.0, 0);
+	m_tg->add_route(1, "speaker", 1.0, 1);
+
 	midi_port_device &mdin(MIDI_PORT(config, "mdin", midiin_slot, "midiin"));
 	mdin.rxd_handler().set(m_maincpu, FUNC(r8a02021_device::scif_rxd_w<0>));
 	auto &mdout(MIDI_PORT(config, "mdout", midiout_slot, "midiout"));
@@ -90,11 +119,11 @@ ROM_START( sch01r )
 	ROM_REGION32_BE( 0x26f5e4, "program", 0 )
 	ROM_LOAD( "ken0000100013_sc.bin", 0x000000, 0x26f5e4, CRC(80c30dd0) SHA1(c31333944f774e483862d5311d2b3e971da056b6) )
 
-	ROM_REGION( 0x1800000, "waverom", ROMREGION_ERASEFF )
+	ROM_REGION16_LE( 0x1800000, "waverom", ROMREGION_ERASEFF )
 	ROM_LOAD( "roland-r01891445-823.ic7", 0x0000000, 0x1000000, CRC(2cfe5aa2) SHA1(68655acdea37bfa73a30db64807902f525bf2215) )
 	ROM_LOAD( "roland-r02121512-541.ic8", 0x1000000, 0x0800000, BAD_DUMP CRC(38908222) SHA1(c89c88bba5290b6184142da27d7b6949a0ad94b8) )
 ROM_END
 
 } // anonymous namespace
 
-SYST( 2013, sch01r, 0, 0, sch01r, 0, sch01r_state, empty_init, "Roland", "01-SCH-R GS sound board (Joysound F1)", MACHINE_NOT_WORKING | MACHINE_NO_SOUND )
+SYST( 2013, sch01r, 0, 0, sch01r, 0, sch01r_state, init_sch01r, "Roland", "01-SCH-R GS sound board (Joysound F1)", MACHINE_NOT_WORKING )
