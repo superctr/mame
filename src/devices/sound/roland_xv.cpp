@@ -97,6 +97,7 @@ roland_xv_device::roland_xv_device(const machine_config &mconfig, device_type ty
 	, m_voice_from_mix(false)
 	, m_static_linked(false)
 	, m_cell_records(false)
+	, m_second_taps(false)
 	, m_far_jumps(false)
 	, m_records(RECORDS)
 	, m_objects(OBJECTS)
@@ -1666,7 +1667,8 @@ void roland_xv_device::decode_row(int n)
 	r.mode2 = (r.operand >> 10) & 7;
 	r.address2 = r.operand & 0x3ff;
 	const bool immediate_memory = !conditional && BIT(control, 14) && BIT(bus, 15);
-	r.second = flow_memory || ((parameter || BIT(control, 14)) && r.mode2 != MEM_NONE);
+	const bool second_tap = m_second_taps && r.mode2 == MEM_NONE && BIT(r.address2, 9);
+	r.second = flow_memory || ((parameter || BIT(control, 14)) && (r.mode2 != MEM_NONE || second_tap));
 	const u16 literal = (flow_memory || immediate_memory || (r.second && parameter)) ? (r.operand & 0xe000) : (r.second || far_jump) ? 0 : r.operand;
 	r.coefficient = s32(s16(literal)) * 256;
 	r.gated = predicated && (r.predicate == PREDICATE_WRITE || r.predicate == PREDICATE_SHIFT || r.predicate == PREDICATE_SPECIAL);
@@ -2479,6 +2481,7 @@ roland_ssc_device::roland_ssc_device(const machine_config &mconfig, const char *
 	m_mix_base = SSC_MIX;
 	m_stage_base = SSC_STAGING;
 	m_tap_base = SSC_STAGING;
+	m_second_taps = true;
 	m_far_jumps = true;
 }
 
