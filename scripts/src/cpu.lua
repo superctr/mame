@@ -1010,6 +1010,8 @@ if CPUS["SH"] then
 		MAME_DIR .. "src/devices/cpu/sh/sh_itu.h",
 		MAME_DIR .. "src/devices/cpu/sh/sh_mcu.cpp",
 		MAME_DIR .. "src/devices/cpu/sh/sh_mcu.h",
+		MAME_DIR .. "src/devices/cpu/sh/sh2a.cpp",
+		MAME_DIR .. "src/devices/cpu/sh/sh2a.h",
 		MAME_DIR .. "src/devices/cpu/sh/sh_mtu.cpp",
 		MAME_DIR .. "src/devices/cpu/sh/sh_mtu.h",
 		MAME_DIR .. "src/devices/cpu/sh/sh_port.cpp",
@@ -1036,6 +1038,8 @@ end
 if opt_tool(CPUS, "SH") then
 	table.insert(disasm_files , MAME_DIR .. "src/devices/cpu/sh/sh_dasm.cpp")
 	table.insert(disasm_files , MAME_DIR .. "src/devices/cpu/sh/sh_dasm.h")
+	table.insert(disasm_files , MAME_DIR .. "src/devices/cpu/sh/sh2a_dasm.cpp")
+	table.insert(disasm_files , MAME_DIR .. "src/devices/cpu/sh/sh2a_dasm.h")
 end
 
 --------------------------------------------------
