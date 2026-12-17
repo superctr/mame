@@ -9,8 +9,8 @@
     - 15 register banks
     - 64 KB on-chip RAM at FFF80000
     - peripheral map follows the SH7203: INTC (with IPR03/IPR04 added),
-      MTU2, CMT; vector numbers differ from the SH7203's
-    - peripheral clock one eighth of the CPU clock
+      MTU2, CMT, WDT, SCIF; vector numbers and priority fields differ
+    - peripheral clock a fraction of the CPU clock, set per board
 
 ***************************************************************************/
 
@@ -27,6 +27,8 @@ class r8a02021_device : public sh2a_device
 public:
 	r8a02021_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
 
+	void set_peripheral_divider(int div) { m_pclk_div = div; }
+
 	template<int N> void irq_w(int state) { irq_w(N, state); }
 	void tg_irq_w(int state);
 
@@ -41,7 +43,6 @@ protected:
 	virtual void internal_update(u64 current_time) override;
 
 private:
-	static constexpr int PCLK_DIV = 8;
 
 	struct mtu_channel
 	{
@@ -61,6 +62,7 @@ private:
 	devcb_write_line::array<2> m_scif_txd;
 
 	std::unique_ptr<u16[]> m_regs;
+	int m_pclk_div;
 
 	u16 m_icr[3];
 	u16 m_irqrr;
@@ -105,6 +107,7 @@ private:
 	void wdt_w(u32 addr, u16 data, u16 mem_mask);
 
 	void cmt_sync(int ch, u64 now);
+	u64 cmt_next_event(int ch) const;
 	u16 cmt_r(u32 addr);
 	void cmt_w(u32 addr, u16 data, u16 mem_mask);
 };

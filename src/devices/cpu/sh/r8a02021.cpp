@@ -23,6 +23,7 @@ r8a02021_device::r8a02021_device(const machine_config &mconfig, const char *tag,
 	: sh2a_device(mconfig, R8A02021, tag, owner, clock, address_map_constructor(FUNC(r8a02021_device::map), this), 15)
 	, m_scif(*this, "scif%u", 0U)
 	, m_scif_txd(*this)
+	, m_pclk_div(8)
 {
 }
 
@@ -30,7 +31,7 @@ void r8a02021_device::device_add_mconfig(machine_config &config)
 {
 	for (int i = 0; i < 2; i++)
 	{
-		SH7709_SCIF(config, m_scif[i], DERIVED_CLOCK(1, PCLK_DIV));
+		SH7709_SCIF(config, m_scif[i], 0);
 		m_scif[i]->write_txd().set([this, i](int state) { m_scif_txd[i](state); });
 		m_scif[i]->write_bri().set([this, i](int state) { scif_irq_w(i, 0, state); });
 		m_scif[i]->write_eri().set([this, i](int state) { scif_irq_w(i, 1, state); });
@@ -52,6 +53,8 @@ void r8a02021_device::map(address_map &map)
 void r8a02021_device::device_start()
 {
 	sh2a_device::device_start();
+	for (auto &scif : m_scif)
+		scif->set_unscaled_clock(clock() / m_pclk_div);
 	m_regs = std::make_unique<u16[]>(0x40000 / 2);
 	save_pointer(NAME(m_regs), 0x40000 / 2);
 
@@ -169,9 +172,11 @@ void r8a02021_device::intc_update()
 	}
 
 	consider(m_tg_irq, 79, ipr_level(4, 0));
-	consider((m_wtcsr & 0xc0) == 0x80, 152, ipr_level(9, 12));
-	consider((m_mtu[0].tsr & m_mtu[0].tier & 1) != 0, 156, ipr_level(9, 4));
-	consider((m_mtu[1].tsr & m_mtu[1].tier & 1) != 0, 164, ipr_level(10, 12));
+	consider((m_cmt[0].csr & 0xc0) == 0xc0, 140, ipr_level(8, 12));
+	consider((m_cmt[1].csr & 0xc0) == 0xc0, 141, ipr_level(8, 8));
+	consider((m_wtcsr & 0xc0) == 0x80, 152, ipr_level(8, 0));
+	consider((m_mtu[0].tsr & m_mtu[0].tier & 1) != 0, 156, ipr_level(9, 12));
+	consider((m_mtu[1].tsr & m_mtu[1].tier & 1) != 0, 164, ipr_level(9, 4));
 	for (int ch = 0; ch < 2; ch++)
 		for (int bit = 0; bit < 4; bit++)
 			consider(BIT(m_scif_irq[ch], bit), 240 + 4 * ch + bit, ipr_level(14, 12 - 4 * ch));
@@ -264,7 +269,7 @@ u32 r8a02021_device::mtu_divider(int ch) const
 		{ 1, 4, 16, 64, 0, 0, 0, 1024 },
 		{ 1, 4, 16, 64, 256, 1024, 0, 0 },
 		{ 1, 4, 16, 64, 256, 1024, 0, 0 } };
-	return div[ch][m_mtu[ch].tcr & 7] * PCLK_DIV;
+	return div[ch][m_mtu[ch].tcr & 7] * m_pclk_div;
 }
 
 static int mtu_clear_reg(int ch, u8 tcr)
@@ -455,7 +460,7 @@ void r8a02021_device::mtu_w16(u32 addr, u16 data, u16 mem_mask)
 u32 r8a02021_device::wdt_divider() const
 {
 	static const u32 div[8] = { 1, 64, 128, 256, 512, 1024, 4096, 16384 };
-	return div[m_wtcsr & 7] * PCLK_DIV;
+	return div[m_wtcsr & 7] * m_pclk_div;
 }
 
 void r8a02021_device::wdt_sync(u64 now)
@@ -516,7 +521,7 @@ void r8a02021_device::wdt_w(u32 addr, u16 data, u16 mem_mask)
 void r8a02021_device::cmt_sync(int ch, u64 now)
 {
 	cmt_channel &c = m_cmt[ch];
-	const u32 div = (8 << (2 * (c.csr & 3))) * PCLK_DIV;
+	const u32 div = (8 << (2 * (c.csr & 3))) * m_pclk_div;
 	if (!BIT(m_cmstr, ch))
 	{
 		c.base = now;
@@ -538,6 +543,16 @@ void r8a02021_device::cmt_sync(int ch, u64 now)
 		ticks -= to_match;
 		c.cnt = ticks % (u64(c.cor) + 1);
 	}
+}
+
+u64 r8a02021_device::cmt_next_event(int ch) const
+{
+	const cmt_channel &c = m_cmt[ch];
+	if (!BIT(m_cmstr, ch) || (c.csr & 0xc0) != 0x40)
+		return 0;
+	const u32 div = (8 << (2 * (c.csr & 3))) * m_pclk_div;
+	const u64 to_match = c.cnt <= c.cor ? u64(c.cor - c.cnt) : u64(0x10000 - c.cnt) + c.cor;
+	return c.base + std::max<u64>(to_match, 1) * div;
 }
 
 u16 r8a02021_device::cmt_r(u32 addr)
@@ -577,6 +592,7 @@ void r8a02021_device::cmt_w(u32 addr, u16 data, u16 mem_mask)
 	case 0xfffec00a: COMBINE_DATA(&m_cmt[1].cnt); break;
 	case 0xfffec00c: COMBINE_DATA(&m_cmt[1].cor); break;
 	}
+	internal_update(now);
 }
 
 // event scheduling
@@ -591,6 +607,11 @@ void r8a02021_device::internal_update(u64 current_time)
 	}
 	wdt_sync(current_time);
 	add_event(event, wdt_next_event());
+	for (int ch = 0; ch < 2; ch++)
+	{
+		cmt_sync(ch, current_time);
+		add_event(event, cmt_next_event(ch));
+	}
 	intc_update();
 	recompute_timer(event);
 }
