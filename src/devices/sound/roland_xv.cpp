@@ -99,6 +99,7 @@ roland_xv_device::roland_xv_device(const machine_config &mconfig, device_type ty
 	, m_cell_records(false)
 	, m_second_taps(false)
 	, m_far_jumps(false)
+	, m_high_stores(0)
 	, m_records(RECORDS)
 	, m_objects(OBJECTS)
 	, m_mix_base(IBUS_MIX)
@@ -1837,6 +1838,8 @@ void roland_xv_device::cell_w(u16 address, s32 value)
 		m_iram[address] = u32(value);
 	else if (address < IBUS_BANK)
 		m_bus[address - IBUS_MIX] = value;
+	else if (address >= IBUS_BANK_END && BIT(m_high_stores, address - IBUS_BANK_END))
+		m_high_cells[address - IBUS_BANK_END] = clamp24(value);
 }
 
 void roland_xv_device::swap_work()
@@ -2483,6 +2486,7 @@ roland_ssc_device::roland_ssc_device(const machine_config &mconfig, const char *
 	m_tap_base = SSC_STAGING;
 	m_second_taps = true;
 	m_far_jumps = true;
+	m_high_stores = SSC_HIGH_STORES;
 }
 
 void roland_ssc_device::device_start()
@@ -2500,6 +2504,7 @@ void roland_ssc_device::device_start()
 	save_item(NAME(m_mask_long));
 	save_item(NAME(m_mask_pending));
 	save_item(NAME(m_frames));
+	save_pointer(NAME(m_high_cells), HIGH_CELLS);
 	fill_constants();
 }
 

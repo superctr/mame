@@ -334,6 +334,7 @@ protected:
 	bool m_cell_records;
 	bool m_second_taps;
 	bool m_far_jumps;
+	u64 m_high_stores;
 	int m_records;
 	int m_objects;
 	u16 m_mix_base;
@@ -589,6 +590,7 @@ public:
 	static constexpr int SSC_POWER_CELLS = 24;
 	static constexpr int SSC_ONES_CELL = 0x1f;
 	static constexpr s32 SSC_ONES = -1;
+	static constexpr u64 SSC_HIGH_STORES = (u64(1) << 0x1a) | (u64(1) << 0x1b);
 
 	roland_ssc_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
 
