@@ -1012,6 +1012,8 @@ if CPUS["SH"] then
 		MAME_DIR .. "src/devices/cpu/sh/sh_mcu.h",
 		MAME_DIR .. "src/devices/cpu/sh/sh2a.cpp",
 		MAME_DIR .. "src/devices/cpu/sh/sh2a.h",
+		MAME_DIR .. "src/devices/cpu/sh/r8a02021.cpp",
+		MAME_DIR .. "src/devices/cpu/sh/r8a02021.h",
 		MAME_DIR .. "src/devices/cpu/sh/sh_mtu.cpp",
 		MAME_DIR .. "src/devices/cpu/sh/sh_mtu.h",
 		MAME_DIR .. "src/devices/cpu/sh/sh_port.cpp",
