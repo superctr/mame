@@ -2448,3 +2448,291 @@ void roland_wx_device::write(offs_t offset, u8 data)
 	m_core[c]->write(offset & (WINDOW_BYTES - 1), data);
 }
 
+
+//-------------------------------------------------
+//  the SSC: one XV core behind a flat 32-bit window
+//-------------------------------------------------
+
+DEFINE_DEVICE_TYPE(ROLAND_SSC, roland_ssc_device, "roland_ssc", "Roland SSC tone generator")
+
+roland_ssc_device::roland_ssc_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
+	: roland_xv_device(mconfig, ROLAND_SSC, tag, owner, clock)
+{
+	m_rows_mapped = SSC_ROWS;
+	m_row_budget = SSC_ROW_BUDGET;
+	m_pc_mask = SSC_ROWS - 1;
+	m_eram_mask = (1 << SSC_ERAM_BITS) - 1;
+	m_recompile = false;
+	m_cell_records = true;
+	m_records = MAX_RECORDS;
+	m_mix_base = SSC_MIX;
+	m_stage_base = SSC_STAGING;
+	m_tap_base = SSC_STAGING;
+}
+
+void roland_ssc_device::device_start()
+{
+	roland_xv_device::device_start();
+
+	m_control = std::make_unique<u32[]>(0x80);
+	m_extra = std::make_unique<u32[]>(0x1000);
+	m_high = std::make_unique<u32[]>(0x800);
+	m_port_mem = std::make_unique<u32[]>(0x80000);
+	save_pointer(NAME(m_control), 0x80);
+	save_pointer(NAME(m_extra), 0x1000);
+	save_pointer(NAME(m_high), 0x800);
+	save_pointer(NAME(m_port_mem), 0x80000);
+}
+
+void roland_ssc_device::device_reset()
+{
+	roland_xv_device::device_reset();
+	std::fill_n(m_control.get(), 0x80, 0);
+	std::fill_n(m_extra.get(), 0x1000, 0);
+	std::fill_n(m_high.get(), 0x800, 0);
+}
+
+void roland_ssc_device::serial_out()
+{
+	for (int n = 0; n < OUTPUTS; n++)
+		m_out[n] = n < SSC_OUT_CELLS ? cell_r(SSC_OUT + n) : 0;
+}
+
+int roland_ssc_device::cell_word(int cell, bool &pair)
+{
+	pair = false;
+	if (cell >= 4 && cell < 8)
+		return VOICE_CONTROL + cell - 4;
+	if (cell >= 8 && cell < 48)
+	{
+		pair = true;
+		return PHASE + 2 * (cell - 8);
+	}
+	if (cell >= 48 && cell < 56)
+		return CUTOFF + cell - 48;
+	if (cell >= 56 && cell < 72)
+		return 0xd0 + cell - 56;
+	if (cell >= 72 && cell < 88)
+	{
+		pair = true;
+		return (cell < 80 ? 0xe0 + 2 * (cell - 72) : SEND_BASE + 2 * (cell - 80));
+	}
+	return -1;
+}
+
+u32 roland_ssc_device::port_r()
+{
+	u32 &address = m_control[0xb4 / 4];
+	const u32 a = address & 0xff'ffff;
+	address = (address & ~0xff'ffff) | ((a + 1) & 0xff'ffff);
+	if (a >= 0x80'0000 && a < 0x88'0000)
+		return m_port_mem[a - 0x80'0000];
+	return u32(m_eram_cells[a & m_eram_mask]);
+}
+
+void roland_ssc_device::port_w(u32 data)
+{
+	u32 &address = m_control[0xb4 / 4];
+	const u32 a = address & 0xff'ffff;
+	address = (address & ~0xff'ffff) | ((a + 1) & 0xff'ffff);
+	if (a >= 0x80'0000 && a < 0x88'0000)
+		m_port_mem[a - 0x80'0000] = data;
+	else
+		m_eram_cells[a & m_eram_mask] = s32(data);
+}
+
+u32 roland_ssc_device::control_r(u32 off)
+{
+	switch (off)
+	{
+	case 0x010: case 0x014:
+		return 0;
+	case 0x018:
+		return (u32(reg(RUN_MASK)) << 16) | reg(RUN_MASK + 1);
+	case 0x01c:
+		return (u32(reg(RUN_MASK + 2)) << 16) | reg(RUN_MASK + 3);
+	case 0x020:
+		return BIT(word_peek(RUN_COMMIT), 7) ? 0x8000 : 0;
+	case 0x024:
+		return word_peek(IRQ_MASK);
+	case 0x060:
+		return 0;
+	case 0x0b8:
+		return m_control[off / 4] & 0x1fff'ffff;
+	case 0x10c:
+		return m_control[off / 4] & 0x7fff'ffff;
+	case 0x200:
+		return port_r();
+	}
+	if (off >= 0x028 && off < 0x060)
+		return word_peek(IRQ_VOICE + (off - 0x028) / 4);
+	return m_control[off / 4];
+}
+
+void roland_ssc_device::control_w(u32 off, u32 data)
+{
+	if (off < 0x200)
+		m_control[off / 4] = data;
+	switch (off)
+	{
+	case 0x010: case 0x014:
+		if (data)
+			LOGMASKED(LOG_REGS, "%s: run mask %03x = %08x, voices past 63\n", machine().describe_context(), off, data);
+		break;
+	case 0x018:
+		word_w(RUN_MASK, data >> 16);
+		word_w(RUN_MASK + 1, data & 0xffff);
+		break;
+	case 0x01c:
+		word_w(RUN_MASK + 2, data >> 16);
+		word_w(RUN_MASK + 3, data & 0xffff);
+		break;
+	case 0x020:
+		word_w(RUN_COMMIT, data & 0xffff);
+		break;
+	case 0x024:
+		word_w(IRQ_MASK, data & 0xffff);
+		break;
+	case 0x064:
+		m_regs[WRITE_ADDRESS] = data >> 16;
+		m_regs[WRITE_ADDRESS + 1] = data & 0xffff;
+		break;
+	case 0x06c:
+		m_regs[WRITE_LENGTH] = data >> 16;
+		m_regs[WRITE_LENGTH + 1] = data & 0xffff;
+		break;
+	case 0x060:
+		if ((data & 0x101) == 0x101)
+			word_w(XFER_COMMAND, 1);
+		break;
+	case 0x074:
+		if (BIT(data, 0))
+			word_w(READ_GO, 1);
+		break;
+	case 0x078:
+		m_regs[READ_ADDRESS] = data >> 16;
+		m_regs[READ_ADDRESS + 1] = data & 0xffff;
+		break;
+	case 0x080:
+		m_regs[READ_LENGTH] = data >> 16;
+		m_regs[READ_LENGTH + 1] = data & 0xffff;
+		break;
+	case 0x0b8:
+		if ((data >> 29) == 2)
+		{
+			const u32 start = m_control[0xb4 / 4] & 0xff'ffff;
+			const u32 count = (data & 0x1fff'ffff) + 1;
+			for (u32 a = start; a < start + count; a++)
+			{
+				if (a >= 0x80'0000 && a < 0x88'0000)
+					m_port_mem[a - 0x80'0000] = 0;
+				else
+					m_eram_cells[a & m_eram_mask] = 0;
+			}
+		}
+		break;
+	case 0x200:
+		port_w(data);
+		break;
+	default:
+		if (off >= 0x028 && off < 0x060)
+			word_w(IRQ_ACK + (off - 0x028) / 4, data & 0xffff);
+		break;
+	}
+}
+
+u32 roland_ssc_device::read(offs_t offset, u32 mem_mask)
+{
+	const u32 off = offset * 4;
+	if (off < 0x800)
+		return control_r(off);
+	if (off < 0xb000)
+	{
+		const int cell = off >> 9, voice = (off >> 2) & 0x7f;
+		bool pair;
+		const int word = cell_word(cell, pair);
+		if (word < 0 || voice >= OBJECTS)
+			return 0;
+		return pair ? object_long(voice, word) : object_word(voice, word);
+	}
+	if (off < 0xb400)
+		return m_space[SPACE_RECORDS + ((off - 0xb000) >> 2)];
+	if (off >= 0xc000 && off < 0xc800)
+		return space_r((off - 0xc000) >> 2);
+	if (off >= 0xd200 && off < 0xd500)
+		return space_r(IBUS_MIX + ((off - 0xd200) >> 2));
+	if (off >= 0x10000 && off < 0x14000)
+		return m_extra[(off - 0x10000) >> 2];
+	if (off >= 0x14000 && off < 0x18000)
+	{
+		const dsp_row &r = m_rows[(off - 0x14000) >> 3];
+		return BIT(off, 2) ? u32(r.operand) << 16 : (u32(r.w0) << 16) | r.w1;
+	}
+	if (off >= 0x18000 && off < 0x1a000)
+		return u32(m_rows[(off - 0x18000) >> 2].operand) << 16;
+	if (off >= 0x1a000 && off < 0x1a800)
+		return m_fifo[((off - 0x1a000) >> 2) % FIFO_DEPTH];
+	return m_high[(off >> 2) & 0x7ff];
+}
+
+void roland_ssc_device::write(offs_t offset, u32 data, u32 mem_mask)
+{
+	const u32 off = offset * 4;
+	sync();
+	if (off < 0x800)
+		return control_w(off, data);
+	if (off < 0xb000)
+	{
+		const int cell = off >> 9, voice = (off >> 2) & 0x7f;
+		bool pair;
+		const int word = cell_word(cell, pair);
+		if (word < 0 || voice >= OBJECTS)
+			return;
+		if (pair)
+		{
+			m_high_latch = data >> 16;
+			object_w(voice, word + 1, data & 0xffff);
+		}
+		else
+			object_w(voice, word, data & 0xffff);
+		return;
+	}
+	if (off < 0xb400)
+		return space_w(SPACE_RECORDS + ((off - 0xb000) >> 2), data);
+	if (off >= 0xc000 && off < 0xc800)
+		return space_w((off - 0xc000) >> 2, data);
+	if (off >= 0xd200 && off < 0xd500)
+		return space_w(IBUS_MIX + ((off - 0xd200) >> 2), data);
+	if (off >= 0x10000 && off < 0x14000)
+	{
+		m_extra[(off - 0x10000) >> 2] = data;
+		return;
+	}
+	if (off >= 0x14000 && off < 0x18000)
+	{
+		const int n = (off - 0x14000) >> 3;
+		dsp_row &r = m_rows[n];
+		if (BIT(off, 2))
+			r.operand = data >> 16;
+		else
+		{
+			r.w0 = data >> 16;
+			r.w1 = data & 0xffff;
+		}
+		row_changed(n);
+		return;
+	}
+	if (off >= 0x18000 && off < 0x1a000)
+	{
+		const int n = (off - 0x18000) >> 2;
+		m_rows[n].operand = data >> 16;
+		row_changed(n);
+		return;
+	}
+	if (off >= 0x1a000 && off < 0x1a800)
+	{
+		m_fifo[((off - 0x1a000) >> 2) % FIFO_DEPTH] = data & 0xffff;
+		return;
+	}
+	m_high[(off >> 2) & 0x7ff] = data;
+}

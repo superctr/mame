@@ -569,8 +569,44 @@ private:
 	u8 m_write_high;
 };
 
+class roland_ssc_device : public roland_xv_device
+{
+public:
+	static constexpr int SSC_ROWS = 0x800;
+	static constexpr int SSC_ROW_BUDGET = 0x600;
+	static constexpr int SSC_VOICES = 128;
+	static constexpr int SSC_ERAM_BITS = 21;
+	static constexpr u16 SSC_MIX = 0x240;
+	static constexpr u16 SSC_STAGING = 0x280;
+	static constexpr u16 SSC_OUT = 0x340;
+	static constexpr int SSC_OUT_CELLS = 6;
+
+	roland_ssc_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
+
+	u32 read(offs_t offset, u32 mem_mask = ~0);
+	void write(offs_t offset, u32 data, u32 mem_mask = ~0);
+
+protected:
+	virtual void device_start() override ATTR_COLD;
+	virtual void device_reset() override ATTR_COLD;
+	virtual void serial_out() override;
+
+private:
+	static int cell_word(int cell, bool &pair);
+	u32 control_r(u32 off);
+	void control_w(u32 off, u32 data);
+	u32 port_r();
+	void port_w(u32 data);
+
+	std::unique_ptr<u32[]> m_control;
+	std::unique_ptr<u32[]> m_extra;
+	std::unique_ptr<u32[]> m_high;
+	std::unique_ptr<u32[]> m_port_mem;
+};
+
 DECLARE_DEVICE_TYPE(ROLAND_XV, roland_xv_device)
 DECLARE_DEVICE_TYPE(ROLAND_WX_CORE, roland_wx_core_device)
 DECLARE_DEVICE_TYPE(ROLAND_WX, roland_wx_device)
+DECLARE_DEVICE_TYPE(ROLAND_SSC, roland_ssc_device)
 
 #endif // MAME_SOUND_ROLAND_XV_H
