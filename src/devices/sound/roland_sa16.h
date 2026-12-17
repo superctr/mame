@@ -60,7 +60,6 @@ private:
 	static constexpr int ROWS_PER_BLOCK = 9;
 	static constexpr int RECORD_VOICE = 12;
 	static constexpr int CLOCK_DIVIDER = 896; // 26.88 MHz / 896 = 30 kHz
-	static constexpr int ENV_RATE_SHIFT = 16; // ARBITRARY: scale of the logarithmic envelope rate (real value unknown)
 
 	// per-voice state that is not held in the channel registers
 	struct voice_t

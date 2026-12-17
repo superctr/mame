@@ -48,20 +48,28 @@
       reg 6      anchor address (bits 0-15): the sample end. The read
                  address is anchor - counter (anchor + counter in reverse
                  mode, where the anchor is start + 4).
-      env reg 3  [rate:target]; rate is signed, logarithmic (8 steps per
-                 doubling of speed); a target written with rate 0 is
-                 taken at once. Reads give the current level.
-      env reg 7  read: current envelope level, halved (firmware waits for 0)
-      env reg 8  read, high byte: the level's low bit and the fraction below it
-      env reg 8  written 8080 by the S-50 and S-550 at every release and
-                 0 at a voice kill, the target after a rate 0 write by the
-                 S-330 and W-30; no effect modelled
+      env reg 3  [rate:target]. The level moves towards the target by the
+                 rate's step each sample: mantissa m (bits 0-2), exponent
+                 e (bits 3-6), step (8 + m) << e, m << 1 when e is 0; a
+                 rate of 81-ff moves as its two's complement. Rate 0
+                 holds. The low byte reads the current level.
+      env reg 7  bits 0-6: the level's top seven bits (the firmware
+                 doubles the byte and waits for 0)
+      env reg 8  the level's low bit and fifteen bits of fraction, which
+                 the rate's step is added to. The S-10 sets a level by
+                 writing both; the S-50 and S-550 write 0 to both at a
+                 note's start and 8080 to reg 8 at every release, the
+                 S-330 and W-30 0 to reg 8 at a voice kill.
+
+    The step's scale (a full ramp at rate 28 lasts 1.09 s) is the LP's
+    (MB87419) and the S-760's converter's over rates 24-38; the firmware
+    does not fix it.
 
     Key-on is the 16-bit mask in ports 0/1 (bit per voice).
 
     Envelope events: when a ramp reaches its target the voice is flagged
     and ENVINT (HSI.0 on the host) goes low while any voice is flagged; a
-    target written with rate 0 raises none.
+    rate of 0 raises none.
     Port 1 reads return (voice + 1) of the lowest flagged voice (0 when
     none) without side effects; writing the voice's env reg 3, 7 or 8
     clears its flag. The S-330 and W-30 envelope services read port 1, program
@@ -403,25 +411,22 @@ void sa16_base_device::sound_stream_update(sound_stream &stream)
 			voice_t &voice = m_voice[v];
 
 			// --- Envelope ---
-			// [rate:target] in env reg 3. The rate is signed (negative while falling);
-			// its magnitude is logarithmic: 3-bit mantissa, 4-bit exponent.
+			// [rate:target] in env reg 3. The level and the fifteen bits under it move by the rate's
+			// step a sample, towards the target; a rate of 80 or more is its two's complement.
 			const u16 r3 = m_regs[env_reg(v, 3)];
 			const u8 target = r3 & 0xff;
-			const u8 mag = std::abs(s8(r3 >> 8)) & 0x7f;
-
-			if (voice.m_env_level != target && mag != 0)
-			{
-				// Rate law checked against an S-330
-				// Attack and release timings match: rising and falling ramps use the same law.
-				voice.m_env_frac += u32(8 | (mag & 7)) << (mag >> 3);
-				u32 steps = voice.m_env_frac >> ENV_RATE_SHIFT;
-				voice.m_env_frac &= (1 << ENV_RATE_SHIFT) - 1;
-				if (voice.m_env_level < target)
-					voice.m_env_level = std::min<u32>(target, voice.m_env_level + steps);
-				else
-					voice.m_env_level = std::max<s32>(target, s32(voice.m_env_level) - s32(steps));
-			}
-			if (voice.m_env_armed && voice.m_env_level == target)
+			const u8 code = r3 >> 8;
+			const u8 mag = (BIT(code, 7) ? 0U - code : code) & 0x7f;
+			const s32 step = (mag >> 3) ? s32(8 | (mag & 7)) << (mag >> 3) : (mag & 7) << 1;
+			const s32 goal = s32(target) << 15;
+			s32 acc = s32(voice.m_env_level) << 15 | s32(voice.m_env_frac);
+			if (acc < goal)
+				acc = std::min(goal, acc + step);
+			else if (acc > goal)
+				acc = std::max(goal, acc - step);
+			voice.m_env_level = acc >> 15;
+			voice.m_env_frac = acc & 0x7fff;
+			if (voice.m_env_armed && acc == goal)
 				raise_env_event(v);
 
 			// --- Wave playback (key-on mask) ---
@@ -571,6 +576,11 @@ u8 sa16_base_device::read(offs_t offset)
 				if (reg == 0x07)
 					value >>= 1;
 			}
+			else if (reg == 0x08)
+			{
+				// Env reg 8 is the sixteen bits under reg 7's: the level's low bit, then its fraction
+				value = m_voice[(BIT(m_reg800_roffset, 4, 4) + NUM_VOICES - 1) & (NUM_VOICES - 1)].m_env_frac & 0xff;
+			}
 			else
 			{
 				value = reg_r(m_reg800_roffset);
@@ -583,9 +593,8 @@ u8 sa16_base_device::read(offs_t offset)
 			m_stream->update();
 		if ((m_reg800_roffset & 0x0f) == 0x08)
 		{
-			// Env reg 8's high byte continues reg 7: the level's low bit, then its fraction
 			const voice_t &voice = m_voice[(BIT(m_reg800_roffset, 4, 4) + NUM_VOICES - 1) & (NUM_VOICES - 1)];
-			value = (voice.m_env_level & 1) << 7 | ((voice.m_env_frac >> 9) & 0x7f);
+			value = (voice.m_env_level & 1) << 7 | voice.m_env_frac >> 8;
 		}
 		else
 		{
@@ -703,12 +712,14 @@ void sa16_base_device::write(offs_t offset, u8 data)
 				// Writing the envelope acknowledges the voice's pending event
 				const int v = (block + NUM_VOICES - 1) & (NUM_VOICES - 1);
 				voice_t &voice = m_voice[v];
-				const bool ramp = BIT(m_regs[r], 8, 8) != 0;
-				voice.m_env_armed = reg == 0x03 && ramp; // new target: raise an event when it is reached
-				if (reg == 0x03 && !ramp)
+				// A new target with a rate arms the event; reg 7 and reg 8 load the level
+				voice.m_env_armed = reg == 0x03 && BIT(m_regs[r], 8, 7) != 0;
+				if (reg == 0x07)
+					voice.m_env_level = BIT(m_regs[r], 0, 7) << 1 | (voice.m_env_level & 1);
+				if (reg == 0x08)
 				{
-					voice.m_env_level = m_regs[r] & 0xff;
-					voice.m_env_frac = 0;
+					voice.m_env_level = (voice.m_env_level & 0xfe) | BIT(m_regs[r], 15);
+					voice.m_env_frac = m_regs[r] & 0x7fff;
 				}
 				if (BIT(m_env_pending, v))
 				{
