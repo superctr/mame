@@ -135,13 +135,15 @@ public:
 
 	enum multiplier_source { SOURCE_R = 0, SOURCE_S = 1, SOURCE_M = 2, SOURCE_C = 3, SOURCE_A = 4, SOURCE_B = 5, SOURCE_P = 6, SOURCE_ZERO = 7 };
 
-	enum row_kind { ROW_PLAIN = 0, ROW_PREDICATED = 1, ROW_BRANCH = 2, ROW_JUMP = 3 };
+	enum row_kind { ROW_PLAIN = 0, ROW_PREDICATED = 1, ROW_BRANCH = 2, ROW_JUMP = 3, ROW_FAR_JUMP = 4 };
 
 	enum predicate_mode
 	{
-		PREDICATE_WRITE = 0, PREDICATE_LEFT = 1, PREDICATE_RIGHT = 2, PREDICATE_SHIFT = 3, PREDICATE_SPECIAL = 4,
+		PREDICATE_WRITE = 0, PREDICATE_LEFT = 1, PREDICATE_RIGHT = 2, PREDICATE_SHIFT = 3, PREDICATE_SPECIAL = 4, PREDICATE_HOST = 5,
 		PREDICATE_SOURCE = 6, PREDICATE_COEFFICIENT = 7, PREDICATE_PARAMETER = 8, PREDICATE_PARAMETER_STORE = 11
 	};
+
+	static constexpr int FAR_JUMP_ARGUMENT = 3;
 
 	enum special_op { SPECIAL_MAX = 0, SPECIAL_MIN = 1, SPECIAL_FEEDBACK = 2, SPECIAL_NORMALIZE = 3, SPECIAL_AND = 4, SPECIAL_OR = 5, SPECIAL_XOR = 6, SPECIAL_COPY = 7 };
 
@@ -330,6 +332,7 @@ protected:
 	bool m_voice_from_mix;
 	bool m_static_linked;
 	bool m_cell_records;
+	bool m_far_jumps;
 	int m_records;
 	int m_objects;
 	u16 m_mix_base;

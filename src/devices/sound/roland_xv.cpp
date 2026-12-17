@@ -97,6 +97,7 @@ roland_xv_device::roland_xv_device(const machine_config &mconfig, device_type ty
 	, m_voice_from_mix(false)
 	, m_static_linked(false)
 	, m_cell_records(false)
+	, m_far_jumps(false)
 	, m_records(RECORDS)
 	, m_objects(OBJECTS)
 	, m_mix_base(IBUS_MIX)
@@ -1640,13 +1641,16 @@ void roland_xv_device::decode_row(int n)
 		r.kind = ROW_BRANCH;
 	else if ((r.w1 & 0x0c00) == 0x0c00)
 		r.kind = ROW_JUMP;
+	else if (m_far_jumps && ((r.w1 >> 8) & 0xf) == PREDICATE_HOST && ((r.w1 >> 4) & 0xf) == FAR_JUMP_ARGUMENT)
+		r.kind = ROW_FAR_JUMP;
 	else
 		r.kind = ROW_PREDICATED;
 	const bool predicated = r.kind == ROW_PREDICATED;
+	const bool far_jump = r.kind == ROW_FAR_JUMP;
 	r.condition = r.w1 & 0xf;
 	r.predicate = predicated ? (r.w1 >> 8) & 0xf : 0;
 	r.argument = (r.w1 >> 4) & 0x3f;
-	r.target = r.w1 & 0x3ff;
+	r.target = far_jump ? (r.operand & m_pc_mask) : (r.w1 & 0x3ff);
 	r.displacement = s8((r.w1 >> 4) & 0xff);
 	const bool parameter = predicated && r.predicate >= PREDICATE_PARAMETER && r.predicate <= PREDICATE_PARAMETER_STORE;
 	const bool flow_memory = (r.kind == ROW_BRANCH || r.kind == ROW_JUMP) && BIT(r.w1, 12);
@@ -1663,7 +1667,7 @@ void roland_xv_device::decode_row(int n)
 	r.address2 = r.operand & 0x3ff;
 	const bool immediate_memory = !conditional && BIT(control, 14) && BIT(bus, 15);
 	r.second = flow_memory || ((parameter || BIT(control, 14)) && r.mode2 != MEM_NONE);
-	const u16 literal = (flow_memory || immediate_memory || (r.second && parameter)) ? (r.operand & 0xe000) : r.second ? 0 : r.operand;
+	const u16 literal = (flow_memory || immediate_memory || (r.second && parameter)) ? (r.operand & 0xe000) : (r.second || far_jump) ? 0 : r.operand;
 	r.coefficient = s32(s16(literal)) * 256;
 	r.gated = predicated && (r.predicate == PREDICATE_WRITE || r.predicate == PREDICATE_SHIFT || r.predicate == PREDICATE_SPECIAL);
 	r.special = predicated && (r.predicate == PREDICATE_SHIFT || r.predicate == PREDICATE_SPECIAL);
@@ -1975,11 +1979,14 @@ void roland_xv_device::interpret(int pc, int pending)
 		case ROW_JUMP:
 			taken = true;
 			break;
+		case ROW_FAR_JUMP:
+			taken = condition(row.condition);
+			break;
 		}
 		if (taken && pending < 0 && row.inert && s.last_hold && pc + 1 < m_rows_mapped)
 		{
 			const dsp_row &slot = m_rows[pc + 1];
-			const int target = row.kind == ROW_JUMP ? row.target : (pc + 1 + row.displacement) & m_pc_mask;
+			const int target = row.kind == ROW_JUMP || row.kind == ROW_FAR_JUMP ? row.target : (pc + 1 + row.displacement) & m_pc_mask;
 			if (target == pc && slot.inert && slot.kind == ROW_PLAIN)
 			{
 				s.steps = u32(m_row_budget);
@@ -2000,7 +2007,7 @@ void roland_xv_device::interpret(int pc, int pending)
 		const int next = pending >= 0 ? pending : pc + 1;
 		pending = -1;
 		if (taken)
-			pending = row.kind == ROW_JUMP ? row.target : (next + row.displacement) & m_pc_mask;
+			pending = row.kind == ROW_JUMP || row.kind == ROW_FAR_JUMP ? row.target : (next + row.displacement) & m_pc_mask;
 		pc = next;
 	}
 	if (s.steps < u32(m_row_budget) && !s.last_hold)
@@ -2472,6 +2479,7 @@ roland_ssc_device::roland_ssc_device(const machine_config &mconfig, const char *
 	m_mix_base = SSC_MIX;
 	m_stage_base = SSC_STAGING;
 	m_tap_base = SSC_STAGING;
+	m_far_jumps = true;
 }
 
 void roland_ssc_device::device_start()
