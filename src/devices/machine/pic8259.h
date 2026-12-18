@@ -109,6 +109,7 @@ private:
 	uint8_t m_nested;
 	uint8_t m_mode;
 	uint8_t m_auto_eoi;
+	uint8_t m_rotate_auto_eoi;
 	uint8_t m_is_x86;
 
 	int8_t m_current_level;

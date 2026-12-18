@@ -100,6 +100,8 @@ uint8_t pic8259_device::acknowledge()
 
 				if (!m_auto_eoi)
 					m_isr |= mask;
+				else if (m_rotate_auto_eoi)
+					m_prio = (m_current_level + 1) & 7;
 
 				m_irq_timer->adjust(attotime::zero);
 			}
@@ -162,7 +164,11 @@ uint8_t pic8259_device::acknowledge()
 			{
 				m_inta_sequence = 0;
 				if (m_auto_eoi && m_current_level != -1)
+				{
 					m_isr &= ~(1 << m_current_level);
+					if (m_rotate_auto_eoi)
+						m_prio = (m_current_level + 1) & 7;
+				}
 				m_irq_timer->adjust(attotime::zero);
 			}
 			if (m_cascade && m_master && m_current_level != -1 && BIT(m_slave, m_current_level))
@@ -277,7 +283,7 @@ void pic8259_device::write(offs_t offset, uint8_t data)
 					switch (data & 0xe0)
 					{
 						case 0x00:
-							m_prio = 0;
+							m_rotate_auto_eoi = 0;
 							break;
 						case 0x20:
 							for (n = 0, mask = 1<<m_prio; n < 8; n++, mask = (mask<<1) | (mask>>7))
@@ -298,7 +304,7 @@ void pic8259_device::write(offs_t offset, uint8_t data)
 							}
 							break;
 						case 0x80:
-							m_prio = (m_prio + 1) & 7;
+							m_rotate_auto_eoi = 1;
 							break;
 						case 0xa0:
 							for (n = 0, mask = 1<<m_prio; n < 8; n++, mask = (mask<<1) | (mask>>7))
@@ -408,6 +414,7 @@ void pic8259_device::device_start()
 	save_item(NAME(m_nested));
 	save_item(NAME(m_mode));
 	save_item(NAME(m_auto_eoi));
+	save_item(NAME(m_rotate_auto_eoi));
 	save_item(NAME(m_is_x86));
 	save_item(NAME(m_current_level));
 	save_item(NAME(m_inta_sequence));
@@ -441,6 +448,7 @@ void pic8259_device::device_reset()
 	m_nested = 0;
 	m_mode = 0;
 	m_auto_eoi = 0;
+	m_rotate_auto_eoi = 0;
 	m_is_x86 = 0;
 	m_vector_addr_low = 0;
 	m_vector_addr_high = 0;
