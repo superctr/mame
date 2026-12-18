@@ -414,6 +414,7 @@ void v25_common_device::device_reset()
 	m_poll_state = 1;
 	m_mode_state = m_MF = (m_v25v35_decryptiontable) ? 0 : 1;
 	m_intm = 0;
+	m_pmt = 0;
 	m_halted = 0;
 	m_rep_params = 0;
 	m_io_retry = false;
@@ -1022,6 +1023,7 @@ void v25_common_device::device_start()
 	save_item(NAME(m_mode_state));
 	save_item(NAME(m_no_interrupt));
 	save_item(NAME(m_intm));
+	save_item(NAME(m_pmt));
 	save_item(NAME(m_halted));
 	save_item(NAME(m_rep_params));
 	save_item(NAME(m_prefix_base));

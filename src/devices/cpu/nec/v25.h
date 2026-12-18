@@ -31,6 +31,7 @@ public:
 	void set_decryption_table(const uint8_t *decryption_table) { m_v25v35_decryptiontable = decryption_table; }
 
 	auto pt_in_cb() { return m_pt_in.bind(); }
+	uint8_t pt_threshold() const { return m_pmt ? m_pmt : 16; } // in sixteenths of VTH
 	auto p0_in_cb() { return m_p0_in.bind(); }
 	auto p1_in_cb() { return m_p1_in.bind(); }
 	auto p2_in_cb() { return m_p2_in.bind(); }
@@ -136,6 +137,7 @@ private:
 	uint32_t  m_mode_state;
 	uint32_t  m_intp_state[3];
 	uint8_t   m_intm;
+	uint8_t   m_pmt;
 	uint8_t   m_no_interrupt;
 	uint8_t   m_halted;
 	uint32_t  m_rep_params;

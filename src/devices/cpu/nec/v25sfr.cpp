@@ -188,7 +188,7 @@ uint8_t v25_common_device::pt_r()
 
 void v25_common_device::pmt_w(uint8_t d)
 {
-	logerror("%06x: PMT set to %02x\n", PC(), d);
+	m_pmt = d & 0x0f;
 }
 
 uint8_t v25_common_device::intm_r()
