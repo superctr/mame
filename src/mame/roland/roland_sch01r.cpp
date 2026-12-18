@@ -56,6 +56,7 @@ public:
 	void init_sn() ATTR_COLD;
 
 protected:
+	virtual void machine_start() override ATTR_COLD;
 	virtual void machine_reset() override ATTR_COLD;
 
 private:
@@ -112,6 +113,11 @@ TIMER_DEVICE_CALLBACK_MEMBER(sch01r_state::irq7_tick)
 {
 	m_maincpu->irq_w<7>(ASSERT_LINE);
 	m_maincpu->irq_w<7>(CLEAR_LINE);
+}
+
+void sch01r_state::machine_start()
+{
+	m_maincpu->sh2drc_add_fastram(0x0c000000, 0x0dffffff, false, &m_sdram[0]);
 }
 
 void sch01r_state::machine_reset()
