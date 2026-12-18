@@ -43,6 +43,9 @@ private:
 		u32 address;
 		u16 fraction;
 		s32 level;
+		u16 target;
+		s16 rate;
+		u8 pending;
 		bool looped;
 		bool active;
 	};
@@ -57,7 +60,7 @@ private:
 	u32 start(unsigned number) const;
 	u32 loop(unsigned number) const;
 	u32 end(unsigned number) const;
-	void step_level(unsigned number);
+	void step_level(voice &v);
 	s32 update_voice(unsigned number);
 };
 

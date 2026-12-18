@@ -60,6 +60,9 @@ void mb87726_device::device_start()
 	save_item(STRUCT_MEMBER(m_voice, address));
 	save_item(STRUCT_MEMBER(m_voice, fraction));
 	save_item(STRUCT_MEMBER(m_voice, level));
+	save_item(STRUCT_MEMBER(m_voice, target));
+	save_item(STRUCT_MEMBER(m_voice, rate));
+	save_item(STRUCT_MEMBER(m_voice, pending));
 	save_item(STRUCT_MEMBER(m_voice, looped));
 	save_item(STRUCT_MEMBER(m_voice, active));
 }
@@ -146,17 +149,39 @@ void mb87726_device::write(offs_t offset, u16 data, u16 mem_mask)
 	}
 
 	COMBINE_DATA(&m_register[offset]);
+	if (!ACCESSING_BITS_0_7)
+		return;
+
+	voice &v = m_voice[offset / REGISTERS];
+	const u16 value = m_register[offset];
+	switch (offset % REGISTERS)
+	{
+	case 8:
+		v.pending = 2;
+		break;
+
+	case 9:
+		if (v.pending == 2)
+		{
+			v.level = value & 0x7fff;
+			v.rate = 0;
+			v.pending = 1;
+		}
+		else
+		{
+			v.target = m_register[offset - 1];
+			v.rate = value;
+			v.pending = 0;
+		}
+		break;
+	}
 }
 
-void mb87726_device::step_level(unsigned number)
+void mb87726_device::step_level(voice &v)
 {
-	const s32 target = m_register[number * REGISTERS + 8];
-	const s32 rate = s16(m_register[number * REGISTERS + 9]);
-	s32 &level = m_voice[number].level;
-
-	level += rate;
-	if ((rate > 0 && level > target) || (rate < 0 && level < target))
-		level = target;
+	v.level += v.rate;
+	if ((v.rate > 0 && v.level > v.target) || (v.rate < 0 && v.level < v.target))
+		v.level = v.target;
 }
 
 s32 mb87726_device::update_voice(unsigned number)
@@ -201,7 +226,7 @@ void mb87726_device::sound_stream_update(sound_stream &stream)
 	{
 		for (unsigned number = 0; number < VOICES; number++)
 		{
-			step_level(number);
+			step_level(m_voice[number]);
 			if (m_voice[number].active)
 				stream.put_int(number, sample, update_voice(number), 0x80000);
 		}
