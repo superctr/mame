@@ -41,7 +41,7 @@ void mb87726_device::device_start()
 		double sum = 0.0;
 		for (unsigned n = 0; n < std::size(SERIES); n++)
 			sum += SERIES[n] * cos(n * M_PI * position * 2.0 / TAPS);
-		m_kernel[i] = s16(std::lround(sum));
+		m_kernel[i] = s16(std::lround(sum * 2048.0 / 1226.0));
 	}
 
 	m_stream = stream_alloc(0, VOICES, clock() / 1024);
@@ -187,7 +187,7 @@ s32 mb87726_device::update_voice(unsigned number)
 		v.looped = true;
 	}
 
-	return (s64(sum >> 7) * v.level) >> 15;
+	return (std::clamp<s64>(sum >> 7, -0x80000, 0x7ffff) * v.level) >> 15;
 }
 
 void mb87726_device::sound_stream_update(sound_stream &stream)
