@@ -189,6 +189,8 @@ TIMER_DEVICE_CALLBACK_MEMBER(sd50_state::panel_serial)
 
 void sd50_state::machine_start()
 {
+	m_maincpu->sh2drc_add_fastram(0x0c000000, 0x0dffffff, false, &m_sdram[0]);
+
 	save_item(NAME(m_port));
 	save_item(NAME(m_lcd_select));
 	save_item(NAME(m_key_state));
