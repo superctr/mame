@@ -36,6 +36,7 @@ void mb87405_device::device_start()
 	std::fill(std::begin(m_latch), std::end(m_latch), 0);
 	std::fill(std::begin(m_phase), std::end(m_phase), 0);
 	std::fill(std::begin(m_out), std::end(m_out), 0);
+	std::fill(std::begin(m_dac), std::end(m_dac), 0);
 	m_control = 0;
 	m_acc = m_t = m_memory = m_cr = m_mod = 0;
 	m_base = m_pointer = 0;
@@ -59,6 +60,7 @@ void mb87405_device::device_start()
 	save_item(NAME(m_sum));
 	save_item(NAME(m_sign));
 	save_item(NAME(m_out));
+	save_item(NAME(m_dac));
 }
 
 void mb87405_device::device_reset()
@@ -122,6 +124,8 @@ void mb87405_device::run(const s32 (&bus)[CHANNELS])
 
 		if (i == 0)
 			m_pointer--;
+		if (!(i % (WORDS / CHANNELS)))
+			m_dac[i / (WORDS / CHANNELS)] = m_out[i / (WORDS / CHANNELS)];
 
 		const unsigned q = BIT(word, 32, 2);
 		if (q != (((number + 2) >> 5) & 3))
@@ -218,7 +222,7 @@ void mb87405_device::sound_stream_update(sound_stream &stream)
 
 		for (unsigned i = 0; i < CHANNELS; i++)
 		{
-			const s32 value = m_out[3 - i];
+			const s32 value = m_dac[3 - i];
 			const s32 magnitude = value < 0 ? ~value : value;
 			const unsigned shift = magnitude < 0x20000 ? 2 : magnitude < 0x40000 ? 3 : 4;
 			stream.put_int(i, sample, (value >> shift) << shift, 524288);

@@ -50,6 +50,7 @@ private:
 	u32 m_sum;
 	bool m_sign;
 	s32 m_out[CHANNELS];
+	s32 m_dac[CHANNELS];
 
 	static s32 saturate(s64 value) { return s32(std::clamp<s64>(value, -0x80000, 0x7ffff)); }
 	s32 lfo(u64 word) const;
