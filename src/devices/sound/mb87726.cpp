@@ -1,0 +1,206 @@
+// license:BSD-3-Clause
+// copyright-holders:superctr
+/***************************************************************************
+
+    Fujitsu MB87726 (Korg TG88) tone generator
+
+    32 voices, 16-bit samples, 16 banks of 1M words
+    Used in: Korg 01/W, 01R/W, 03R/W
+
+    TODO:
+    - interpolation kernel is assumed to be the MB87403A's
+    - level ramp speed and output scaling are assumed
+    - 48 kHz mode
+
+***************************************************************************/
+
+#include "emu.h"
+#include "mb87726.h"
+
+#include <algorithm>
+
+DEFINE_DEVICE_TYPE(MB87726, mb87726_device, "mb87726", "Fujitsu MB87726 Tone Generator")
+
+mb87726_device::mb87726_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
+	: device_t(mconfig, MB87726, tag, owner, clock)
+	, device_sound_interface(mconfig, *this)
+	, device_rom_interface(mconfig, *this)
+	, m_stream(nullptr)
+	, m_divider(0)
+{
+}
+
+void mb87726_device::device_start()
+{
+	static constexpr double SERIES[] = { 153.25, 271.77, 263.81, 242.91, 91.53, -7.52 };
+
+	m_kernel = std::make_unique<s16 []>(PHASES * TAPS);
+	for (unsigned i = 0; i < PHASES * TAPS; i++)
+	{
+		const double position = double(i / TAPS) / PHASES + i % TAPS - TAPS / 2.0;
+		double sum = 0.0;
+		for (unsigned n = 0; n < std::size(SERIES); n++)
+			sum += SERIES[n] * cos(n * M_PI * position * 2.0 / TAPS);
+		m_kernel[i] = s16(std::lround(sum));
+	}
+
+	m_stream = stream_alloc(0, VOICES, clock() / 1024);
+
+	std::fill(std::begin(m_register), std::end(m_register), 0);
+	std::fill(std::begin(m_voice), std::end(m_voice), voice{ });
+
+	save_item(NAME(m_register));
+	save_item(STRUCT_MEMBER(m_voice, start));
+	save_item(STRUCT_MEMBER(m_voice, address));
+	save_item(STRUCT_MEMBER(m_voice, fraction));
+	save_item(STRUCT_MEMBER(m_voice, level));
+	save_item(STRUCT_MEMBER(m_voice, looped));
+	save_item(STRUCT_MEMBER(m_voice, active));
+	save_item(NAME(m_divider));
+}
+
+void mb87726_device::device_reset()
+{
+	m_stream->update();
+	for (voice &v : m_voice)
+		v.active = false;
+}
+
+void mb87726_device::device_clock_changed()
+{
+	m_stream->set_sample_rate(clock() / 1024);
+}
+
+void mb87726_device::rom_bank_pre_change()
+{
+	m_stream->update();
+}
+
+u32 mb87726_device::bank(unsigned number) const
+{
+	return ((m_register[number * REGISTERS + 1] & 0x0f) ^ 0x08) << 20;
+}
+
+u32 mb87726_device::start(unsigned number) const
+{
+	const u16 *const reg = &m_register[number * REGISTERS];
+	return reg[2] | ((reg[3] & 0x0f) << 16);
+}
+
+u32 mb87726_device::loop(unsigned number) const
+{
+	const u16 *const reg = &m_register[number * REGISTERS];
+	return reg[4] | ((reg[5] & 0x0f) << 16);
+}
+
+u32 mb87726_device::end(unsigned number) const
+{
+	const u16 *const reg = &m_register[number * REGISTERS];
+	return -(reg[6] | (reg[7] << 16)) & 0xfffff;
+}
+
+u16 mb87726_device::read(offs_t offset, u16 mem_mask)
+{
+	switch (offset)
+	{
+	case 0:
+		return 0;
+
+	case 1:
+	case 2:
+		{
+			m_stream->update();
+			u16 result = 0;
+			for (unsigned i = 0; i < 16; i++)
+				result |= m_voice[(offset - 1) * 16 + i].active ? 1 << i : 0;
+			return result;
+		}
+
+	case 3:
+		return read_word((bank(0) | start(0)) << 1);
+	}
+
+	if (!machine().side_effects_disabled())
+		logerror("%s: unknown read %03x\n", machine().describe_context(), offset * 2);
+	return 0;
+}
+
+void mb87726_device::write(offs_t offset, u16 data, u16 mem_mask)
+{
+	m_stream->update();
+
+	if (offset == 0x0d)
+	{
+		const unsigned number = data & 0x1f;
+		voice &v = m_voice[number];
+		v.active = BIT(data, 7);
+		v.start = v.address = start(number);
+		v.fraction = 0;
+		v.looped = false;
+		return;
+	}
+
+	COMBINE_DATA(&m_register[offset]);
+}
+
+void mb87726_device::step_level(unsigned number)
+{
+	const s32 target = m_register[number * REGISTERS + 8];
+	const s32 rate = s16(m_register[number * REGISTERS + 9]);
+	s32 &level = m_voice[number].level;
+
+	level += rate;
+	if ((rate > 0 && level > target) || (rate < 0 && level < target))
+		level = target;
+}
+
+s32 mb87726_device::update_voice(unsigned number)
+{
+	voice &v = m_voice[number];
+	const u32 base = bank(number);
+	const s32 loop_start = loop(number);
+	const s32 loop_end = end(number);
+	const s32 length = loop_end - loop_start;
+	const s16 *const coefficient = &m_kernel[(v.fraction >> 1) * TAPS];
+
+	s32 sum = 0;
+	for (unsigned tap = 0; tap < TAPS; tap++)
+	{
+		s32 address = s32(v.address) - tap;
+		if (v.looped)
+		{
+			while (address < loop_start && length > 0)
+				address += length;
+		}
+		else if (address < s32(v.start))
+			continue;
+		sum += s16(read_word((base | (address & 0xfffff)) << 1)) * coefficient[tap];
+	}
+
+	const u32 position = v.fraction + m_register[number * REGISTERS];
+	v.address += position >> 13;
+	v.fraction = position & 0x1fff;
+	if (s32(v.address) >= loop_end)
+	{
+		if (length > 0)
+			v.address = loop_start + (v.address - loop_start) % length;
+		v.looped = true;
+	}
+
+	return (s64(sum >> 7) * v.level) >> 15;
+}
+
+void mb87726_device::sound_stream_update(sound_stream &stream)
+{
+	for (int sample = 0; sample < stream.samples(); sample++)
+	{
+		const bool step = !(m_divider++ & 1);
+		for (unsigned number = 0; number < VOICES; number++)
+		{
+			if (step)
+				step_level(number);
+			if (m_voice[number].active)
+				stream.put_int(number, sample, update_voice(number), 0x80000);
+		}
+	}
+}

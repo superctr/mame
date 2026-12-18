@@ -694,6 +694,19 @@ end
 
 
 ---------------------------------------------------
+-- Fujitsu MB87726 (Korg TG88)
+--@src/devices/sound/mb87726.h,SOUNDS["MB87726"] = true
+---------------------------------------------------
+
+if SOUNDS["MB87726"] then
+	files {
+		MAME_DIR .. "src/devices/sound/mb87726.cpp",
+		MAME_DIR .. "src/devices/sound/mb87726.h",
+	}
+end
+
+
+---------------------------------------------------
 -- L7A1045 L6028 DSP-A
 --@src/devices/sound/l7a1045_l6028_dsp_a.h,SOUNDS["L7A1045"] = true
 ---------------------------------------------------
