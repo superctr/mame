@@ -10,7 +10,7 @@
 
     TODO:
     - LFO tables are fitted to recordings
-    - products round to nearest; a tie is assumed to go up
+    - products are rounded up before the sign, as recordings show; untested at the pins
     - control register: bit 0 is assumed to hold the accumulator at zero
 
 ***************************************************************************/
@@ -159,7 +159,7 @@ void mb87405_device::run(const s32 (&bus)[CHANNELS])
 		}
 
 		const s32 coefficient = BIT(word, 26) ? m_cr : s32(BIT(word, 16, 9));
-		s64 product = (s64(operand) * coefficient + 0x100) >> 9;
+		s64 product = (s64(operand) * coefficient + 0x1ff) >> 9;
 		if (BIT(word, 25))
 			product = -product;
 
