@@ -681,6 +681,19 @@ end
 
 
 ---------------------------------------------------
+-- Fujitsu MB87405 (Korg MDE)
+--@src/devices/sound/mb87405.h,SOUNDS["MB87405"] = true
+---------------------------------------------------
+
+if SOUNDS["MB87405"] then
+	files {
+		MAME_DIR .. "src/devices/sound/mb87405.cpp",
+		MAME_DIR .. "src/devices/sound/mb87405.h",
+	}
+end
+
+
+---------------------------------------------------
 -- L7A1045 L6028 DSP-A
 --@src/devices/sound/l7a1045_l6028_dsp_a.h,SOUNDS["L7A1045"] = true
 ---------------------------------------------------
