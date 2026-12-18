@@ -10,7 +10,7 @@
     Used in: Korg M1 (two in series), M1R, M3R
 
     TODO:
-    - cutoff ramp speed, widths and rounding are assumed
+    - widths and rounding are assumed
     - reads return a busy status
 
 ***************************************************************************/
@@ -109,10 +109,10 @@ void mb87404_device::write(offs_t offset, u8 data)
 	*reg = m_latch | (data << 8);
 }
 
-void mb87404_device::ramp::step(unsigned fraction)
+void mb87404_device::ramp::step()
 {
 	const s32 delta = s16(rate);
-	const s32 limit = (target & 0x1fff) << fraction;
+	const s32 limit = (target & 0x1fff) << FRACTION;
 	level += delta;
 	if ((delta > 0 && level > limit) || (delta < 0 && level < limit))
 		level = limit;
@@ -120,7 +120,7 @@ void mb87404_device::ramp::step(unsigned fraction)
 
 s32 mb87404_device::filter(unsigned voice, s32 input)
 {
-	const unsigned index = m_cutoff[voice].level >> 1;
+	const unsigned index = m_cutoff[voice].level >> (1 + FRACTION);
 	for (unsigned pass = 0; pass < PASSES; pass++)
 	{
 		const s64 sum = s64(m_gain[index]) * (input + m_x1[voice][pass]) - s64(m_pole[index]) * m_y1[voice][pass];
@@ -137,8 +137,8 @@ void mb87404_device::sound_stream_update(sound_stream &stream)
 	{
 		for (unsigned voice = 0; voice < VOICES; voice++)
 		{
-			m_amplitude[voice].step(AMPLITUDE_FRACTION);
-			m_cutoff[voice].step(0);
+			m_amplitude[voice].step();
+			m_cutoff[voice].step();
 		}
 
 		s32 bus[BUSES] = { m_late[0], 0, m_late[1], 0 };
@@ -146,7 +146,7 @@ void mb87404_device::sound_stream_update(sound_stream &stream)
 		for (unsigned voice = 0; voice < VOICES; voice++)
 		{
 			const s32 input = s32(stream.get(voice, sample) * 32768.0F) << 4;
-			const s32 output = s32((s64(filter(voice, input)) * m_amplitude[voice].level) >> (13 + AMPLITUDE_FRACTION));
+			const s32 output = s32((s64(filter(voice, input)) * m_amplitude[voice].level) >> (13 + FRACTION));
 
 			if (!m_osel)
 			{
