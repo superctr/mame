@@ -18,7 +18,8 @@ Korg 01/W family (c) 1991
 
 TODO:
 - KSP is simulated, its mask ROM is not dumped
-- waveshaper table ROM is not dumped, its contents are reconstructed
+- waveshaper table ROM is not dumped, its contents are reconstructed from recordings
+- PCM ROMs are not dumped, their contents are reconstructed from the 01/W Pro's
 - cards, pedals, LCD contrast
 - keyboard models (01/W, 01/WFD, 01/WPro, 01/WProX)
 
@@ -283,7 +284,8 @@ void korg01w_state::lcd_map(address_map &map)
 
 void korg01w_state::tg_map(address_map &map)
 {
-	map(0x0000000, 0x09fffff).rom().region("pcm", 0);
+	map(0x0000000, 0x07fffff).rom().region("pcm", 0);
+	map(0x0800000, 0x1ffffff).lr16(NAME([] () -> u16 { return 0x00ff; })); // pulled up and down
 }
 
 
@@ -432,12 +434,13 @@ void korg01w_state::korg01rw(machine_config &config)
 */
 
 #define KORG01W_COMMON \
-	ROM_REGION16_LE(0xa00000, "pcm", 0) \
-	ROM_LOAD("lh5375nb.bin", 0x000000, 0x200000, CRC(3d6b7302) SHA1(edf97bb8c523feb51f13ece471ad480b46c018ce)) \
-	ROM_LOAD("lh5375nd.bin", 0x200000, 0x200000, CRC(3f595643) SHA1(9502b5d5586b7785c1166909a40ce87b80e409f3)) \
-	ROM_LOAD("lh5375ne.bin", 0x400000, 0x200000, CRC(22bf402e) SHA1(bac5c9e69fffeee676f43f7bc240511e71a9d874)) \
-	ROM_LOAD("lh5375nh.bin", 0x600000, 0x200000, CRC(81b657ea) SHA1(25cdedb7f1a96eec46a7e667208fbda3fbbab59b)) \
-	ROM_LOAD("lh5375nj.bin", 0x800000, 0x200000, CRC(500ea098) SHA1(25fca78556b755ae5a2130130fdc4ab2b73601ba)) \
+	ROM_REGION16_LE(0x800000, "pcm", ROMREGION_ERASEFF) /* banks 2 and 3 are 8 bits wide, the low byte pulled up */ \
+	ROM_LOAD16_BYTE("mb838000-4a7.ic47",    0x000000, 0x100000, BAD_DUMP CRC(6f9f9c80) SHA1(552df4118d72da9406af533c1a2f94f3618dc069)) /* reconstructed from the 01/W Pro's */ \
+	ROM_LOAD16_BYTE("mb838000-4a9.ic49",    0x000001, 0x100000, BAD_DUMP CRC(abc372d8) SHA1(37774c7d7f1019db2876405e9e82727ee03c620e)) /* reconstructed from the 01/W Pro's */ \
+	ROM_LOAD16_BYTE("mb838000-4a8.ic48",    0x200000, 0x100000, BAD_DUMP CRC(d835f5f5) SHA1(4a44d649e27e081384a628e7295b11f60346cb7f)) /* reconstructed from the 01/W Pro's */ \
+	ROM_LOAD16_BYTE("mb838000-5a0.ic50",    0x200001, 0x100000, BAD_DUMP CRC(7d90be09) SHA1(ba571e47c184d797a0f87f1654eb27ca3f244b3d)) /* reconstructed from the 01/W Pro's */ \
+	ROM_LOAD16_BYTE("upd23c8001e-338.ic51", 0x400001, 0x100000, BAD_DUMP CRC(b8839a69) SHA1(0a47ec4127983e825e19c78b52e3e6d310e03fcc)) /* reconstructed from the 01/W Pro's */ \
+	ROM_LOAD16_BYTE("upd23c8001e-339.ic52", 0x600001, 0x100000, BAD_DUMP CRC(3b083769) SHA1(0c52d6e222f6bb21f64e88d4f53ed6a7302ea2aa)) /* reconstructed from the 01/W Pro's */ \
 	\
 	ROM_REGION16_LE(0x20000, "wstable", 0) \
 	ROM_LOAD("lh531ap6.ic43", 0x00000, 0x20000, BAD_DUMP CRC(0e6cb6a1) SHA1(8f2b5455a4621b557c9ceee57eb4b1979e0eb027)) /* handcrafted from recordings */ \
