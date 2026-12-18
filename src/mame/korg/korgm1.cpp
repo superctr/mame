@@ -64,6 +64,7 @@ private:
 	void pio_pa_w(u8 data);
 	u8 panel_sw_r();
 	void panel_leds_w(u8 data);
+	void mute_w(u8 data);
 
 	void korgm1_map(address_map &map) ATTR_COLD;
 	void korgm1_io(address_map &map) ATTR_COLD;
@@ -116,6 +117,11 @@ void korgm1_state::panel_leds_w(u8 data)
 {
 }
 
+void korgm1_state::mute_w(u8 data)
+{
+	m_mde->set_output_gain(ALL_OUTPUTS, BIT(data, 0) ? 0.0 : 1.0);
+}
+
 void korgm1_state::korgm1_map(address_map &map)
 {
 	map(0x00000, 0x0ffff).ram().share("nvram"); // 64 KB
@@ -134,6 +140,7 @@ void korgm1_state::korgm1_io(address_map &map)
 //  map(0x0600, 0x0601); OPZ 1 (8-bit port)
 //  map(0x0700, 0x0701); OPZ 2 (8-bit port)
 //  map(0x0800, 0x0801); SCAN (8-bit port) (keyboard)
+	map(0x080e, 0x080e).w(FUNC(korgm1_state::mute_w));
 	map(0x0900, 0x0900).r(m_adc, FUNC(adc0808_device::data_r));
 	map(0x0a00, 0x0a0f).rw("pio", FUNC(cxd1095_device::read), FUNC(cxd1095_device::write)).umask16(0x00ff);
 //  map(0x0b00, 0x0b01); LCDC (8-bit port)
