@@ -16,12 +16,18 @@ Korg 01/W family (c) 1991
 - 240 x 64 LCD with Toshiba T6963C
 - RAM/ROM card slot, PCM card slot
 
+01/W Pro (76 keys, KLM-1589 main board), otherwise as the 01R/W:
+- 10 MB of PCM ROM, 256 KB DRAM, no separate sequencer SRAM
+- Hitachi HD63265 floppy disk controller, 3.5" 2DD drive
+- joystick, aftertouch
+
 TODO:
 - KSP is simulated, its mask ROM is not dumped
 - waveshaper table ROM is not dumped, its contents are reconstructed from recordings
 - PCM ROMs are not dumped, their contents are reconstructed from the 01/W Pro's
 - cards, pedals, LCD contrast
-- keyboard models (01/W, 01/WFD, 01/WPro, 01/WProX)
+- 01/W Pro: keys, floppy disk controller is taken for a HD63266F
+- other keyboard models (01/W, 01/WFD, 01/WProX)
 
 **************************************************************************************************/
 
@@ -31,9 +37,11 @@ TODO:
 
 #include "bus/midi/midi.h"
 #include "cpu/nec/v5x.h"
+#include "imagedev/floppy.h"
 #include "machine/i8255.h"
 #include "machine/nvram.h"
 #include "machine/rescap.h"
+#include "machine/upd765.h"
 #include "sound/mb635107.h"
 #include "sound/mb87405.h"
 #include "sound/mb87726.h"
@@ -47,6 +55,7 @@ TODO:
 #include <algorithm>
 
 #include "korg01rw.lh"
+#include "korg01wpro.lh"
 
 
 namespace {
@@ -64,12 +73,15 @@ public:
 		, m_df(*this, "df")
 		, m_mde(*this, "mde")
 		, m_mute(*this, "mute")
+		, m_fdc(*this, "fdc")
+		, m_floppy(*this, "fdc:0")
 		, m_switches(*this, "SW%u", 0U)
 		, m_analog(*this, "AN%u", 0U)
 		, m_leds(*this, "led%u.%u", 0U, 0U)
 	{ }
 
 	void korg01rw(machine_config &config);
+	void korg01wpro(machine_config &config);
 
 protected:
 	virtual void machine_start() override ATTR_COLD;
@@ -88,6 +100,8 @@ private:
 	required_device<mb87727_device> m_df;
 	required_device<mb87405_device> m_mde;
 	required_device<korg_mute_device> m_mute;
+	optional_device<hd63266f_device> m_fdc;
+	optional_device<floppy_connector> m_floppy;
 	required_ioport_array<KSP_LINES> m_switches;
 	optional_ioport_array<KSP_CHANNELS> m_analog;
 	output_finder<4, 4> m_leds;
@@ -102,14 +116,21 @@ private:
 	u8 m_ksp_head;
 	u8 m_ksp_tail;
 
+	void common(machine_config &config) ATTR_COLD;
+
 	void mem_map(address_map &map) ATTR_COLD;
+	void rack_mem_map(address_map &map) ATTR_COLD;
+	void pro_mem_map(address_map &map) ATTR_COLD;
 	void io_map(address_map &map) ATTR_COLD;
+	void pro_io_map(address_map &map) ATTR_COLD;
 	void lcd_map(address_map &map) ATTR_COLD;
 	void tg_map(address_map &map) ATTR_COLD;
+	void pro_tg_map(address_map &map) ATTR_COLD;
 
 	void palette_init(palette_device &palette) const;
 
 	void ppi_pb_w(u8 data);
+	void pro_ppi_pb_w(u8 data);
 
 	void ksp_queue(u8 data);
 	void ksp_scan(bool all);
@@ -143,6 +164,8 @@ void korg01w_state::machine_start()
 
 void korg01w_state::machine_reset()
 {
+	if (m_fdc)
+		m_fdc->set_floppy(m_floppy->get_device());
 	ksp_reset(0);
 }
 
@@ -251,6 +274,17 @@ void korg01w_state::ppi_pb_w(u8 data)
 	ksp_reset(BIT(data, 2));
 }
 
+void korg01w_state::pro_ppi_pb_w(u8 data)
+{
+	ppi_pb_w(data);
+
+	floppy_image_device *const floppy = m_floppy->get_device();
+	if (floppy)
+		floppy->mon_w(!BIT(data, 5));
+	m_fdc->reset_w(!BIT(data, 6));
+	m_fdc->tc_w(!BIT(data, 7));
+}
+
 
 /*
     Address maps
@@ -258,8 +292,6 @@ void korg01w_state::ppi_pb_w(u8 data)
 
 void korg01w_state::mem_map(address_map &map)
 {
-	map(0x00000, 0x1ffff).ram();
-	map(0x40000, 0x4ffff).ram().share("seqram").umask16(0x00ff);
 	map(0x50000, 0x5ffff).ram().share("nvram");
 	map(0x70000, 0x701ff).rw(m_df, FUNC(mb87727_device::read), FUNC(mb87727_device::write));
 	map(0x74000, 0x743ff).rw(m_tg, FUNC(mb87726_device::read), FUNC(mb87726_device::write));
@@ -268,12 +300,31 @@ void korg01w_state::mem_map(address_map &map)
 	map(0x80000, 0xfffff).rom().region("maincpu", 0);
 }
 
+void korg01w_state::rack_mem_map(address_map &map)
+{
+	mem_map(map);
+	map(0x00000, 0x1ffff).ram();
+	map(0x40000, 0x4ffff).ram().share("seqram").umask16(0x00ff);
+}
+
+void korg01w_state::pro_mem_map(address_map &map)
+{
+	mem_map(map);
+	map(0x00000, 0x3ffff).ram();
+}
+
 void korg01w_state::io_map(address_map &map)
 {
 	map.global_mask(0xffff);
 	map(0x0040, 0x0047).rw(m_ppi, FUNC(i8255_device::read), FUNC(i8255_device::write)).umask16(0x00ff);
 	map(0x0080, 0x0080).rw(FUNC(korg01w_state::ksp_r), FUNC(korg01w_state::ksp_w));
 	map(0x0090, 0x0093).rw(m_lcdc, FUNC(t6963c_device::read), FUNC(t6963c_device::write)).umask16(0x00ff);
+}
+
+void korg01w_state::pro_io_map(address_map &map)
+{
+	io_map(map);
+	map(0x0030, 0x0033).m(m_fdc, FUNC(hd63266f_device::map)).umask16(0x00ff);
 }
 
 void korg01w_state::lcd_map(address_map &map)
@@ -286,6 +337,11 @@ void korg01w_state::tg_map(address_map &map)
 {
 	map(0x0000000, 0x07fffff).rom().region("pcm", 0);
 	map(0x0800000, 0x1ffffff).lr16(NAME([] () -> u16 { return 0x00ff; })); // pulled up and down
+}
+
+void korg01w_state::pro_tg_map(address_map &map)
+{
+	map(0x0000000, 0x09fffff).rom().region("pcm", 0);
 }
 
 
@@ -350,6 +406,70 @@ static INPUT_PORTS_START( korg01rw )
 	PORT_BIT(0xff, 0x99, IPT_CUSTOM)
 INPUT_PORTS_END
 
+static INPUT_PORTS_START( korg01wpro )
+	PORT_START("SW0")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("+") PORT_CODE(KEYCODE_RIGHT) PORT_CODE(KEYCODE_PLUS_PAD)
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Page +") PORT_CODE(KEYCODE_PGDN)
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("-") PORT_CODE(KEYCODE_LEFT) PORT_CODE(KEYCODE_MINUS_PAD)
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Page -") PORT_CODE(KEYCODE_PGUP)
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Up") PORT_CODE(KEYCODE_UP)
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Down") PORT_CODE(KEYCODE_DOWN)
+
+	PORT_START("SW1")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Reset") PORT_CODE(KEYCODE_HOME)
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("9") PORT_CODE(KEYCODE_9_PAD)
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Compare") PORT_CODE(KEYCODE_BACKSPACE)
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Start/Stop") PORT_CODE(KEYCODE_SPACE)
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("6") PORT_CODE(KEYCODE_6_PAD)
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("3") PORT_CODE(KEYCODE_3_PAD)
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Rec/Write") PORT_CODE(KEYCODE_R)
+
+	PORT_START("SW2")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Bank") PORT_CODE(KEYCODE_B)
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Edit Combi") PORT_CODE(KEYCODE_V)
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Disk") PORT_CODE(KEYCODE_K)
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Combi") PORT_CODE(KEYCODE_C)
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Seq") PORT_CODE(KEYCODE_Q)
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Edit Prog") PORT_CODE(KEYCODE_O)
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Global") PORT_CODE(KEYCODE_G)
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Prog") PORT_CODE(KEYCODE_P)
+
+	PORT_START("SW3")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("0") PORT_CODE(KEYCODE_0_PAD)
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("7") PORT_CODE(KEYCODE_7_PAD)
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("10's Hold") PORT_CODE(KEYCODE_ENTER_PAD)
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("8") PORT_CODE(KEYCODE_8_PAD)
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("2") PORT_CODE(KEYCODE_2_PAD)
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("4") PORT_CODE(KEYCODE_4_PAD)
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("1") PORT_CODE(KEYCODE_1_PAD)
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("5") PORT_CODE(KEYCODE_5_PAD)
+
+	PORT_START("SW4")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("H") PORT_CODE(KEYCODE_F8)
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("D") PORT_CODE(KEYCODE_F4)
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("G") PORT_CODE(KEYCODE_F7)
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("C") PORT_CODE(KEYCODE_F3)
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("F") PORT_CODE(KEYCODE_F6)
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("B") PORT_CODE(KEYCODE_F2)
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("E") PORT_CODE(KEYCODE_F5)
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("A") PORT_CODE(KEYCODE_F1)
+
+	PORT_START("AN0")
+	PORT_BIT(0xff, 0x80, IPT_AD_STICK_X) PORT_NAME("Pitch Bend") PORT_SENSITIVITY(50) PORT_KEYDELTA(8)
+
+	PORT_START("AN1")
+	PORT_BIT(0xff, 0x80, IPT_AD_STICK_Y) PORT_NAME("Modulation") PORT_SENSITIVITY(50) PORT_KEYDELTA(8)
+
+	PORT_START("AN2")
+	PORT_BIT(0xff, 0x80, IPT_PADDLE) PORT_NAME("Value") PORT_MINMAX(0x00, 0xff) PORT_SENSITIVITY(50) PORT_KEYDELTA(8) PORT_CENTERDELTA(0) PORT_CODE_DEC(KEYCODE_END) PORT_CODE_INC(KEYCODE_INSERT)
+
+	PORT_START("AN6")
+	PORT_BIT(0xff, 0x99, IPT_CUSTOM)
+INPUT_PORTS_END
+
 
 /*
     Machine configuration
@@ -361,20 +481,20 @@ void korg01w_state::palette_init(palette_device &palette) const
 	palette.set_pen_color(1, rgb_t(69, 62, 66));
 }
 
-void korg01w_state::korg01rw(machine_config &config)
+static void korg01w_floppies(device_slot_interface &device)
+{
+	device.option_add("35dd", FLOPPY_35_DD);
+}
+
+void korg01w_state::common(machine_config &config)
 {
 	V50(config, m_maincpu, 20_MHz_XTAL);
-	m_maincpu->set_addrmap(AS_PROGRAM, &korg01w_state::mem_map);
 	m_maincpu->set_addrmap(AS_IO, &korg01w_state::io_map);
 	m_maincpu->tout2_cb().set_inputline(m_maincpu, INPUT_LINE_IRQ2);
 
 	NVRAM(config, "nvram", nvram_device::DEFAULT_ALL_0);
-	NVRAM(config, "seqram", nvram_device::DEFAULT_ALL_0);
 
 	I8255(config, m_ppi); // uPD71055
-	m_ppi->in_pa_callback().set_constant(0x08); // no card, rack
-	m_ppi->out_pb_callback().set(FUNC(korg01w_state::ppi_pb_w));
-	m_ppi->in_pc_callback().set_constant(0x09); // no PCM card
 
 	T6963C(config, m_lcdc);
 	m_lcdc->set_addrmap(0, &korg01w_state::lcd_map);
@@ -390,13 +510,10 @@ void korg01w_state::korg01rw(machine_config &config)
 
 	PALETTE(config, "palette", FUNC(korg01w_state::palette_init), 2);
 
-	config.set_default_layout(layout_korg01rw);
-
 	SPEAKER(config, "speaker", 2).front();
 	SPEAKER(config, "aux", 2).rear();
 
 	MB87726(config, m_tg, 32_MHz_XTAL);
-	m_tg->set_addrmap(0, &korg01w_state::tg_map);
 
 	MB635107(config, m_ws, 32_MHz_XTAL);
 	m_ws->set_table_tag("wstable");
@@ -426,6 +543,45 @@ void korg01w_state::korg01rw(machine_config &config)
 	mdin.rxd_handler().set(m_maincpu, FUNC(v50_device::rxd_w));
 	MIDI_PORT(config, "mdout", midiout_slot, "midiout");
 	m_maincpu->txd_handler_cb().set("mdout", FUNC(midi_port_device::write_txd));
+}
+
+void korg01w_state::korg01rw(machine_config &config)
+{
+	common(config);
+	m_maincpu->set_addrmap(AS_PROGRAM, &korg01w_state::rack_mem_map);
+
+	NVRAM(config, "seqram", nvram_device::DEFAULT_ALL_0);
+
+	m_ppi->in_pa_callback().set_constant(0x08); // no card, rack
+	m_ppi->out_pb_callback().set(FUNC(korg01w_state::ppi_pb_w));
+	m_ppi->in_pc_callback().set_constant(0x09); // no PCM card
+
+	m_tg->set_addrmap(0, &korg01w_state::tg_map);
+
+	config.set_default_layout(layout_korg01rw);
+}
+
+void korg01w_state::korg01wpro(machine_config &config)
+{
+	common(config);
+	m_maincpu->set_addrmap(AS_PROGRAM, &korg01w_state::pro_mem_map);
+	m_maincpu->set_addrmap(AS_IO, &korg01w_state::pro_io_map);
+
+	m_ppi->in_pa_callback().set_constant(0x42); // no card, floppy disk drive, 76 keys
+	m_ppi->out_pb_callback().set(FUNC(korg01w_state::pro_ppi_pb_w));
+	m_ppi->in_pc_callback().set([this] () -> u8 {
+		floppy_image_device *const floppy = m_floppy->get_device();
+		return 0x0b | ((floppy && !floppy->ready_r()) ? 0x04 : 0x00); // no PCM card, no pedal
+	});
+
+	HD63266F(config, m_fdc, 32_MHz_XTAL / 2); // HD63265
+	m_fdc->set_select_lines_connected(false);
+	m_fdc->intrq_wr_callback().set_inputline(m_maincpu, INPUT_LINE_IRQ4);
+	FLOPPY_CONNECTOR(config, m_floppy, korg01w_floppies, "35dd", floppy_image_device::default_pc_floppy_formats).enable_sound(true);
+
+	m_tg->set_addrmap(0, &korg01w_state::pro_tg_map);
+
+	config.set_default_layout(layout_korg01wpro);
 }
 
 
@@ -467,8 +623,31 @@ ROM_START( korg01rw37 )
 	KORG01W_COMMON
 ROM_END
 
+ROM_START( korg01wpro )
+	ROM_REGION16_LE(0x80000, "maincpu", 0)
+	ROM_LOAD16_BYTE("912258.ic26", 0x00000, 0x40000, CRC(f359b3de) SHA1(d24ca572a4512e03f0cc5a8d7c21d744ef055384))
+	ROM_LOAD16_BYTE("912158.ic25", 0x00001, 0x40000, CRC(591bb90a) SHA1(2c39d2eddfa793f1a6d083319de9fa5d63e04c8b))
+
+	ROM_REGION16_LE(0xa00000, "pcm", 0)
+	ROM_LOAD("lh5375nb.ic5", 0x000000, 0x200000, CRC(3d6b7302) SHA1(edf97bb8c523feb51f13ece471ad480b46c018ce))
+	ROM_LOAD("lh5375nd.ic6", 0x200000, 0x200000, CRC(3f595643) SHA1(9502b5d5586b7785c1166909a40ce87b80e409f3))
+	ROM_LOAD("lh5375ne.ic7", 0x400000, 0x200000, CRC(22bf402e) SHA1(bac5c9e69fffeee676f43f7bc240511e71a9d874))
+	ROM_LOAD("lh5375nh.ic8", 0x600000, 0x200000, CRC(81b657ea) SHA1(25cdedb7f1a96eec46a7e667208fbda3fbbab59b))
+	ROM_LOAD("lh5375nj.ic9", 0x800000, 0x200000, CRC(500ea098) SHA1(25fca78556b755ae5a2130130fdc4ab2b73601ba))
+
+	ROM_REGION16_LE(0x20000, "wstable", 0)
+	ROM_LOAD("lh531ap6.ic14", 0x00000, 0x20000, BAD_DUMP CRC(0e6cb6a1) SHA1(8f2b5455a4621b557c9ceee57eb4b1979e0eb027)) // handcrafted from recordings
+
+	ROM_REGION(0x2000, "ksp", 0)
+	ROM_LOAD("m37450m4.ic55", 0x0000, 0x2000, NO_DUMP)
+
+	ROM_REGION(0x400, "lcdc:cgrom", 0)
+	ROM_LOAD("t6963c_0101.bin", 0x000, 0x400, CRC(547d118b) SHA1(0dd3e3acd3d47e6ece644c98c390fc86587373e9))
+ROM_END
+
 } // anonymous namespace
 
 
 SYST(1992, korg01rw,   0,        0, korg01rw, korg01rw, korg01w_state, empty_init, "Korg", "01R/W (v62)", MACHINE_NOT_WORKING | MACHINE_SUPPORTS_SAVE)
 SYST(1992, korg01rw37, korg01rw, 0, korg01rw, korg01rw, korg01w_state, empty_init, "Korg", "01R/W (v37)", MACHINE_NOT_WORKING | MACHINE_SUPPORTS_SAVE)
+SYST(1992, korg01wpro, 0,        0, korg01wpro, korg01wpro, korg01w_state, empty_init, "Korg", "01/W Pro (v58)", MACHINE_NOT_WORKING | MACHINE_SUPPORTS_SAVE)
