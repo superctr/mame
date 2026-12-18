@@ -32,6 +32,7 @@ void mb87726_device::device_start()
 {
 	static constexpr double SERIES[] = { 1.0, 2.0177, 1.8596, 1.5115, 0.8269, 0.1604 };
 	static constexpr s32 UNITY = 2048;
+	static constexpr double LAG = 0.045; // words
 
 	m_kernel = std::make_unique<s16 []>(PHASES * TAPS);
 	for (unsigned phase = 0; phase < PHASES; phase++)
@@ -40,7 +41,7 @@ void mb87726_device::device_start()
 		s32 rest = UNITY;
 		for (unsigned tap = 0; tap < TAPS; tap++)
 		{
-			const double position = double(phase) / PHASES + tap - TAPS / 2.0;
+			const double position = double(phase) / PHASES + tap - TAPS / 2.0 - LAG;
 			double sum = 0.0;
 			for (unsigned n = 0; n < std::size(SERIES); n++)
 				sum += SERIES[n] * cos(n * M_PI * position * 2.0 / TAPS);
