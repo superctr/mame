@@ -19,6 +19,8 @@ Notes:
 **************************************************************************************************/
 
 #include "emu.h"
+#include "bus/generic/carts.h"
+#include "bus/generic/slot.h"
 #include "bus/midi/midi.h"
 #include "cpu/nec/v5x.h"
 #include "machine/adc0808.h"
@@ -31,6 +33,10 @@ Notes:
 #include "emupal.h"
 #include "screen.h"
 #include "speaker.h"
+
+#include <algorithm>
+
+#include "korgm1.lh"
 
 
 namespace {
@@ -46,7 +52,15 @@ public:
 		, m_tg(*this, "tg")
 		, m_vdf(*this, "vdf%u", 1U)
 		, m_mde(*this, "mde")
+		, m_card(*this, "card")
+		, m_card_nvram(*this, "cardram")
+		, m_card_rom(*this, "beecard")
 		, m_panel_sw(*this, "Y%u", 0U)
+		, m_keys(*this, "KEY%u", 0U)
+		, m_velocity(*this, "VELOCITY")
+		, m_damper(*this, "DAMPER")
+		, m_card_type(*this, "CARD")
+		, m_leds(*this, "led%u", 1U)
 	{ }
 
 	void korgm1(machine_config &config);
@@ -66,6 +80,14 @@ private:
 	void panel_leds_w(u8 data);
 	void mute_w(u8 data);
 
+	TIMER_CALLBACK_MEMBER(scan_tick);
+	u8 scan_r(offs_t offset);
+	void scan_w(offs_t offset, u8 data);
+
+	bool card_inserted();
+	u8 card_r(offs_t offset);
+	void card_w(offs_t offset, u8 data);
+
 	void korgm1_map(address_map &map) ATTR_COLD;
 	void korgm1_io(address_map &map) ATTR_COLD;
 	void tg_map(address_map &map) ATTR_COLD;
@@ -82,9 +104,27 @@ private:
 	required_device<mb87402_device> m_tg;
 	required_device_array<mb87404_device, 2> m_vdf;
 	required_device<mb87405_device> m_mde;
+	required_device<generic_slot_device> m_card;
+	required_device<nvram_device> m_card_nvram;
+	optional_region_ptr<u8> m_card_rom;
 	optional_ioport_array<8> m_panel_sw;
+	required_ioport_array<5> m_keys;
+	required_ioport m_velocity;
+	required_ioport m_damper;
+	required_ioport m_card_type;
+	output_finder<15> m_leds;
+
+	std::unique_ptr<u8 []> m_card_ram;
+	emu_timer *m_scan_timer = nullptr;
+
+	static constexpr unsigned SCAN_EVENTS = 64;
 
 	u8 m_selected_sw = 0;
+	u16 m_key_state[5]{};
+	u16 m_scan_fifo[SCAN_EVENTS]{};
+	u8 m_scan_head = 0;
+	u8 m_scan_tail = 0;
+	u8 m_scan_control = 0;
 };
 
 void korgm1_state::video_start()
@@ -110,11 +150,96 @@ void korgm1_state::pio_pa_w(u8 data)
 u8 korgm1_state::panel_sw_r()
 {
 	// PB6: to pin 32 of Bee Card (Card St.), 0 = card inserted
-	return 0xc0 | m_panel_sw[m_selected_sw].read_safe(0x3f);
+	// PB7: damper pedal jack
+	return m_damper->read() | (card_inserted() ? 0x00 : 0x40) | (m_panel_sw[m_selected_sw].read_safe(0x3f) & 0x3f);
 }
 
 void korgm1_state::panel_leds_w(u8 data)
 {
+	for (unsigned column = 0; column < 3; column++)
+		if (!BIT(data, column))
+			for (unsigned row = 0; row < 5; row++)
+				m_leds[column * 5 + row] = BIT(data, 3 + row);
+}
+
+TIMER_CALLBACK_MEMBER(korgm1_state::scan_tick)
+{
+	for (unsigned octave = 0; octave < 5; octave++)
+	{
+		const u16 state = m_keys[octave]->read();
+		const u16 changed = state ^ m_key_state[octave];
+		for (unsigned key = 0; key < 13; key++)
+		{
+			const u8 next = (m_scan_head + 1) % SCAN_EVENTS;
+			if (!BIT(changed, key) || next == m_scan_tail)
+				continue;
+			m_key_state[octave] ^= 1 << key;
+			m_scan_fifo[m_scan_head] = (key * 8 + octave) | (BIT(state, key) << 7) | (m_velocity->read() << 8);
+			m_scan_head = next;
+		}
+	}
+	m_maincpu->set_input_line(INPUT_LINE_IRQ3, (m_scan_head != m_scan_tail) ? ASSERT_LINE : CLEAR_LINE);
+}
+
+u8 korgm1_state::scan_r(offs_t offset)
+{
+	const bool empty = m_scan_head == m_scan_tail;
+	const u16 data = empty ? 0 : m_scan_fifo[m_scan_tail];
+	switch (offset)
+	{
+	case 0:
+		return data & 0xff;
+
+	case 1:
+		if (!empty && !machine().side_effects_disabled())
+		{
+			m_scan_tail = (m_scan_tail + 1) % SCAN_EVENTS;
+			if (m_scan_head == m_scan_tail)
+				m_maincpu->set_input_line(INPUT_LINE_IRQ3, CLEAR_LINE);
+		}
+		return data >> 8;
+
+	case 2:
+		return empty ? 0 : 1;
+	}
+	return 0;
+}
+
+void korgm1_state::scan_w(offs_t offset, u8 data)
+{
+	if (offset == 4)
+	{
+		if (!BIT(data, 0))
+		{
+			std::fill(std::begin(m_key_state), std::end(m_key_state), 0);
+			m_scan_head = m_scan_tail = 0;
+			m_maincpu->set_input_line(INPUT_LINE_IRQ3, CLEAR_LINE);
+			m_scan_timer->adjust(attotime::never);
+		}
+		else if (!BIT(m_scan_control, 0))
+			m_scan_timer->adjust(attotime::from_msec(1), 0, attotime::from_msec(1));
+		m_scan_control = data;
+	}
+}
+
+bool korgm1_state::card_inserted()
+{
+	return m_card->exists() || m_card_rom.found() || m_card_type->read();
+}
+
+u8 korgm1_state::card_r(offs_t offset)
+{
+	if (m_card->exists())
+		return m_card->read_rom(offset);
+	if (m_card_rom.found())
+		return m_card_rom[offset & (m_card_rom.length() - 1)];
+	return m_card_type->read() ? m_card_ram[offset] : 0xff;
+}
+
+void korgm1_state::card_w(offs_t offset, u8 data)
+{
+	if (!m_card->exists() && !m_card_rom.found() && m_card_type->read())
+		m_card_ram[offset] = data;
 }
 
 void korgm1_state::mute_w(u8 data)
@@ -125,9 +250,7 @@ void korgm1_state::mute_w(u8 data)
 void korgm1_state::korgm1_map(address_map &map)
 {
 	map(0x00000, 0x0ffff).ram().share("nvram"); // 64 KB
-//  map(0x50000, 0x5ffff).lr8(NAME([this] (offs_t offset) {
-//      return m_beecard[offset];
-//  })).umask16(0x00ff); //  memory card 32 KB
+	map(0x50000, 0x5ffff).rw(FUNC(korgm1_state::card_r), FUNC(korgm1_state::card_w)).umask16(0x00ff); // memory card 32 KB
 	map(0xe0000, 0xfffff).rom().region("ipl", 0);
 }
 
@@ -139,7 +262,7 @@ void korgm1_state::korgm1_io(address_map &map)
 	map(0x0500, 0x050f).w(m_mde, FUNC(mb87405_device::write)).umask16(0x00ff);
 //  map(0x0600, 0x0601); OPZ 1 (8-bit port)
 //  map(0x0700, 0x0701); OPZ 2 (8-bit port)
-//  map(0x0800, 0x0801); SCAN (8-bit port) (keyboard)
+	map(0x0800, 0x080d).rw(FUNC(korgm1_state::scan_r), FUNC(korgm1_state::scan_w)).umask16(0x00ff);
 	map(0x080e, 0x080e).w(FUNC(korgm1_state::mute_w));
 	map(0x0900, 0x0900).r(m_adc, FUNC(adc0808_device::data_r));
 	map(0x0a00, 0x0a0f).rw("pio", FUNC(cxd1095_device::read), FUNC(cxd1095_device::write)).umask16(0x00ff);
@@ -180,12 +303,11 @@ static INPUT_PORTS_START( korgm1 )
 
 	PORT_START("Y3")
 	// Freezes decimal digits when editing function (stands on LEFT of 0 key)
-	PORT_BIT(0x01, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("Bank Hold key (SW15)") PORT_CODE(KEYCODE_ENTER_PAD)
-	PORT_BIT(0x02, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("SW16")
-	PORT_BIT(0x04, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("SW17")
-	PORT_BIT(0x08, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("Start/Stop (SW18)")
-	PORT_BIT(0x10, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("SW19")
-	PORT_BIT(0x20, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("SW20")
+	PORT_BIT(0x01, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("Bank Hold key (SW30)") PORT_CODE(KEYCODE_ENTER_PAD)
+	PORT_BIT(0x02, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("Compare (SW32)") PORT_CODE(KEYCODE_C)
+	PORT_BIT(0x04, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("Rec (SW33)") PORT_CODE(KEYCODE_R)
+	PORT_BIT(0x08, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("Start/Stop (SW34)") PORT_CODE(KEYCODE_SPACE)
+	PORT_BIT(0x30, IP_ACTIVE_LOW, IPT_UNUSED)
 
 	PORT_START("Y4")
 	PORT_BIT(0x01, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("Keypad 0 (SW31)") PORT_CODE(KEYCODE_0_PAD)
@@ -204,17 +326,129 @@ static INPUT_PORTS_START( korgm1 )
 	PORT_BIT(0x20, IP_ACTIVE_LOW, IPT_UNUSED)
 
 	PORT_START("Y6")
-	PORT_BIT(0x01, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("Cursor E (SW30)") PORT_CODE(KEYCODE_5)
-	PORT_BIT(0x02, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("Cursor F (SW32)") PORT_CODE(KEYCODE_6)
-	PORT_BIT(0x04, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("Cursor G (SW33)") PORT_CODE(KEYCODE_7)
-	PORT_BIT(0x08, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("Cursor H (SW34)") PORT_CODE(KEYCODE_8)
-	PORT_BIT(0x10, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("Page -") PORT_CODE(KEYCODE_LEFT)
-	PORT_BIT(0x20, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("Page +") PORT_CODE(KEYCODE_RIGHT)
+	PORT_BIT(0x01, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("Cursor E (SW15)") PORT_CODE(KEYCODE_5)
+	PORT_BIT(0x02, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("Cursor F (SW16)") PORT_CODE(KEYCODE_6)
+	PORT_BIT(0x04, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("Cursor G (SW17)") PORT_CODE(KEYCODE_7)
+	PORT_BIT(0x08, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("Cursor H (SW18)") PORT_CODE(KEYCODE_8)
+	PORT_BIT(0x10, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("Page - (SW19)") PORT_CODE(KEYCODE_LEFT)
+	PORT_BIT(0x20, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("Page + (SW20)") PORT_CODE(KEYCODE_RIGHT)
+
+	PORT_START("AN0")
+	PORT_BIT(0xff, 0x80, IPT_AD_STICK_X) PORT_NAME("Joystick X (pitch)") PORT_SENSITIVITY(100) PORT_KEYDELTA(16) PORT_CENTERDELTA(32)
+
+	PORT_START("AN1")
+	PORT_BIT(0xff, 0x80, IPT_AD_STICK_Y) PORT_NAME("Joystick Y (modulation)") PORT_SENSITIVITY(100) PORT_KEYDELTA(16) PORT_CENTERDELTA(32) PORT_REVERSE
+
+	PORT_START("AN2")
+	PORT_BIT(0xff, 0x00, IPT_PEDAL) PORT_NAME("After Touch") PORT_MINMAX(0x00, 0xff) PORT_SENSITIVITY(100) PORT_KEYDELTA(16)
+
+	PORT_START("AN3")
+	PORT_BIT(0xff, 0xff, IPT_PEDAL2) PORT_NAME("Assignable Pedal 1") PORT_MINMAX(0x00, 0xff) PORT_SENSITIVITY(100) PORT_KEYDELTA(16) PORT_CENTERDELTA(0)
+
+	PORT_START("AN4")
+	PORT_BIT(0xff, 0xff, IPT_PEDAL3) PORT_NAME("Assignable Pedal 2") PORT_MINMAX(0x00, 0xff) PORT_SENSITIVITY(100) PORT_KEYDELTA(16) PORT_CENTERDELTA(0)
+
+	PORT_START("AN5")
+	PORT_BIT(0xff, 0x00, IPT_PADDLE) PORT_NAME("Value") PORT_MINMAX(0x00, 0xff) PORT_SENSITIVITY(100) PORT_KEYDELTA(8) PORT_CENTERDELTA(0)
 
 	PORT_START("AN6")
 	// enough to fix battery low level
 	PORT_BIT(0x7f, IP_ACTIVE_HIGH, IPT_UNKNOWN )
 	PORT_BIT(0x80, IP_ACTIVE_LOW, IPT_UNKNOWN )
+
+	PORT_START("AN7")
+	PORT_BIT(0xff, 0x99, IPT_CUSTOM) // memory card battery
+
+	PORT_START("DAMPER")
+	PORT_BIT(0x80, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("Damper Pedal") PORT_CODE(KEYCODE_LSHIFT)
+
+	PORT_START("VELOCITY")
+	PORT_ADJUSTER(80, "Key Velocity (0 = hardest)") PORT_MINMAX(0, 255)
+
+	PORT_START("CARD")
+	PORT_CONFNAME(0x01, 0x00, "Memory Card")
+	PORT_CONFSETTING(0x00, DEF_STR(None))
+	PORT_CONFSETTING(0x01, "RAM, 32 KB")
+
+	PORT_START("KEY0")
+	PORT_BIT(0x0001, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("C2")
+	PORT_BIT(0x0002, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("C#2")
+	PORT_BIT(0x0004, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("D2")
+	PORT_BIT(0x0008, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("D#2")
+	PORT_BIT(0x0010, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("E2")
+	PORT_BIT(0x0020, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("F2")
+	PORT_BIT(0x0040, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("F#2")
+	PORT_BIT(0x0080, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("G2")
+	PORT_BIT(0x0100, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("G#2")
+	PORT_BIT(0x0200, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("A2")
+	PORT_BIT(0x0400, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("A#2")
+	PORT_BIT(0x0800, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("B2")
+	PORT_BIT(0x1000, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("C3")
+	PORT_BIT(0xe000, IP_ACTIVE_HIGH, IPT_UNUSED)
+
+	PORT_START("KEY1")
+	PORT_BIT(0x0001, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x0002, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("C#3")
+	PORT_BIT(0x0004, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("D3")
+	PORT_BIT(0x0008, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("D#3")
+	PORT_BIT(0x0010, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("E3")
+	PORT_BIT(0x0020, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("F3")
+	PORT_BIT(0x0040, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("F#3")
+	PORT_BIT(0x0080, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("G3")
+	PORT_BIT(0x0100, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("G#3")
+	PORT_BIT(0x0200, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("A3")
+	PORT_BIT(0x0400, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("A#3")
+	PORT_BIT(0x0800, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("B3")
+	PORT_BIT(0x1000, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("C4")
+	PORT_BIT(0xe000, IP_ACTIVE_HIGH, IPT_UNUSED)
+
+	PORT_START("KEY2")
+	PORT_BIT(0x0001, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x0002, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("C#4")
+	PORT_BIT(0x0004, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("D4")
+	PORT_BIT(0x0008, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("D#4")
+	PORT_BIT(0x0010, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("E4")
+	PORT_BIT(0x0020, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("F4")
+	PORT_BIT(0x0040, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("F#4")
+	PORT_BIT(0x0080, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("G4")
+	PORT_BIT(0x0100, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("G#4")
+	PORT_BIT(0x0200, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("A4")
+	PORT_BIT(0x0400, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("A#4")
+	PORT_BIT(0x0800, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("B4")
+	PORT_BIT(0x1000, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("C5")
+	PORT_BIT(0xe000, IP_ACTIVE_HIGH, IPT_UNUSED)
+
+	PORT_START("KEY3")
+	PORT_BIT(0x0001, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x0002, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("C#5")
+	PORT_BIT(0x0004, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("D5")
+	PORT_BIT(0x0008, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("D#5")
+	PORT_BIT(0x0010, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("E5")
+	PORT_BIT(0x0020, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("F5")
+	PORT_BIT(0x0040, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("F#5")
+	PORT_BIT(0x0080, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("G5")
+	PORT_BIT(0x0100, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("G#5")
+	PORT_BIT(0x0200, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("A5")
+	PORT_BIT(0x0400, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("A#5")
+	PORT_BIT(0x0800, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("B5")
+	PORT_BIT(0x1000, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("C6")
+	PORT_BIT(0xe000, IP_ACTIVE_HIGH, IPT_UNUSED)
+
+	PORT_START("KEY4")
+	PORT_BIT(0x0001, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x0002, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("C#6")
+	PORT_BIT(0x0004, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("D6")
+	PORT_BIT(0x0008, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("D#6")
+	PORT_BIT(0x0010, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("E6")
+	PORT_BIT(0x0020, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("F6")
+	PORT_BIT(0x0040, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("F#6")
+	PORT_BIT(0x0080, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("G6")
+	PORT_BIT(0x0100, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("G#6")
+	PORT_BIT(0x0200, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("A6")
+	PORT_BIT(0x0400, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("A#6")
+	PORT_BIT(0x0800, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("B6")
+	PORT_BIT(0x1000, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("C7")
+	PORT_BIT(0xe000, IP_ACTIVE_HIGH, IPT_UNUSED)
 INPUT_PORTS_END
 
 static INPUT_PORTS_START( korgm1r )
@@ -224,7 +458,17 @@ INPUT_PORTS_END
 
 void korgm1_state::machine_start()
 {
+	m_card_ram = make_unique_clear<u8 []>(0x8000);
+	m_card_nvram->set_base(m_card_ram.get(), 0x8000);
+	m_scan_timer = timer_alloc(FUNC(korgm1_state::scan_tick), this);
+
+	save_pointer(NAME(m_card_ram), 0x8000);
 	save_item(NAME(m_selected_sw));
+	save_item(NAME(m_key_state));
+	save_item(NAME(m_scan_fifo));
+	save_item(NAME(m_scan_head));
+	save_item(NAME(m_scan_tail));
+	save_item(NAME(m_scan_control));
 }
 
 void korgm1_state::machine_reset()
@@ -254,16 +498,23 @@ void korgm1_state::korgm1(machine_config &config)
 	pio.out_portc_cb().set(FUNC(korgm1_state::panel_leds_w));
 	pio.in_portd_cb().set(m_lcdc, FUNC(hd44780_device::db_r));
 	pio.out_portd_cb().set(m_lcdc, FUNC(hd44780_device::db_w));
-	// TODO: porte input (PE3 connected to Ext. Card status (0=inserted?), PE0-PE2 to "LCD Unit")
+	pio.in_porte_cb().set_constant(0x08); // PE3: Ext. Card status (0 = inserted)
 	pio.out_porte_cb().set(m_lcdc, FUNC(hd44780_device::rs_w)).bit(0);
 	pio.out_porte_cb().append(m_lcdc, FUNC(hd44780_device::rw_w)).bit(1);
 	pio.out_porte_cb().append(m_lcdc, FUNC(hd44780_device::e_w)).bit(2);
 
 	M58990(config, m_adc, 32_MHz_XTAL / 32); // M58990P-1 (µPD65013G-402 divides V50 CLKOUT by 8)
-	// Joystick, "value" and After Touch routes here
-//  m_adc->in_callback<0>().set_ioport("AN0"); // pitch joystick
-//  m_adc->in_callback<1>().set_ioport("AN1"); // mg. int joystick
+	m_adc->in_callback<0>().set_ioport("AN0"); // pitch joystick
+	m_adc->in_callback<1>().set_ioport("AN1"); // mg. int joystick
+	m_adc->in_callback<2>().set_ioport("AN2"); // after touch
+	m_adc->in_callback<3>().set_ioport("AN3"); // assignable pedal 1
+	m_adc->in_callback<4>().set_ioport("AN4"); // assignable pedal 2
+	m_adc->in_callback<5>().set_ioport("AN5"); // value slider
 	m_adc->in_callback<6>().set_ioport("AN6"); // to internal battery
+	m_adc->in_callback<7>().set_ioport("AN7"); // to memory card battery
+
+	GENERIC_CARTSLOT(config, m_card, generic_plain_slot, nullptr, "bin,rom");
+	NVRAM(config, m_card_nvram, nvram_device::DEFAULT_ALL_0);
 
 	/* video hardware */
 	screen_device &screen(SCREEN(config, "screen").set_lcd());
@@ -274,6 +525,8 @@ void korgm1_state::korgm1(machine_config &config)
 	screen.set_size(6*40, 8*2);
 	screen.set_visarea_full();
 	screen.set_palette("palette");
+
+	config.set_default_layout(layout_korgm1);
 
 	PALETTE(config, "palette", FUNC(korgm1_state::palette_init), 2);
 
@@ -510,8 +763,8 @@ ROM_END
 } // anonymous namespace
 
 
-SYST(1988, korgm1,    0,      0, korgm1, korgm1,  korgm1_state, empty_init, "Korg",                 "M1 Music Workstation (Rev 19)",    MACHINE_NOT_WORKING )
-SYST(1988, korgm1ex,  korgm1, 0, korgm1, korgm1,  korgm1_state, empty_init, "Korg",                 "M1 EX Music Workstation (v1.29)",  MACHINE_NOT_WORKING )
+SYST(1988, korgm1,    0,      0, korgm1, korgm1,  korgm1_state, empty_init, "Korg",                 "M1 Music Workstation (Rev 19)",    0 )
+SYST(1988, korgm1ex,  korgm1, 0, korgm1, korgm1,  korgm1_state, empty_init, "Korg",                 "M1 EX Music Workstation (v1.29)",  0 )
 SYST(1988, korgm1r,   korgm1, 0, korgm1, korgm1r, korgm1_state, empty_init, "Korg",                 "M1R Music Workstation (v1.06)",    MACHINE_NOT_WORKING )
 SYST(1988, korgm1rex, korgm1, 0, korgm1, korgm1r, korgm1_state, empty_init, "Korg",                 "M1R EX Music Workstation (v1.12)", MACHINE_NOT_WORKING )
-SYST(1993, korgm1p1,  korgm1, 0, korgm1, korgm1,  korgm1_state, empty_init, "InVision Interactive", "M1 Plus+1 Music Workstation",      MACHINE_NOT_WORKING )
+SYST(1993, korgm1p1,  korgm1, 0, korgm1, korgm1,  korgm1_state, empty_init, "InVision Interactive", "M1 Plus+1 Music Workstation",      0 )

@@ -1,0 +1,131 @@
+<?xml version="1.0"?>
+<!--
+license:CC0-1.0
+copyright-holders:superctr
+-->
+<mamelayout version="2">
+	<element name="red"><disk state="0"><color red="0.20" green="0.02" blue="0.05" /></disk><disk state="1"><color red="1" green="0.1" blue="0.1" /></disk></element>
+	<element name="green"><disk state="0"><color red="0.02" green="0.20" blue="0.05" /></disk><disk state="1"><color red="0.1" green="1" blue="0.1" /></disk></element>
+	<element name="key"><rect state="0"><color red="0.22" green="0.22" blue="0.24" /></rect><rect state="1"><color red="0.5" green="0.5" blue="0.55" /></rect></element>
+	<element name="back"><rect><color red="0.09" green="0.09" blue="0.1" /></rect></element>
+	<element name="t_int"><text string="INT"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_card"><text string="CARD"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_combi"><text string="COMBI"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_edit_combi"><text string="EDIT COMBI"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_prog"><text string="PROG"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_edit_prog"><text string="EDIT PROG"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_seq"><text string="SEQ"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_global"><text string="GLOBAL"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_a"><text string="A"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_b"><text string="B"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_c"><text string="C"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_d"><text string="D"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_e"><text string="E"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_f"><text string="F"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_g"><text string="G"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_h"><text string="H"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_up"><text string="UP"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_down"><text string="DOWN"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_page_up"><text string="PAGE +"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_page_down"><text string="PAGE -"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_compare"><text string="COMPARE"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_rec"><text string="REC"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_start_stop"><text string="START/STOP"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_7"><text string="7"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_8"><text string="8"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_9"><text string="9"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_4"><text string="4"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_5"><text string="5"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_6"><text string="6"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_1"><text string="1"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_2"><text string="2"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_3"><text string="3"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_0"><text string="0"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t_bank_hold"><text string="BANK HOLD"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+
+	<view name="Panel">
+		<element ref="back"><bounds x="0" y="0" width="810" height="230" /></element>
+		<screen index="0"><bounds x="200" y="20" width="360" height="48" /></screen>
+		<element ref="t_int"><bounds x="12" y="19" width="60" height="9" /></element>
+		<element ref="key" inputtag="Y0" inputmask="0x04"><bounds x="20" y="30" width="44" height="18" /></element>
+		<element name="led1" ref="red"><bounds x="39.0" y="51" width="6" height="6" /></element>
+		<element ref="t_card"><bounds x="82" y="19" width="60" height="9" /></element>
+		<element ref="key" inputtag="Y0" inputmask="0x08"><bounds x="90" y="30" width="44" height="18" /></element>
+		<element name="led6" ref="red"><bounds x="109.0" y="51" width="6" height="6" /></element>
+		<element ref="t_combi"><bounds x="12" y="69" width="60" height="9" /></element>
+		<element ref="key" inputtag="Y0" inputmask="0x10"><bounds x="20" y="80" width="44" height="18" /></element>
+		<element name="led2" ref="red"><bounds x="39.0" y="101" width="6" height="6" /></element>
+		<element ref="t_edit_combi"><bounds x="82" y="69" width="60" height="9" /></element>
+		<element ref="key" inputtag="Y0" inputmask="0x20"><bounds x="90" y="80" width="44" height="18" /></element>
+		<element name="led7" ref="red"><bounds x="109.0" y="101" width="6" height="6" /></element>
+		<element ref="t_prog"><bounds x="12" y="119" width="60" height="9" /></element>
+		<element ref="key" inputtag="Y1" inputmask="0x04"><bounds x="20" y="130" width="44" height="18" /></element>
+		<element name="led3" ref="red"><bounds x="39.0" y="151" width="6" height="6" /></element>
+		<element ref="t_edit_prog"><bounds x="82" y="119" width="60" height="9" /></element>
+		<element ref="key" inputtag="Y1" inputmask="0x08"><bounds x="90" y="130" width="44" height="18" /></element>
+		<element name="led8" ref="red"><bounds x="109.0" y="151" width="6" height="6" /></element>
+		<element ref="t_seq"><bounds x="12" y="169" width="60" height="9" /></element>
+		<element ref="key" inputtag="Y1" inputmask="0x10"><bounds x="20" y="180" width="44" height="18" /></element>
+		<element name="led4" ref="red"><bounds x="39.0" y="201" width="6" height="6" /></element>
+		<element ref="t_global"><bounds x="82" y="169" width="60" height="9" /></element>
+		<element ref="key" inputtag="Y1" inputmask="0x20"><bounds x="90" y="180" width="44" height="18" /></element>
+		<element name="led9" ref="red"><bounds x="109.0" y="201" width="6" height="6" /></element>
+		<element ref="t_a"><bounds x="192" y="79" width="52" height="9" /></element>
+		<element ref="key" inputtag="Y2" inputmask="0x04"><bounds x="200" y="90" width="36" height="18" /></element>
+		<element ref="t_b"><bounds x="237" y="79" width="52" height="9" /></element>
+		<element ref="key" inputtag="Y2" inputmask="0x08"><bounds x="245" y="90" width="36" height="18" /></element>
+		<element ref="t_c"><bounds x="282" y="79" width="52" height="9" /></element>
+		<element ref="key" inputtag="Y2" inputmask="0x10"><bounds x="290" y="90" width="36" height="18" /></element>
+		<element ref="t_d"><bounds x="327" y="79" width="52" height="9" /></element>
+		<element ref="key" inputtag="Y2" inputmask="0x20"><bounds x="335" y="90" width="36" height="18" /></element>
+		<element ref="t_e"><bounds x="372" y="79" width="52" height="9" /></element>
+		<element ref="key" inputtag="Y6" inputmask="0x01"><bounds x="380" y="90" width="36" height="18" /></element>
+		<element ref="t_f"><bounds x="417" y="79" width="52" height="9" /></element>
+		<element ref="key" inputtag="Y6" inputmask="0x02"><bounds x="425" y="90" width="36" height="18" /></element>
+		<element ref="t_g"><bounds x="462" y="79" width="52" height="9" /></element>
+		<element ref="key" inputtag="Y6" inputmask="0x04"><bounds x="470" y="90" width="36" height="18" /></element>
+		<element ref="t_h"><bounds x="507" y="79" width="52" height="9" /></element>
+		<element ref="key" inputtag="Y6" inputmask="0x08"><bounds x="515" y="90" width="36" height="18" /></element>
+		<element ref="t_up"><bounds x="212" y="139" width="60" height="9" /></element>
+		<element ref="key" inputtag="Y2" inputmask="0x01"><bounds x="220" y="150" width="44" height="18" /></element>
+		<element ref="t_down"><bounds x="212" y="184" width="60" height="9" /></element>
+		<element ref="key" inputtag="Y2" inputmask="0x02"><bounds x="220" y="195" width="44" height="18" /></element>
+		<element ref="t_page_up"><bounds x="282" y="139" width="60" height="9" /></element>
+		<element ref="key" inputtag="Y6" inputmask="0x20"><bounds x="290" y="150" width="44" height="18" /></element>
+		<element ref="t_page_down"><bounds x="282" y="184" width="60" height="9" /></element>
+		<element ref="key" inputtag="Y6" inputmask="0x10"><bounds x="290" y="195" width="44" height="18" /></element>
+		<element ref="t_7"><bounds x="582" y="19" width="56" height="9" /></element>
+		<element ref="key" inputtag="Y5" inputmask="0x04"><bounds x="590" y="30" width="40" height="18" /></element>
+		<element ref="t_8"><bounds x="634" y="19" width="56" height="9" /></element>
+		<element ref="key" inputtag="Y5" inputmask="0x08"><bounds x="642" y="30" width="40" height="18" /></element>
+		<element ref="t_9"><bounds x="686" y="19" width="56" height="9" /></element>
+		<element ref="key" inputtag="Y5" inputmask="0x10"><bounds x="694" y="30" width="40" height="18" /></element>
+		<element ref="t_4"><bounds x="582" y="69" width="56" height="9" /></element>
+		<element ref="key" inputtag="Y4" inputmask="0x10"><bounds x="590" y="80" width="40" height="18" /></element>
+		<element ref="t_5"><bounds x="634" y="69" width="56" height="9" /></element>
+		<element ref="key" inputtag="Y5" inputmask="0x01"><bounds x="642" y="80" width="40" height="18" /></element>
+		<element ref="t_6"><bounds x="686" y="69" width="56" height="9" /></element>
+		<element ref="key" inputtag="Y5" inputmask="0x02"><bounds x="694" y="80" width="40" height="18" /></element>
+		<element ref="t_1"><bounds x="582" y="119" width="56" height="9" /></element>
+		<element ref="key" inputtag="Y4" inputmask="0x02"><bounds x="590" y="130" width="40" height="18" /></element>
+		<element ref="t_2"><bounds x="634" y="119" width="56" height="9" /></element>
+		<element ref="key" inputtag="Y4" inputmask="0x04"><bounds x="642" y="130" width="40" height="18" /></element>
+		<element ref="t_3"><bounds x="686" y="119" width="56" height="9" /></element>
+		<element ref="key" inputtag="Y4" inputmask="0x08"><bounds x="694" y="130" width="40" height="18" /></element>
+		<element ref="t_0"><bounds x="634" y="169" width="56" height="9" /></element>
+		<element ref="key" inputtag="Y4" inputmask="0x01"><bounds x="642" y="180" width="40" height="18" /></element>
+		<element ref="t_bank_hold"><bounds x="582" y="169" width="56" height="9" /></element>
+		<element ref="key" inputtag="Y3" inputmask="0x01"><bounds x="590" y="180" width="40" height="18" /></element>
+		<element name="led12" ref="red"><bounds x="607" y="201" width="6" height="6" /></element>
+		<element ref="t_compare"><bounds x="686" y="169" width="56" height="9" /></element>
+		<element ref="key" inputtag="Y3" inputmask="0x02"><bounds x="694" y="180" width="40" height="18" /></element>
+		<element name="led13" ref="red"><bounds x="711" y="201" width="6" height="6" /></element>
+		<element ref="t_rec"><bounds x="738" y="119" width="56" height="9" /></element>
+		<element ref="key" inputtag="Y3" inputmask="0x04"><bounds x="746" y="130" width="40" height="18" /></element>
+		<element name="led14" ref="red"><bounds x="763" y="151" width="6" height="6" /></element>
+		<element ref="t_start_stop"><bounds x="738" y="169" width="56" height="9" /></element>
+		<element ref="key" inputtag="Y3" inputmask="0x08"><bounds x="746" y="180" width="40" height="18" /></element>
+		<element name="led10" ref="red"><bounds x="759" y="201" width="6" height="6" /></element>
+		<element name="led15" ref="green"><bounds x="767" y="201" width="6" height="6" /></element>
+	</view>
+</mamelayout>
