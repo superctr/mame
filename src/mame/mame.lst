@@ -27020,6 +27020,10 @@ psi98
 korg01rw
 korg01rw37
 
+@source:korg/korg03rw.cpp
+korg03rw
+korg05rw
+
 @source:korg/korgds8.cpp
 ds8
 korg707
