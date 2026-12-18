@@ -406,10 +406,11 @@ void korg01w_state::korg01rw(machine_config &config)
 
 	KORG_MUTE(config, m_mute);
 	m_mute->set_circuit(RES_M(1), CAP_U(0.001), -5.0, 5.0, 3.6);
-	m_mute->add_route(0, "speaker", 1.0, 0);
-	m_mute->add_route(1, "speaker", 1.0, 1);
-	m_mute->add_route(2, "aux", 1.0, 0);
-	m_mute->add_route(3, "aux", 1.0, 1);
+	m_mute->set_coupling(RES_2_PARALLEL(RES_K(10), RES_K(10)), CAP_U(10), RES_2_PARALLEL(RES_K(100), RES_K(11)), CAP_U(10));
+	m_mute->add_route(0, "speaker", 0.5, 0);
+	m_mute->add_route(1, "speaker", 0.5, 1);
+	m_mute->add_route(2, "aux", 0.5, 0);
+	m_mute->add_route(3, "aux", 0.5, 1);
 
 	for (unsigned i = 0; i < 32; i++)
 	{
@@ -439,7 +440,7 @@ void korg01w_state::korg01rw(machine_config &config)
 	ROM_LOAD("lh5375nj.bin", 0x800000, 0x200000, CRC(500ea098) SHA1(25fca78556b755ae5a2130130fdc4ab2b73601ba)) \
 	\
 	ROM_REGION16_LE(0x20000, "wstable", 0) \
-	ROM_LOAD("lh531ap6.ic43", 0x00000, 0x20000, BAD_DUMP CRC(a828c068) SHA1(0d209d7bbb8190c7eb6f0eb2b5593bfdb7f32126)) /* handcrafted from recordings */ \
+	ROM_LOAD("lh531ap6.ic43", 0x00000, 0x20000, BAD_DUMP CRC(0e6cb6a1) SHA1(8f2b5455a4621b557c9ceee57eb4b1979e0eb027)) /* handcrafted from recordings */ \
 	\
 	ROM_REGION(0x2000, "ksp", 0) \
 	ROM_LOAD("m37450m4-616fp.ic16", 0x0000, 0x2000, NO_DUMP) \
