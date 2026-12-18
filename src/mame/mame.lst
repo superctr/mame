@@ -27016,6 +27016,10 @@ windheatu
 @source:kontron/kdt6.cpp
 psi98
 
+@source:korg/korg01w.cpp
+korg01rw
+korg01rw37
+
 @source:korg/korgds8.cpp
 ds8
 korg707
