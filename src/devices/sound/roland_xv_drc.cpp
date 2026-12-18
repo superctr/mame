@@ -133,6 +133,8 @@ private:
 	void emit_charge(sink &b);
 	void emit_goto(sink &b, int target, int mode, int start, int end);
 	void emit_handback(sink &b, const context &c, int n);
+	static bool flow(const dsp_row &r) { return r.kind == dev::ROW_BRANCH || r.kind == dev::ROW_JUMP || (r.kind == dev::ROW_FAR_JUMP && r.condition); }
+	bool high_store(u16 address) const { return address >= dev::IBUS_BANK_END && BIT(m_device.m_high_stores, address - dev::IBUS_BANK_END); }
 	void open_segment(sink &b, const context &c, int n);
 	void close_segment();
 	void save_registers(sink &b);
@@ -355,6 +357,7 @@ void roland_xv_device::dsp_recompiler_impl::verify()
 	const std::vector<u32> iram_before(d.m_iram, d.m_iram + dev::IBUS_IRAM_END);
 	const std::vector<s32> work_before(d.m_work, d.m_work + WORK);
 	const std::vector<u16> late_before(d.m_late_cell, d.m_late_cell + 2);
+	const std::vector<s32> high_before(d.m_high_cells, d.m_high_cells + dev::HIGH_CELLS);
 
 	d.interpret();
 	const dsp_state expected = s;
@@ -364,11 +367,13 @@ void roland_xv_device::dsp_recompiler_impl::verify()
 	const std::vector<s32> tap_delay_expected(d.m_tap_delay, d.m_tap_delay + dev::TAPS);
 	const std::vector<u16> tap_slot_expected(d.m_tap_slot, d.m_tap_slot + dev::TAPS);
 	const std::vector<u16> late_expected(d.m_late_cell, d.m_late_cell + 2);
+	const std::vector<s32> high_expected(d.m_high_cells, d.m_high_cells + dev::HIGH_CELLS);
 
 	s = before;
 	std::copy(iram_before.begin(), iram_before.end(), d.m_iram);
 	std::copy(work_before.begin(), work_before.end(), d.m_work);
 	std::copy(late_before.begin(), late_before.end(), d.m_late_cell);
+	std::copy(high_before.begin(), high_before.end(), d.m_high_cells);
 	execute();
 
 	auto fail = [&] (const char *what, int index, s64 got, s64 want)
@@ -386,6 +391,11 @@ void roland_xv_device::dsp_recompiler_impl::verify()
 	{
 		if (d.m_work[n] != work_expected[n])
 			fail("work cell", n, d.m_work[n], work_expected[n]);
+	}
+	for (int n = 0; n < dev::HIGH_CELLS; n++)
+	{
+		if (d.m_high_cells[n] != high_expected[n])
+			fail("high cell", n, d.m_high_cells[n], high_expected[n]);
 	}
 	if (s.acc[0] != expected.acc[0])
 		fail("A", 0, s.acc[0], expected.acc[0]);
@@ -454,7 +464,8 @@ void roland_xv_device::dsp_recompiler_impl::dump_program()
 u64 roland_xv_device::dsp_recompiler_impl::code_key(int n) const
 {
 	const dsp_row &r = m_device.m_rows[n];
-	return u64(r.w0) | (u64(r.w1) << 16) | (u64(r.mode2) << 32) | (u64(r.address2) << 35) | (u64(r.second) << 45);
+	const u64 far = r.kind == dev::ROW_FAR_JUMP ? u64(r.target >> 10) << 48 : 0;
+	return u64(r.w0) | (u64(r.w1) << 16) | (u64(r.mode2) << 32) | (u64(r.address2) << 35) | (u64(r.second) << 45) | far;
 }
 
 void roland_xv_device::dsp_recompiler_impl::touched(int n)
@@ -501,13 +512,13 @@ void roland_xv_device::dsp_recompiler_impl::refresh()
 		const dsp_row &r = d.m_rows[n];
 		if (r.kind == dev::ROW_BRANCH)
 			m_entry[(n + 1 + r.displacement) & m_pc_mask] = true;
-		else if (r.kind == dev::ROW_JUMP)
+		else if (flow(r))
 			m_entry[r.target] = true;
 	}
 	for (int n = 0; n + 2 < ROWS; n++)
 	{
 		const dsp_row &r = d.m_rows[n];
-		if ((r.kind == dev::ROW_BRANCH || r.kind == dev::ROW_JUMP) && n <= d.m_rows_end && m_entry[n + 1])
+		if (flow(r) && n <= d.m_rows_end && m_entry[n + 1])
 			m_entry[n + 2] = true;
 	}
 
@@ -618,7 +629,7 @@ void roland_xv_device::dsp_recompiler_impl::walk(int page, int mode, drcuml_bloc
 		}
 
 		const dsp_row &r = m_device.m_rows[n];
-		if (r.kind == dev::ROW_BRANCH || r.kind == dev::ROW_JUMP)
+		if (flow(r))
 		{
 			const int next = emit_branch(b, c, n, mode, start, end, reachable);
 			if (reachable && next < end && !m_entry[next])
@@ -686,15 +697,15 @@ int roland_xv_device::dsp_recompiler_impl::emit_branch(sink &b, context &c, int 
 	const dsp_row &r = d.m_rows[n];
 	const int slot = n + 1;
 
-	if (slot >= m_last_row || d.m_rows[slot].kind == dev::ROW_BRANCH || d.m_rows[slot].kind == dev::ROW_JUMP)
+	if (slot >= m_last_row || flow(d.m_rows[slot]))
 	{
 		emit_handback(b, c, n);
 		reachable = false;
 		return slot;
 	}
 
-	const int target = r.kind == dev::ROW_JUMP ? r.target : (n + 1 + r.displacement) & m_pc_mask;
-	const bool dynamic = r.kind == dev::ROW_BRANCH && r.condition > 1;
+	const int target = r.kind == dev::ROW_BRANCH ? (n + 1 + r.displacement) & m_pc_mask : r.target;
+	const bool dynamic = r.kind != dev::ROW_JUMP && r.condition > 1;
 	if (dynamic)
 	{
 		const condition_t cond = emit_condition(b, c, r.condition);
@@ -1157,7 +1168,7 @@ void roland_xv_device::dsp_recompiler_impl::emit_access(sink &b, const context &
 			UML_JMPc(b, COND_AE, skip);
 			UML_DSAR(b, REG_Y, BIT(address, 8) ? REG_B : REG_A, 4);
 			UML_STORE(b, d.m_tap_delay, REG_X, REG_Y, SIZE_DWORD, SCALE_x4);
-			UML_STORE(b, d.m_tap_cell, REG_X, address | 0x100, SIZE_WORD, SCALE_x2);
+			UML_STORE(b, d.m_tap_cell, REG_X, d.m_tap_base ? d.m_tap_base + (address & 0xff) : address | 0x100, SIZE_WORD, SCALE_x2);
 			UML_ADD(b, REG_Y, mem(&s.steps), m_steps_pending);
 			UML_STORE(b, d.m_tap_slot, REG_X, REG_Y, SIZE_WORD, SCALE_x2);
 			UML_ADD(b, mem(&s.tap_count), REG_X, 1);
@@ -1165,7 +1176,7 @@ void roland_xv_device::dsp_recompiler_impl::emit_access(sink &b, const context &
 		}
 		break;
 	case dev::MEM_STORE_P:
-		if (address < dev::IBUS_BANK)
+		if (address < dev::IBUS_BANK || high_store(address))
 		{
 			UML_DMOV(b, REG_X, mem(&s.product));
 			UML_DSAR(b, REG_X, REG_X, 4);
@@ -1176,7 +1187,7 @@ void roland_xv_device::dsp_recompiler_impl::emit_access(sink &b, const context &
 		break;
 	case dev::MEM_STORE_A:
 	case dev::MEM_STORE_B:
-		if (address < dev::IBUS_BANK)
+		if (address < dev::IBUS_BANK || high_store(address))
 		{
 			UML_DSAR(b, REG_X, mode == dev::MEM_STORE_A ? REG_A : REG_B, 4);
 			if (!c.narrow[mode - dev::MEM_STORE_A])
@@ -1252,6 +1263,8 @@ void roland_xv_device::dsp_recompiler_impl::emit_cell_write(sink &b, u16 address
 		UML_MOV(b, mem(&d.m_iram[address]), REG_X);
 	else if (address < dev::IBUS_BANK)
 		UML_MOV(b, mem(&d.m_work[bus_mode * dev::WORK_CELLS + address - dev::IBUS_MIX]), REG_X);
+	else if (high_store(address))
+		UML_MOV(b, mem(&d.m_high_cells[address - dev::IBUS_BANK_END]), REG_X);
 }
 
 void roland_xv_device::dsp_recompiler_impl::emit_clamp(sink &b, uml::parameter reg, s64 low, s64 high)

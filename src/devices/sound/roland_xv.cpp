@@ -2477,7 +2477,6 @@ roland_ssc_device::roland_ssc_device(const machine_config &mconfig, const char *
 	m_row_budget = SSC_ROW_BUDGET;
 	m_pc_mask = SSC_ROWS - 1;
 	m_eram_mask = (1 << SSC_ERAM_BITS) - 1;
-	m_recompile = false;
 	m_cell_records = true;
 	m_records = MAX_RECORDS;
 	m_objects = SSC_VOICES;
