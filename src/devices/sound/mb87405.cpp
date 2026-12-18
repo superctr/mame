@@ -9,7 +9,6 @@
     Used in: Korg M1, M1R, M3R, 01/W, 01R/W, 03R/W
 
     TODO:
-    - LFO waveforms are assumed
     - product rounding is assumed
     - control register: bit 0 is assumed to silence the outputs
 
@@ -97,6 +96,8 @@ s32 mb87405_device::lfo(u64 word) const
 {
 	static constexpr u32 QUADRANT[4] = { 0x40000, 0x80000, 0xc0000, 0x00000 };
 	static constexpr s32 PEAK = 0x2000;
+	static constexpr double SKEW = 0.245;
+	static constexpr double LEVEL = 0.9846; // peak of wave 1 at one
 
 	const u32 phase = (m_sum + QUADRANT[BIT(word, 42, 2)]) & 0xfffff;
 	const unsigned step = phase >> 13;
@@ -105,8 +106,8 @@ s32 mb87405_device::lfo(u64 word) const
 	switch ((BIT(word, 45) << 1) | BIT(word, 44))
 	{
 	case 0: return s32(PEAK * (1.0 - cos(angle)) / 2.0);
-	case 1: return s32(PEAK * (1.0 - cos(2.0 * angle)) / 2.0);
-	case 2: return std::min<s32>((step < 64 ? step : 128 - step) * (PEAK / 64), PEAK - 1);
+	case 1: return s32(PEAK * LEVEL * sin(angle) * sin(angle) / (1.0 + SKEW * cos(angle)));
+	case 2: return std::min(step, 127 - step) * (PEAK / 64);
 	default: return 0;
 	}
 }
@@ -204,7 +205,7 @@ void mb87405_device::run(const s32 (&bus)[CHANNELS])
 					m_base = a;
 			}
 			if (BIT(g, 0))
-				m_cr = std::clamp(m_acc >> 4, -511, 511);
+				m_cr = std::min(std::abs(m_acc) >> 4, 511);
 			if (BIT(g, 1))
 			{
 				m_mod = m_acc;
