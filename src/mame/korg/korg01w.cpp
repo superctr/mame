@@ -429,7 +429,7 @@ void korg01w_state::korg01rw(machine_config &config)
 	ROM_LOAD("lh5375nj.bin", 0x800000, 0x200000, CRC(500ea098) SHA1(25fca78556b755ae5a2130130fdc4ab2b73601ba)) \
 	\
 	ROM_REGION16_LE(0x20000, "wstable", 0) \
-	ROM_LOAD("lh531ap6.ic43", 0x00000, 0x20000, BAD_DUMP CRC(9a719193) SHA1(f9f8028d3a02db4a21bbcf628401c001a2a86165)) /* handcrafted from recordings */ \
+	ROM_LOAD("lh531ap6.ic43", 0x00000, 0x20000, BAD_DUMP CRC(a828c068) SHA1(0d209d7bbb8190c7eb6f0eb2b5593bfdb7f32126)) /* handcrafted from recordings */ \
 	\
 	ROM_REGION(0x2000, "ksp", 0) \
 	ROM_LOAD("m37450m4-616fp.ic16", 0x0000, 0x2000, NO_DUMP) \
