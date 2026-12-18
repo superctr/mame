@@ -54,6 +54,7 @@ private:
 	u16 m_pan[VOICES];
 	s32 m_x1[VOICES][PASSES];
 	s32 m_y1[VOICES][PASSES];
+	s32 m_late;
 	u8 m_divider;
 
 	s32 filter(unsigned voice, s32 input);

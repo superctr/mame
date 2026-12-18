@@ -19,6 +19,7 @@
 #include "mb87404.h"
 
 #include <algorithm>
+#include <utility>
 
 DEFINE_DEVICE_TYPE(MB87404, mb87404_device, "mb87404", "Fujitsu MB87404 Digital Filter")
 
@@ -28,6 +29,7 @@ mb87404_device::mb87404_device(const machine_config &mconfig, const char *tag, d
 	, m_table_rom(*this, finder_base::DUMMY_TAG)
 	, m_stream(nullptr)
 	, m_osel(true)
+	, m_late(0)
 	, m_divider(0)
 {
 }
@@ -57,6 +59,7 @@ void mb87404_device::device_start()
 	save_item(NAME(m_pan));
 	save_item(NAME(m_x1));
 	save_item(NAME(m_y1));
+	save_item(NAME(m_late));
 	save_item(NAME(m_divider));
 }
 
@@ -159,6 +162,8 @@ void mb87404_device::sound_stream_update(sound_stream &stream)
 			if (BIT(pan, 13))
 				bus[3] += output;
 		}
+
+		std::swap(bus[2], m_late);
 
 		if (m_osel)
 			for (unsigned i = 0; i < BUSES; i++)
