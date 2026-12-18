@@ -59,6 +59,8 @@ protected:
 	virtual void sh2_exception(const char *message, int irqline) override;
 	virtual void sh2_exception_internal(const char *message, int irqline, int vector);
 
+	virtual void static_generate_memory_accessor(int size, int iswrite, const char *name, uml::code_handle *&handleptr) override;
+
 	address_space *m_decrypted_program;
 
 	uint32_t m_test_irq;
@@ -87,7 +89,6 @@ private:
 
 	virtual void generate_update_cycles(drcuml_block &block, compiler_state &compiler, uml::parameter param, bool allow_exception) override;
 	virtual void static_generate_entry_point() override;
-	virtual void static_generate_memory_accessor(int size, int iswrite, const char *name, uml::code_handle *&handleptr) override;
 
 	address_space_config m_program_config, m_decrypted_program_config;
 

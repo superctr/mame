@@ -2265,7 +2265,7 @@ void sh_common_execution::code_compile_block(uint8_t mode, offs_t pc)
 				else
 				{
 					// otherwise we just go to the next instruction
-					nextpc = seqlast->pc + (seqlast->skipslots + 1) * 2;
+					nextpc = seqlast->pc + seqlast->length + seqlast->skipslots * 2;
 				}
 
 				/* count off cycles and go there */

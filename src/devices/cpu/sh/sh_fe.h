@@ -114,11 +114,11 @@ protected:
 	virtual bool describe_group_4(opcode_desc &desc, const opcode_desc *prev, uint16_t opcode);
 	virtual bool describe_group_15(opcode_desc &desc, const opcode_desc *prev, uint16_t opcode) = 0;
 
+	virtual bool describe(opcode_desc &desc, const opcode_desc *prev);
+
 	sh_common_execution *m_sh;
 
 private:
-	bool describe(opcode_desc &desc, const opcode_desc *prev);
-
 	bool describe_group_2(opcode_desc &desc, const opcode_desc *prev, uint16_t opcode);
 	bool describe_group_3(opcode_desc &desc, const opcode_desc *prev, uint16_t opcode);
 	bool describe_group_6(opcode_desc &desc, const opcode_desc *prev, uint16_t opcode);
