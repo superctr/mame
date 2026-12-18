@@ -9,7 +9,7 @@
     Used in: Korg 01/W, 01R/W
 
     TODO:
-    - format of the table and rounding are assumed
+    - width and rounding of the entries are assumed
     - state of the DC filter at a voice's start
 
 ***************************************************************************/
