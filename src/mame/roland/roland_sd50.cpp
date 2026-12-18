@@ -137,8 +137,8 @@ u32 sd50_state::port_r(offs_t offset)
 
 void sd50_state::lcd_palette(palette_device &palette) const
 {
-	palette.set_pen_color(0, rgb_t(0xc8, 0xd8, 0x70));
-	palette.set_pen_color(1, rgb_t(0x20, 0x28, 0x18));
+	palette.set_pen_color(0, rgb_t(0x10, 0x10, 0x14));
+	palette.set_pen_color(1, rgb_t(0xf0, 0xf0, 0xf4));
 }
 
 void sd50_state::panel_packet(u8 a, u8 b, u8 c, u8 d)
