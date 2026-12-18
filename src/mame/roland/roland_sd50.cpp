@@ -12,8 +12,9 @@
     25080000           the LCD controller (area 1)
     26000000           port block; +0 carries the LCD's strobe, reset and busy
 
-    Wave ROM 0 is in bank 0 of the tone generator's wave space; wave ROM 1,
-    which the application names, is not dumped.
+    Wave ROM 0 is at 64 MB in the tone generator's wave space (bank 2),
+    where the application looks for it by its identity.  It also reads a
+    header at 0, taken to be wave ROM 1's, which is not dumped.
 
     MIDI IN on SCIF0.  The application sets both SCIFs to 31250 baud,
     which puts the peripheral clock at 32 MHz; the CPU clock is taken as six
@@ -79,8 +80,8 @@ void sd50_state::map(address_map &map)
 void sd50_state::wave_map(address_map &map)
 {
 	map.unmap_value_high();
-	for (int bank = 0; bank < 2; bank++)
-		map(bank << 25, (bank << 25) | 0x00ffffff).rom().region("waverom", bank << 25);
+	map(0x0000000, 0x0ffffff).rom().region("waverom", 0);
+	map(0x4000000, 0x4ffffff).rom().region("waverom", 0x2000000);
 }
 
 void sd50_state::machine_reset()
@@ -114,8 +115,8 @@ ROM_START( sd50 )
 	ROM_LOAD( "sd50_v104.bin", 0x000000, 0x4e3898, CRC(1602cc1a) SHA1(d4c49f1aeeddf78345a5e324dbea5e53a2c8511b) )
 
 	ROM_REGION16_LE( 0x4000000, "waverom", ROMREGION_ERASEFF )
-	ROM_LOAD( "sd50_wave.bin",  0x0000000, 0x2000000, CRC(df07240f) SHA1(b74884d0941ac229bccaa18f74654401bc149f93) )
-	ROM_LOAD( "sd50_wave1.bin", 0x2000000, 0x2000000, NO_DUMP )
+	ROM_LOAD( "sd50_wave1.bin", 0x0000000, 0x2000000, NO_DUMP )
+	ROM_LOAD( "sd50_wave.bin",  0x2000000, 0x2000000, CRC(df07240f) SHA1(b74884d0941ac229bccaa18f74654401bc149f93) )
 ROM_END
 
 } // anonymous namespace
