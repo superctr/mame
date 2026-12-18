@@ -25,6 +25,7 @@ mb87727_device::mb87727_device(const machine_config &mconfig, const char *tag, d
 	: device_t(mconfig, MB87727, tag, owner, clock)
 	, device_sound_interface(mconfig, *this)
 	, m_stream(nullptr)
+	, m_address(0)
 	, m_late{ 0, 0 }
 {
 }
@@ -39,6 +40,7 @@ void mb87727_device::device_start()
 	std::fill(std::begin(m_pole), std::end(m_pole), 0);
 
 	save_item(NAME(m_register));
+	save_item(NAME(m_address));
 	save_item(NAME(m_amplitude));
 	save_item(NAME(m_pole));
 	save_item(NAME(m_input));
@@ -62,11 +64,33 @@ void mb87727_device::device_clock_changed()
 
 u16 mb87727_device::read(offs_t offset)
 {
-	return m_register[BIT(offset, 5, 3)][offset & 0x1f];
+	switch (offset)
+	{
+	case 0x180:
+		return m_register[BIT(m_address, 5, 3)][m_address & 0x1f];
+
+	case 0x1e0: // busy
+		return 0;
+	}
+
+	if (!machine().side_effects_disabled())
+		logerror("%s: unknown read %03x\n", machine().describe_context(), offset * 2);
+	return 0;
 }
 
 void mb87727_device::write(offs_t offset, u16 data, u16 mem_mask)
 {
+	if (offset == 0x180)
+	{
+		COMBINE_DATA(&m_address);
+		return;
+	}
+	if (offset >= 0x100)
+	{
+		logerror("%s: unknown write %03x = %04x\n", machine().describe_context(), offset * 2, data);
+		return;
+	}
+
 	m_stream->update();
 	COMBINE_DATA(&m_register[BIT(offset, 5, 3)][offset & 0x1f]);
 }
