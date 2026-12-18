@@ -17,6 +17,8 @@ public:
 
 	mb635107_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
 
+	template <typename T> void set_table_tag(T &&tag) { m_table.set_tag(std::forward<T>(tag)); }
+
 	void write(offs_t offset, u8 data);
 
 protected:
@@ -26,14 +28,14 @@ protected:
 
 private:
 	static constexpr unsigned VOICES = 32;
-	static constexpr unsigned SHAPES = 64;
-	static constexpr double SCALE = 0.72;
-	static constexpr double LEVEL = 0.237;
 
-	static const double CYCLES[SHAPES];
-
+	required_region_ptr<u16> m_table;
 	sound_stream *m_stream;
 	u8 m_shape[VOICES];
+	s32 m_last[VOICES];
+	s32 m_state[VOICES];
+
+	s32 shape(unsigned voice, s32 input);
 };
 
 DECLARE_DEVICE_TYPE(MB635107, mb635107_device)
