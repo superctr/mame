@@ -45,6 +45,9 @@ TODO:
 #include "screen.h"
 #include "speaker.h"
 
+#include "korg03rw.lh"
+#include "korg05rw.lh"
+
 
 namespace {
 
@@ -376,6 +379,7 @@ void korg05rw_state::korg05rw(machine_config &config)
 {
 	common(config);
 	m_maincpu->set_addrmap(AS_PROGRAM, &korg05rw_state::mem_map);
+	config.set_default_layout(layout_korg05rw);
 
 	PWM_DISPLAY(config, m_lamps).set_size(2, 2);
 	m_lamps->output_x().set(FUNC(korg05rw_state::lamp_update));
@@ -390,6 +394,7 @@ void korg03rw_state::korg03rw(machine_config &config)
 {
 	common(config);
 	m_maincpu->set_addrmap(AS_PROGRAM, &korg03rw_state::mem_map);
+	config.set_default_layout(layout_korg03rw);
 
 	SPEAKER(config, "aux", 2).rear();
 

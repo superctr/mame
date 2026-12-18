@@ -1,0 +1,105 @@
+<?xml version="1.0"?>
+<!--
+license:CC0-1.0
+copyright-holders:superctr
+-->
+<mamelayout version="2">
+	<element name="red"><rect state="0"><color red="0.20" green="0.02" blue="0.05" /></rect><rect state="1"><color red="1" green="0.1" blue="0.1" /></rect></element>
+	<element name="green"><rect state="0"><color red="0.02" green="0.20" blue="0.05" /></rect><rect state="1"><color red="0.1" green="1" blue="0.1" /></rect></element>
+	<element name="key"><rect state="0"><color red="0.25" green="0.25" blue="0.27" /></rect><rect state="1"><color red="0.5" green="0.5" blue="0.55" /></rect></element>
+	<element name="button"><disk state="0"><color red="0.25" green="0.25" blue="0.27" /></disk><disk state="1"><color red="0.5" green="0.5" blue="0.55" /></disk></element>
+	<element name="back"><rect><color red="0.09" green="0.09" blue="0.1" /></rect></element>
+	<element name="slot"><rect><color red="0.02" green="0.02" blue="0.02" /></rect></element>
+	<element name="cap"><rect><color red="0.4" green="0.4" blue="0.43" /></rect></element>
+	<element name="t0"><text string="COMBI"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t1"><text string="EDIT"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t2"><text string="PROG"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t3"><text string="GLOBAL"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t4"><text string="PAGE +"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t5"><text string="PAGE -"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t6"><text string="+10"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t7"><text string="-10"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t8"><text string="+1"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t9"><text string="-1"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t10"><text string="03R/W"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t11"><text string="1"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t12"><text string="2"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t13"><text string="3"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t14"><text string="4"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t15"><text string="5"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t16"><text string="6"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t17"><text string="7"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t18"><text string="8"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t19"><text string="9"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t20"><text string="10"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t21"><text string="11"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t22"><text string="12"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t23"><text string="13"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t24"><text string="14"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t25"><text string="15"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<element name="t26"><text string="16"><color red="0.85" green="0.85" blue="0.85" /></text></element>
+	<view name="Front Panel">
+		<bounds x="0" y="0" width="482" height="44" />
+		<element ref="back"><bounds x="0" y="0" width="482" height="44" /></element>
+		<screen index="0"><bounds x="106" y="12" width="72" height="16" /></screen>
+		<element ref="key" inputtag="SW0" inputmask="0x80"><bounds x="206" y="10" width="12" height="5" /></element>
+		<element ref="t0"><bounds x="206.38" y="15.8" width="11.25" height="3" /></element>
+		<element name="led1" ref="red"><bounds x="211" y="7.4" width="2" height="1.6" /></element>
+		<element ref="key" inputtag="SW0" inputmask="0x40"><bounds x="206" y="27.5" width="12" height="5" /></element>
+		<element ref="t1"><bounds x="207.5" y="33.3" width="9" height="3" /></element>
+		<element name="led2" ref="red"><bounds x="211" y="24.9" width="2" height="1.6" /></element>
+		<element ref="key" inputtag="SW2" inputmask="0x80"><bounds x="224" y="10" width="12" height="5" /></element>
+		<element ref="t2"><bounds x="225.5" y="15.8" width="9" height="3" /></element>
+		<element name="led3" ref="red"><bounds x="229" y="7.4" width="2" height="1.6" /></element>
+		<element ref="key" inputtag="SW1" inputmask="0x80"><bounds x="224" y="27.5" width="12" height="5" /></element>
+		<element ref="t3"><bounds x="223.25" y="33.3" width="13.5" height="3" /></element>
+		<element name="led4" ref="red"><bounds x="229" y="24.9" width="2" height="1.6" /></element>
+		<element ref="key" inputtag="SW2" inputmask="0x40"><bounds x="242" y="10" width="12" height="5" /></element>
+		<element ref="t4"><bounds x="241.25" y="15.8" width="13.5" height="3" /></element>
+		<element name="led5" ref="red"><bounds x="247" y="7.4" width="2" height="1.6" /></element>
+		<element ref="key" inputtag="SW1" inputmask="0x40"><bounds x="242" y="27.5" width="12" height="5" /></element>
+		<element ref="t5"><bounds x="241.25" y="33.3" width="13.5" height="3" /></element>
+		<element name="led6" ref="red"><bounds x="247" y="24.9" width="2" height="1.6" /></element>
+		<element ref="key" inputtag="SW2" inputmask="0x20"><bounds x="260" y="10" width="12" height="5" /></element>
+		<element ref="t6"><bounds x="262.62" y="15.8" width="6.75" height="3" /></element>
+		<element ref="key" inputtag="SW1" inputmask="0x20"><bounds x="260" y="27.5" width="12" height="5" /></element>
+		<element ref="t7"><bounds x="262.62" y="33.3" width="6.75" height="3" /></element>
+		<element ref="key" inputtag="SW2" inputmask="0x10"><bounds x="278" y="10" width="12" height="5" /></element>
+		<element ref="t8"><bounds x="281.75" y="15.8" width="4.5" height="3" /></element>
+		<element ref="key" inputtag="SW1" inputmask="0x10"><bounds x="278" y="27.5" width="12" height="5" /></element>
+		<element ref="t9"><bounds x="281.75" y="33.3" width="4.5" height="3" /></element>
+		<element ref="t10"><bounds x="385" y="8" width="30" height="8" /></element>
+		<element name="dot1" ref="red"><bounds x="34" y="13" width="3" height="2" /></element>
+		<element ref="t11"><bounds x="34.3" y="16" width="2.4" height="2.4" /></element>
+		<element name="dot2" ref="red"><bounds x="41" y="13" width="3" height="2" /></element>
+		<element ref="t12"><bounds x="41.3" y="16" width="2.4" height="2.4" /></element>
+		<element name="dot3" ref="red"><bounds x="48" y="13" width="3" height="2" /></element>
+		<element ref="t13"><bounds x="48.3" y="16" width="2.4" height="2.4" /></element>
+		<element name="dot4" ref="red"><bounds x="55" y="13" width="3" height="2" /></element>
+		<element ref="t14"><bounds x="55.3" y="16" width="2.4" height="2.4" /></element>
+		<element name="dot5" ref="red"><bounds x="62" y="13" width="3" height="2" /></element>
+		<element ref="t15"><bounds x="62.3" y="16" width="2.4" height="2.4" /></element>
+		<element name="dot6" ref="red"><bounds x="69" y="13" width="3" height="2" /></element>
+		<element ref="t16"><bounds x="69.3" y="16" width="2.4" height="2.4" /></element>
+		<element name="dot7" ref="red"><bounds x="76" y="13" width="3" height="2" /></element>
+		<element ref="t17"><bounds x="76.3" y="16" width="2.4" height="2.4" /></element>
+		<element name="dot8" ref="red"><bounds x="83" y="13" width="3" height="2" /></element>
+		<element ref="t18"><bounds x="83.3" y="16" width="2.4" height="2.4" /></element>
+		<element name="dot9" ref="red"><bounds x="34" y="24" width="3" height="2" /></element>
+		<element ref="t19"><bounds x="34.3" y="27" width="2.4" height="2.4" /></element>
+		<element name="dot10" ref="red"><bounds x="41" y="24" width="3" height="2" /></element>
+		<element ref="t20"><bounds x="40.7" y="27" width="3.6" height="2.4" /></element>
+		<element name="dot11" ref="red"><bounds x="48" y="24" width="3" height="2" /></element>
+		<element ref="t21"><bounds x="47.7" y="27" width="3.6" height="2.4" /></element>
+		<element name="dot12" ref="red"><bounds x="55" y="24" width="3" height="2" /></element>
+		<element ref="t22"><bounds x="54.7" y="27" width="3.6" height="2.4" /></element>
+		<element name="dot13" ref="red"><bounds x="62" y="24" width="3" height="2" /></element>
+		<element ref="t23"><bounds x="61.7" y="27" width="3.6" height="2.4" /></element>
+		<element name="dot14" ref="red"><bounds x="69" y="24" width="3" height="2" /></element>
+		<element ref="t24"><bounds x="68.7" y="27" width="3.6" height="2.4" /></element>
+		<element name="dot15" ref="red"><bounds x="76" y="24" width="3" height="2" /></element>
+		<element ref="t25"><bounds x="75.7" y="27" width="3.6" height="2.4" /></element>
+		<element name="dot16" ref="red"><bounds x="83" y="24" width="3" height="2" /></element>
+		<element ref="t26"><bounds x="82.7" y="27" width="3.6" height="2.4" /></element>
+	</view>
+</mamelayout>
