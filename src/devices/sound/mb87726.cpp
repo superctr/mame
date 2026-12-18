@@ -8,8 +8,7 @@
     Used in: Korg 01/W, 01R/W, 03R/W
 
     TODO:
-    - interpolation kernel is assumed to be the MB87403A's
-    - level ramp speed and output scaling are assumed
+    - interpolation kernel is fitted to recordings
     - 48 kHz mode
 
 ***************************************************************************/
@@ -26,22 +25,29 @@ mb87726_device::mb87726_device(const machine_config &mconfig, const char *tag, d
 	, device_sound_interface(mconfig, *this)
 	, device_rom_interface(mconfig, *this)
 	, m_stream(nullptr)
-	, m_divider(0)
 {
 }
 
 void mb87726_device::device_start()
 {
-	static constexpr double SERIES[] = { 153.25, 271.77, 263.81, 242.91, 91.53, -7.52 };
+	static constexpr double SERIES[] = { 1.0, 2.0177, 1.8596, 1.5115, 0.8269, 0.1604 };
+	static constexpr s32 UNITY = 2048;
 
 	m_kernel = std::make_unique<s16 []>(PHASES * TAPS);
-	for (unsigned i = 0; i < PHASES * TAPS; i++)
+	for (unsigned phase = 0; phase < PHASES; phase++)
 	{
-		const double position = double(i / TAPS) / PHASES + i % TAPS - TAPS / 2.0;
-		double sum = 0.0;
-		for (unsigned n = 0; n < std::size(SERIES); n++)
-			sum += SERIES[n] * cos(n * M_PI * position * 2.0 / TAPS);
-		m_kernel[i] = s16(std::lround(sum * 2048.0 / 1226.0));
+		s16 *const row = &m_kernel[phase * TAPS];
+		s32 rest = UNITY;
+		for (unsigned tap = 0; tap < TAPS; tap++)
+		{
+			const double position = double(phase) / PHASES + tap - TAPS / 2.0;
+			double sum = 0.0;
+			for (unsigned n = 0; n < std::size(SERIES); n++)
+				sum += SERIES[n] * cos(n * M_PI * position * 2.0 / TAPS);
+			row[tap] = s16(std::lround(sum * UNITY / TAPS));
+			rest -= row[tap];
+		}
+		*std::max_element(row, row + TAPS) += rest;
 	}
 
 	m_stream = stream_alloc(0, VOICES, clock() / 1024);
@@ -56,7 +62,6 @@ void mb87726_device::device_start()
 	save_item(STRUCT_MEMBER(m_voice, level));
 	save_item(STRUCT_MEMBER(m_voice, looped));
 	save_item(STRUCT_MEMBER(m_voice, active));
-	save_item(NAME(m_divider));
 }
 
 void mb87726_device::device_reset()
@@ -194,11 +199,9 @@ void mb87726_device::sound_stream_update(sound_stream &stream)
 {
 	for (int sample = 0; sample < stream.samples(); sample++)
 	{
-		const bool step = !(m_divider++ & 1);
 		for (unsigned number = 0; number < VOICES; number++)
 		{
-			if (step)
-				step_level(number);
+			step_level(number);
 			if (m_voice[number].active)
 				stream.put_int(number, sample, update_voice(number), 0x80000);
 		}

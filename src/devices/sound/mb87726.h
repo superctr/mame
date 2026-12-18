@@ -52,7 +52,6 @@ private:
 
 	u16 m_register[VOICES * REGISTERS];
 	voice m_voice[VOICES];
-	u8 m_divider;
 
 	u32 bank(unsigned number) const;
 	u32 start(unsigned number) const;
