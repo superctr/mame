@@ -9,7 +9,7 @@
     Used in: Korg M1, M1R, M3R, 01/W, 01R/W, 03R/W
 
     TODO:
-    - product rounding is assumed
+    - products round to nearest; a tie is assumed to go up
     - control register: bit 0 is assumed to silence the outputs
 
 ***************************************************************************/
@@ -157,10 +157,10 @@ void mb87405_device::run(const s32 (&bus)[CHANNELS])
 				m_sign = negative;
 		}
 
-		s32 coefficient = BIT(word, 26) ? m_cr : s32(BIT(word, 16, 9));
+		const s32 coefficient = BIT(word, 26) ? m_cr : s32(BIT(word, 16, 9));
+		s64 product = (s64(operand) * coefficient + 0x100) >> 9;
 		if (BIT(word, 25))
-			coefficient = -coefficient;
-		const s64 product = (s64(operand) * coefficient) >> 9;
+			product = -product;
 
 		if (BIT(h, 1))
 			m_sum = (m_phase[h & 1] + a) & 0xfffff;
