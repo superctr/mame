@@ -655,6 +655,19 @@ if SOUNDS["L4003"] then
 end
 
 ---------------------------------------------------
+-- Fujitsu MB87402 (Korg TG I / TG II)
+--@src/devices/sound/mb87402.h,SOUNDS["MB87402"] = true
+---------------------------------------------------
+
+if SOUNDS["MB87402"] then
+	files {
+		MAME_DIR .. "src/devices/sound/mb87402.cpp",
+		MAME_DIR .. "src/devices/sound/mb87402.h",
+	}
+end
+
+
+---------------------------------------------------
 -- L7A1045 L6028 DSP-A
 --@src/devices/sound/l7a1045_l6028_dsp_a.h,SOUNDS["L7A1045"] = true
 ---------------------------------------------------
