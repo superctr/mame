@@ -33,6 +33,7 @@ private:
 	static constexpr unsigned VOICES = 16;
 	static constexpr unsigned BUSES = 4;
 	static constexpr unsigned PASSES = 2;
+	static constexpr unsigned LATE_VOICES = 6;
 
 	struct ramp
 	{
@@ -54,7 +55,7 @@ private:
 	u16 m_pan[VOICES];
 	s32 m_x1[VOICES][PASSES];
 	s32 m_y1[VOICES][PASSES];
-	s32 m_late;
+	s32 m_late[2];
 	u8 m_divider;
 
 	s32 filter(unsigned voice, s32 input);

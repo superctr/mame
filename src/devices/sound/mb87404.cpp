@@ -19,7 +19,6 @@
 #include "mb87404.h"
 
 #include <algorithm>
-#include <utility>
 
 DEFINE_DEVICE_TYPE(MB87404, mb87404_device, "mb87404", "Fujitsu MB87404 Digital Filter")
 
@@ -29,7 +28,7 @@ mb87404_device::mb87404_device(const machine_config &mconfig, const char *tag, d
 	, m_table_rom(*this, finder_base::DUMMY_TAG)
 	, m_stream(nullptr)
 	, m_osel(true)
-	, m_late(0)
+	, m_late{ 0, 0 }
 	, m_divider(0)
 {
 }
@@ -142,7 +141,8 @@ void mb87404_device::sound_stream_update(sound_stream &stream)
 			}
 		}
 
-		s32 bus[BUSES] = { 0, 0, 0, 0 };
+		s32 bus[BUSES] = { m_late[0], 0, m_late[1], 0 };
+		m_late[0] = m_late[1] = 0;
 		for (unsigned voice = 0; voice < VOICES; voice++)
 		{
 			const s32 input = s32(stream.get(voice, sample) * 32768.0F) << 4;
@@ -155,15 +155,13 @@ void mb87404_device::sound_stream_update(sound_stream &stream)
 			}
 
 			const u16 pan = m_pan[voice];
-			bus[0] += (output * BIT(pan, 0, 6)) >> 6;
+			(voice < LATE_VOICES ? m_late[0] : bus[0]) += (output * BIT(pan, 0, 6)) >> 6;
 			bus[1] += (output * BIT(pan, 6, 6)) >> 6;
 			if (BIT(pan, 12))
-				bus[2] += output;
+				m_late[1] += output;
 			if (BIT(pan, 13))
 				bus[3] += output;
 		}
-
-		std::swap(bus[2], m_late);
 
 		if (m_osel)
 			for (unsigned i = 0; i < BUSES; i++)
