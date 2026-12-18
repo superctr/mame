@@ -11,7 +11,7 @@
     TODO:
     - LFO waveforms are assumed
     - product rounding is assumed
-    - control register
+    - control register: bit 0 is assumed to silence the outputs
 
 ***************************************************************************/
 
@@ -226,7 +226,7 @@ void mb87405_device::sound_stream_update(sound_stream &stream)
 
 		for (unsigned i = 0; i < CHANNELS; i++)
 		{
-			const s32 value = m_dac[3 - i];
+			const s32 value = BIT(m_control, 0) ? 0 : m_dac[3 - i];
 			const s32 magnitude = value < 0 ? ~value : value;
 			const unsigned shift = magnitude < 0x20000 ? 2 : magnitude < 0x40000 ? 3 : 4;
 			stream.put_int(i, sample, (value >> shift) << shift, 524288);
