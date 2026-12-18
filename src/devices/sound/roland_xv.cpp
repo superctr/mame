@@ -2701,7 +2701,7 @@ u32 roland_ssc_device::read(offs_t offset, u32 mem_mask)
 	if (off < 0xb400)
 		return m_space[SPACE_RECORDS + ((off - 0xb000) >> 2)];
 	if (off >= 0xc000 && off < 0xc800)
-		return space_r((off - 0xc000) >> 2);
+		return space_r(ring_index((off - 0xc000) >> 2));
 	if (off >= 0xd200 && off < 0xd500)
 		return space_r(IBUS_MIX + ((off - 0xd200) >> 2));
 	if (off >= 0x10000 && off < 0x14000)
@@ -2743,7 +2743,7 @@ void roland_ssc_device::write(offs_t offset, u32 data, u32 mem_mask)
 	if (off < 0xb400)
 		return space_w(SPACE_RECORDS + ((off - 0xb000) >> 2), data);
 	if (off >= 0xc000 && off < 0xc800)
-		return space_w((off - 0xc000) >> 2, data);
+		return space_w(ring_index((off - 0xc000) >> 2), data);
 	if (off >= 0xd200 && off < 0xd500)
 		return space_w(IBUS_MIX + ((off - 0xd200) >> 2), data);
 	if (off >= 0x10000 && off < 0x14000)
