@@ -220,6 +220,8 @@ void sh2a_device::execute_run()
 			m_sh2_state->pc += 2;
 
 		execute_a(op);
+		if (op == 0xaffe && !m_slot && m_cache32.read_word(m_sh2_state->pc >= 0x40000000 ? m_sh2_state->pc : m_sh2_state->pc & m_am) == 0x0009)
+			m_sh2_state->icount = 0;
 
 		if (m_test_irq && !m_sh2_state->m_delay)
 		{
