@@ -49,9 +49,11 @@ void mb87404_device::device_start()
 	std::fill(std::begin(m_cutoff), std::end(m_cutoff), ramp{ });
 	std::fill(std::begin(m_pan), std::end(m_pan), 0);
 
+	save_item(STRUCT_MEMBER(m_amplitude, next_rate));
 	save_item(STRUCT_MEMBER(m_amplitude, rate));
 	save_item(STRUCT_MEMBER(m_amplitude, target));
 	save_item(STRUCT_MEMBER(m_amplitude, level));
+	save_item(STRUCT_MEMBER(m_cutoff, next_rate));
 	save_item(STRUCT_MEMBER(m_cutoff, rate));
 	save_item(STRUCT_MEMBER(m_cutoff, target));
 	save_item(STRUCT_MEMBER(m_cutoff, level));
@@ -96,9 +98,9 @@ void mb87404_device::write(offs_t offset, u8 data)
 	u16 *reg = nullptr;
 	switch (BIT(offset, 5, 3))
 	{
-	case 0: reg = &m_amplitude[voice].rate; break;
+	case 0: reg = &m_amplitude[voice].next_rate; break;
 	case 1: reg = &m_amplitude[voice].target; break;
-	case 2: reg = &m_cutoff[voice].rate; break;
+	case 2: reg = &m_cutoff[voice].next_rate; break;
 	case 3: reg = &m_cutoff[voice].target; break;
 	case 4: reg = &m_pan[voice]; break;
 	default:
@@ -107,6 +109,10 @@ void mb87404_device::write(offs_t offset, u8 data)
 	}
 
 	*reg = m_latch | (data << 8);
+	if (reg == &m_amplitude[voice].target)
+		m_amplitude[voice].rate = m_amplitude[voice].next_rate;
+	else if (reg == &m_cutoff[voice].target)
+		m_cutoff[voice].rate = m_cutoff[voice].next_rate;
 }
 
 void mb87404_device::ramp::step()

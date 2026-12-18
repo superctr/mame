@@ -38,6 +38,7 @@ private:
 
 	struct ramp
 	{
+		u16 next_rate;
 		u16 rate;
 		u16 target;
 		s32 level;
