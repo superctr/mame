@@ -79,6 +79,7 @@ protected:
 	uint32_t TMP;
 	bool irq_requested;
 	bool m_long_index;
+	bool m_odd_word_read_mirrors;
 
 	virtual void do_exec_full() = 0;
 	virtual void do_exec_partial() = 0;

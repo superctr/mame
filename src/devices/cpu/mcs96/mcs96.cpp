@@ -20,7 +20,8 @@ mcs96_device::mcs96_device(const machine_config &mconfig, device_type type, cons
 	opcodes_config("opcodes", ENDIANNESS_LITTLE, data_width, 16),
 	program(nullptr), regs(nullptr), register_file(*this, "register_file"),
 	icount(0), bcount(0), inst_state(0), cycles_scaling(0), pending_irq(0),
-	PC(0), PPC(0), PSW(0), OP1(0), OP2(0), OP3(0), OPI(0), TMP(0), irq_requested(false), m_long_index(false)
+	PC(0), PPC(0), PSW(0), OP1(0), OP2(0), OP3(0), OPI(0), TMP(0), irq_requested(false), m_long_index(false),
+	m_odd_word_read_mirrors(false)
 {
 }
 
@@ -253,6 +254,11 @@ u8 mcs96_device::any_r8(u16 adr)
 
 u16 mcs96_device::any_r16(u16 adr)
 {
+	if (m_odd_word_read_mirrors && (adr & 1) && adr >= 0x100)
+	{
+		const u8 data = program->read_byte(adr);
+		return data | (data << 8);
+	}
 	adr &= 0xfffe;
 	if (adr < 0x100)
 		return regs->read_word(adr);

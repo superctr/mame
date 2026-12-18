@@ -40,6 +40,7 @@ i8x9x_device::i8x9x_device(const machine_config &mconfig, device_type type, cons
 	txd_serial(1), txd_pin(1), rxd_pin(1),
 	rx_active(false), rx_bit(0), rx_shift(0)
 {
+	m_odd_word_read_mirrors = true;
 	for (auto &hso : hso_info)
 	{
 		hso.command = 0;
