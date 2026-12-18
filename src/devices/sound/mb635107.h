@@ -13,7 +13,7 @@
 class mb635107_device : public device_t, public device_sound_interface
 {
 public:
-	static constexpr feature_type unemulated_features() { return feature::SOUND; }
+	static constexpr feature_type imperfect_features() { return feature::SOUND; }
 
 	mb635107_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
 
@@ -26,6 +26,11 @@ protected:
 
 private:
 	static constexpr unsigned VOICES = 32;
+	static constexpr unsigned SHAPES = 64;
+	static constexpr double SCALE = 0.72;
+	static constexpr double LEVEL = 0.237;
+
+	static const double CYCLES[SHAPES];
 
 	sound_stream *m_stream;
 	u8 m_shape[VOICES];
