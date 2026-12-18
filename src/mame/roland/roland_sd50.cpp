@@ -15,8 +15,10 @@
                        +4 bit 1 the ENTER switch (low when pressed)
 
     Wave ROM 0 is at 64 MB in the tone generator's wave space (bank 2),
-    where the application looks for it by its identity.  It also reads a
-    header at 0, taken to be wave ROM 1's, which is not dumped.
+    where the application looks for it by its identity.  GS mode takes its
+    waves from the ROM at 96 MB (bank 3), taken to be wave ROM 1, which is
+    not dumped.  The application also reads a header at 0, which is unused
+    by every tone tried.
 
     The other switches and the VALUE dial are on a panel board that talks
     to SCIF1 in four-byte packets: 91/90 row column for a key of the 4 x 4
@@ -118,8 +120,8 @@ void sd50_state::map(address_map &map)
 void sd50_state::wave_map(address_map &map)
 {
 	map.unmap_value_high();
-	map(0x0000000, 0x0ffffff).rom().region("waverom", 0);
-	map(0x4000000, 0x4ffffff).rom().region("waverom", 0x2000000);
+	map(0x4000000, 0x4ffffff).rom().region("waverom", 0);
+	map(0x6000000, 0x6ffffff).rom().region("waverom", 0x2000000);
 }
 
 u32 sd50_state::port_r(offs_t offset)
@@ -276,8 +278,8 @@ ROM_START( sd50 )
 	ROM_LOAD( "sd50_v104.bin", 0x000000, 0x4e3898, CRC(1602cc1a) SHA1(d4c49f1aeeddf78345a5e324dbea5e53a2c8511b) )
 
 	ROM_REGION16_LE( 0x4000000, "waverom", ROMREGION_ERASEFF )
-	ROM_LOAD( "sd50_wave1.bin", 0x0000000, 0x2000000, NO_DUMP )
-	ROM_LOAD( "sd50_wave.bin",  0x2000000, 0x2000000, CRC(df07240f) SHA1(b74884d0941ac229bccaa18f74654401bc149f93) )
+	ROM_LOAD( "sd50_wave.bin",  0x0000000, 0x2000000, CRC(df07240f) SHA1(b74884d0941ac229bccaa18f74654401bc149f93) )
+	ROM_LOAD( "sd50_wave1.bin", 0x2000000, 0x2000000, NO_DUMP )
 ROM_END
 
 } // anonymous namespace
