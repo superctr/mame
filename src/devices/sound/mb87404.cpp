@@ -10,7 +10,7 @@
     Used in: Korg M1 (two in series), M1R, M3R
 
     TODO:
-    - passes per voice, ramp speed, widths and rounding are assumed
+    - cutoff ramp speed, widths and rounding are assumed
     - reads return a busy status
 
 ***************************************************************************/
@@ -29,7 +29,7 @@ mb87404_device::mb87404_device(const machine_config &mconfig, const char *tag, d
 	, m_stream(nullptr)
 	, m_osel(true)
 	, m_late{ 0, 0 }
-	, m_divider(0)
+	, m_latch(0)
 {
 }
 
@@ -59,7 +59,7 @@ void mb87404_device::device_start()
 	save_item(NAME(m_x1));
 	save_item(NAME(m_y1));
 	save_item(NAME(m_late));
-	save_item(NAME(m_divider));
+	save_item(NAME(m_latch));
 }
 
 void mb87404_device::device_reset()
@@ -84,6 +84,12 @@ u8 mb87404_device::read(offs_t offset)
 
 void mb87404_device::write(offs_t offset, u8 data)
 {
+	if (!BIT(offset, 0))
+	{
+		m_latch = data;
+		return;
+	}
+
 	m_stream->update();
 
 	const unsigned voice = BIT(offset, 1, 4);
@@ -100,16 +106,13 @@ void mb87404_device::write(offs_t offset, u8 data)
 		return;
 	}
 
-	if (BIT(offset, 0))
-		*reg = (*reg & 0x00ff) | (data << 8);
-	else
-		*reg = (*reg & 0xff00) | data;
+	*reg = m_latch | (data << 8);
 }
 
-void mb87404_device::ramp::step()
+void mb87404_device::ramp::step(unsigned fraction)
 {
 	const s32 delta = s16(rate);
-	const s32 limit = target & 0x1fff;
+	const s32 limit = (target & 0x1fff) << fraction;
 	level += delta;
 	if ((delta > 0 && level > limit) || (delta < 0 && level < limit))
 		level = limit;
@@ -132,13 +135,10 @@ void mb87404_device::sound_stream_update(sound_stream &stream)
 {
 	for (int sample = 0; sample < stream.samples(); sample++)
 	{
-		if (!(m_divider++ & 3))
+		for (unsigned voice = 0; voice < VOICES; voice++)
 		{
-			for (unsigned voice = 0; voice < VOICES; voice++)
-			{
-				m_amplitude[voice].step();
-				m_cutoff[voice].step();
-			}
+			m_amplitude[voice].step(AMPLITUDE_FRACTION);
+			m_cutoff[voice].step(0);
 		}
 
 		s32 bus[BUSES] = { m_late[0], 0, m_late[1], 0 };
@@ -146,7 +146,7 @@ void mb87404_device::sound_stream_update(sound_stream &stream)
 		for (unsigned voice = 0; voice < VOICES; voice++)
 		{
 			const s32 input = s32(stream.get(voice, sample) * 32768.0F) << 4;
-			const s32 output = s32((s64(filter(voice, input)) * m_amplitude[voice].level) >> 13);
+			const s32 output = s32((s64(filter(voice, input)) * m_amplitude[voice].level) >> (13 + AMPLITUDE_FRACTION));
 
 			if (!m_osel)
 			{

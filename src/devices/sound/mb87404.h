@@ -34,6 +34,7 @@ private:
 	static constexpr unsigned BUSES = 4;
 	static constexpr unsigned PASSES = 2;
 	static constexpr unsigned LATE_VOICES = 6;
+	static constexpr unsigned AMPLITUDE_FRACTION = 2;
 
 	struct ramp
 	{
@@ -41,7 +42,7 @@ private:
 		u16 target;
 		s32 level;
 
-		void step();
+		void step(unsigned fraction);
 	};
 
 	required_region_ptr<u8> m_table_rom;
@@ -56,7 +57,7 @@ private:
 	s32 m_x1[VOICES][PASSES];
 	s32 m_y1[VOICES][PASSES];
 	s32 m_late[2];
-	u8 m_divider;
+	u8 m_latch;
 
 	s32 filter(unsigned voice, s32 input);
 };
