@@ -61,6 +61,9 @@ void sh2a_device::device_start()
 
 	m_ns = m_drcuml->cache_alloc_near<near_state>();
 	*m_ns = near_state();
+	const char *drc = getenv("SH2A_DRC");
+	if (drc && !atoi(drc))
+		m_isdrc = false;
 	m_stats = m_isdrc && getenv("SH2A_DRC_STATS");
 	const char *verify = getenv("SH2A_DRC_VERIFY");
 	m_verify = m_isdrc && verify;
