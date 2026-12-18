@@ -2,7 +2,7 @@
 // copyright-holders:superctr
 /***************************************************************************
 
-    Korg output mute
+    Korg output mute and coupling
 
     A series JFET (2SK433, 2SK381) for each of four outputs, all gates
     driven through diodes from one RC network
@@ -10,7 +10,6 @@
 
     TODO:
     - JFET parameters are typical values
-    - polarity of the signal at the switch
 
 ***************************************************************************/
 
@@ -29,6 +28,7 @@ korg_mute_device::korg_mute_device(const machine_config &mconfig, const char *ta
 	, m_low(-12.0)
 	, m_high(5.0)
 	, m_scale(1.0)
+	, m_coupling{ 1.0, 1.0 }
 	, m_gate(0.0)
 	, m_mute(1)
 {
@@ -38,8 +38,11 @@ void korg_mute_device::device_start()
 {
 	m_stream = stream_alloc(CHANNELS, CHANNELS, SAMPLE_RATE_OUTPUT_ADAPTIVE);
 	m_gate = m_low;
+	for (auto &stage : m_charge)
+		std::fill(std::begin(stage), std::end(stage), 0.0);
 
 	save_item(NAME(m_gate));
+	save_item(NAME(m_charge));
 	save_item(NAME(m_mute));
 }
 
@@ -80,11 +83,19 @@ void korg_mute_device::sound_stream_update(sound_stream &stream)
 
 	const double target = m_mute ? m_low : m_high;
 	const double decay = exp(-1.0 / (m_time_constant * stream.sample_rate()));
+	const double in = 1.0 - exp(-1.0 / (m_coupling[0] * stream.sample_rate()));
+	const double out = 1.0 - exp(-1.0 / (m_coupling[1] * stream.sample_rate()));
 
 	for (int sample = 0; sample < stream.samples(); sample++)
 	{
 		m_gate = target + (m_gate - target) * decay;
 		for (unsigned channel = 0; channel < CHANNELS; channel++)
-			stream.put(channel, sample, pass(stream.get(channel, sample) * m_scale, m_gate + THRESHOLD) / m_scale);
+		{
+			const double input = stream.get(channel, sample) * m_scale - m_charge[0][channel];
+			m_charge[0][channel] += input * in;
+			const double output = pass(input, m_gate + THRESHOLD) - m_charge[1][channel];
+			m_charge[1][channel] += output * out;
+			stream.put(channel, sample, -output / m_scale);
+		}
 	}
 }

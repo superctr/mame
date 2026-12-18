@@ -613,6 +613,7 @@ void korgm1_state::korgm1(machine_config &config)
 
 	KORG_MUTE(config, m_mute);
 	m_mute->set_circuit(RES_K(470), CAP_U(0.047), -12.0, 5.0, 3.0);
+	m_mute->set_coupling(RES_2_PARALLEL(RES_K(100), RES_K(10)), CAP_U(10), RES_2_PARALLEL(RES_K(100), RES_K(11)), CAP_U(10));
 	m_mute->add_route(0, "speaker", 1.0, 0);
 	m_mute->add_route(1, "speaker", 1.0, 1);
 	m_mute->add_route(2, "aux", 1.0, 0);

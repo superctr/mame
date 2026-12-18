@@ -19,6 +19,13 @@ public:
 		m_scale = scale;
 	}
 
+	// the coupling capacitors before and after the switch, each with the resistance it works into
+	void set_coupling(double resistance_in, double capacitance_in, double resistance_out, double capacitance_out)
+	{
+		m_coupling[0] = resistance_in * capacitance_in;
+		m_coupling[1] = resistance_out * capacitance_out;
+	}
+
 	void mute_w(int state);
 
 protected:
@@ -37,8 +44,10 @@ private:
 	double m_low;
 	double m_high;
 	double m_scale;
+	double m_coupling[2];
 
 	double m_gate;
+	double m_charge[2][CHANNELS];
 	u8 m_mute;
 };
 
