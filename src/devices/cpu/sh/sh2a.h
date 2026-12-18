@@ -128,6 +128,7 @@ private:
 
 	enum { V_OFF, V_INTERP, V_DRC };
 	bool m_verify;
+	attotime m_vfrom;
 	int m_vmode;
 	bool m_vpending;
 	vstate m_vstart;

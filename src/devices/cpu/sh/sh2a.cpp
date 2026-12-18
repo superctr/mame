@@ -62,7 +62,9 @@ void sh2a_device::device_start()
 	m_ns = m_drcuml->cache_alloc_near<near_state>();
 	*m_ns = near_state();
 	m_stats = m_isdrc && getenv("SH2A_DRC_STATS");
-	m_verify = m_isdrc && getenv("SH2A_DRC_VERIFY");
+	const char *verify = getenv("SH2A_DRC_VERIFY");
+	m_verify = m_isdrc && verify;
+	m_vfrom = attotime::from_double(verify ? atof(verify) : 0);
 
 	m_bank = std::make_unique<bank[]>(m_banks);
 	std::fill_n(m_bank.get(), m_banks, bank());
@@ -1963,6 +1965,8 @@ void sh2a_device::vstep()
 void sh2a_device::drc_verify_start(const void *param)
 {
 	verify_check();
+	if (machine().time() < m_vfrom)
+		return;
 
 	m_vreads_d.clear();
 	m_vwrites_d.clear();
