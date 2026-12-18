@@ -4,13 +4,12 @@
 
     Fujitsu MB87727 (Korg DF88) digital filter and amplifier
 
-    32 voices, lowpass filter at twice the sample rate, linear ramps for
+    32 voices, treble emphasis, four-pole lowpass filter, linear ramps for
     the filter coefficient and amplitude, pan to 4 buses
     Used in: Korg 01/W, 01R/W, 03R/W
 
     TODO:
-    - emphasis, the high byte of the send register
-    - ramp speed, widths, rounding and output shift are assumed
+    - widths, rounding and output shift are assumed
     - serial output, filter modes
 
 ***************************************************************************/
@@ -27,7 +26,6 @@ mb87727_device::mb87727_device(const machine_config &mconfig, const char *tag, d
 	, device_sound_interface(mconfig, *this)
 	, m_stream(nullptr)
 	, m_late{ 0, 0 }
-	, m_divider(0)
 {
 }
 
@@ -43,14 +41,16 @@ void mb87727_device::device_start()
 	save_item(NAME(m_register));
 	save_item(NAME(m_amplitude));
 	save_item(NAME(m_pole));
+	save_item(NAME(m_input));
 	save_item(NAME(m_state));
 	save_item(NAME(m_late));
-	save_item(NAME(m_divider));
 }
 
 void mb87727_device::device_reset()
 {
 	m_stream->update();
+	for (auto &input : m_input)
+		std::fill(std::begin(input), std::end(input), 0);
 	for (auto &state : m_state)
 		std::fill(std::begin(state), std::end(state), 0);
 }
@@ -80,6 +80,17 @@ void mb87727_device::step(s32 &level, u16 rate, u16 target)
 		level = limit;
 }
 
+s32 mb87727_device::emphasis(unsigned voice, s32 input)
+{
+	const s32 depth = m_register[EMPHASIS_SEND][voice] >> 8;
+	const s32 middle = m_input[voice][0];
+	const s32 output = middle - s32((s64(2 * middle - input - m_input[voice][1]) * depth) >> 8);
+
+	m_input[voice][1] = middle;
+	m_input[voice][0] = input;
+	return output;
+}
+
 s32 mb87727_device::filter(unsigned voice, s32 input)
 {
 	const s32 pole = m_pole[voice];
@@ -95,23 +106,16 @@ void mb87727_device::sound_stream_update(sound_stream &stream)
 {
 	for (int sample = 0; sample < stream.samples(); sample++)
 	{
-		const bool ramp = !(m_divider++ & 1);
 		s32 bus[BUSES] = { m_late[0], 0, m_late[1], 0 };
 		m_late[0] = m_late[1] = 0;
 
 		for (unsigned voice = 0; voice < VOICES; voice++)
 		{
-			if (ramp)
-			{
-				step(m_amplitude[voice], m_register[AMPLITUDE_RATE][voice], m_register[AMPLITUDE_TARGET][voice]);
-				step(m_pole[voice], m_register[POLE_RATE][voice], m_register[POLE_TARGET][voice]);
-			}
+			step(m_amplitude[voice], m_register[AMPLITUDE_RATE][voice], m_register[AMPLITUDE_TARGET][voice]);
+			step(m_pole[voice], m_register[POLE_RATE][voice], m_register[POLE_TARGET][voice]);
 
-			const s32 input = s32(stream.get(voice, sample) * 524288.0F) * 16;
-			s32 output = 0;
-			for (unsigned frame = 0; frame < FRAMES; frame++)
-				output = filter(voice, input);
-			output = (s64(output) * m_amplitude[voice]) >> 19;
+			const s32 input = emphasis(voice, s32(stream.get(voice, sample) * 524288.0F) * 16);
+			const s32 output = (s64(filter(voice, input)) * m_amplitude[voice]) >> 19;
 
 			const u16 pan = m_register[PAN][voice];
 			const u16 send = m_register[EMPHASIS_SEND][voice];
