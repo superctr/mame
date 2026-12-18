@@ -19,6 +19,8 @@ Notes:
 **************************************************************************************************/
 
 #include "emu.h"
+
+#include "korg_mute.h"
 #include "bus/generic/carts.h"
 #include "bus/generic/slot.h"
 #include "bus/midi/midi.h"
@@ -26,6 +28,7 @@ Notes:
 #include "machine/adc0808.h"
 #include "machine/cxd1095.h"
 #include "machine/nvram.h"
+#include "machine/rescap.h"
 #include "sound/mb87402.h"
 #include "sound/mb87404.h"
 #include "sound/mb87405.h"
@@ -53,6 +56,7 @@ public:
 		, m_tg(*this, "tg")
 		, m_vdf(*this, "vdf%u", 1U)
 		, m_mde(*this, "mde")
+		, m_mute(*this, "mute")
 		, m_card(*this, "card")
 		, m_card_nvram(*this, "cardram")
 		, m_card_rom(*this, "beecard")
@@ -106,6 +110,7 @@ private:
 	required_device<mb87402_device> m_tg;
 	required_device_array<mb87404_device, 2> m_vdf;
 	required_device<mb87405_device> m_mde;
+	required_device<korg_mute_device> m_mute;
 	required_device<generic_slot_device> m_card;
 	required_device<nvram_device> m_card_nvram;
 	optional_region_ptr<u8> m_card_rom;
@@ -246,7 +251,7 @@ void korgm1_state::card_w(offs_t offset, u8 data)
 
 void korgm1_state::mute_w(u8 data)
 {
-	m_mde->set_output_gain(ALL_OUTPUTS, BIT(data, 0) ? 0.0 : 1.0);
+	m_mute->mute_w(BIT(data, 0));
 }
 
 void korgm1_state::korgm1_map(address_map &map)
@@ -603,10 +608,15 @@ void korgm1_state::korgm1(machine_config &config)
 	m_vdf[1]->set_osel(1);
 
 	MB87405(config, m_mde, 32_MHz_XTAL);
-	m_mde->add_route(0, "speaker", 1.0, 0);
-	m_mde->add_route(1, "speaker", 1.0, 1);
-	m_mde->add_route(2, "aux", 1.0, 0);
-	m_mde->add_route(3, "aux", 1.0, 1);
+	for (unsigned i = 0; i < 4; i++)
+		m_mde->add_route(i, m_mute, 1.0, i);
+
+	KORG_MUTE(config, m_mute);
+	m_mute->set_circuit(RES_K(470), CAP_U(0.047), -12.0, 5.0, 3.0);
+	m_mute->add_route(0, "speaker", 1.0, 0);
+	m_mute->add_route(1, "speaker", 1.0, 1);
+	m_mute->add_route(2, "aux", 1.0, 0);
+	m_mute->add_route(3, "aux", 1.0, 1);
 
 	for (unsigned i = 0; i < 16; i++)
 	{

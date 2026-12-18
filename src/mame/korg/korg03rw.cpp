@@ -32,9 +32,12 @@ TODO:
 
 #include "emu.h"
 
+#include "korg_mute.h"
+
 #include "bus/midi/midi.h"
 #include "cpu/nec/v25.h"
 #include "machine/nvram.h"
+#include "machine/rescap.h"
 #include "sound/mb87405.h"
 #include "sound/mb87726.h"
 #include "sound/mb87727.h"
@@ -101,6 +104,7 @@ public:
 		, m_tg(*this, "tg")
 		, m_df(*this, "df")
 		, m_mde(*this, "mde")
+		, m_mute(*this, "mute")
 		, m_pcm(*this, "pcm")
 		, m_dots(*this, "dot%u", 1U)
 		, m_lamp_port(0xff)
@@ -120,6 +124,7 @@ private:
 	required_device<mb87726_device> m_tg;
 	required_device<mb87727_device> m_df;
 	required_device<mb87405_device> m_mde;
+	required_device<korg_mute_device> m_mute;
 	required_region_ptr<u8> m_pcm;
 	output_finder<16> m_dots;
 
@@ -247,7 +252,7 @@ void korg03rw_state::lamps_w(u8 data)
 void korg03rw_state::p1_w(u8 data)
 {
 	m_p1 = data;
-	m_mde->set_output_gain(ALL_OUTPUTS, BIT(data, 6) ? 1.0 : 0.0);
+	m_mute->mute_w(BIT(~data, 6));
 }
 
 u8 korg03rw_state::keys_r()
@@ -404,10 +409,15 @@ void korg03rw_state::korg03rw(machine_config &config)
 	MB87727(config, m_df, 32_MHz_XTAL);
 
 	MB87405(config, m_mde, 32_MHz_XTAL);
-	m_mde->add_route(0, "speaker", 1.0, 0);
-	m_mde->add_route(1, "speaker", 1.0, 1);
-	m_mde->add_route(2, "aux", 1.0, 0);
-	m_mde->add_route(3, "aux", 1.0, 1);
+	for (unsigned i = 0; i < 4; i++)
+		m_mde->add_route(i, m_mute, 1.0, i);
+
+	KORG_MUTE(config, m_mute);
+	m_mute->set_circuit(RES_K(470), CAP_U(0.047), -12.0, 5.0, 3.6);
+	m_mute->add_route(0, "speaker", 1.0, 0);
+	m_mute->add_route(1, "speaker", 1.0, 1);
+	m_mute->add_route(2, "aux", 1.0, 0);
+	m_mute->add_route(3, "aux", 1.0, 1);
 
 	for (unsigned i = 0; i < 32; i++)
 		m_tg->add_route(i, m_df, 1.0, i);
