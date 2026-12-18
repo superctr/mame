@@ -41,6 +41,7 @@ private:
 
 	s32 m_acc;
 	s32 m_t;
+	s32 m_t_previous;
 	s32 m_memory;
 	s32 m_cr;
 	s32 m_mod;

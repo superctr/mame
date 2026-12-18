@@ -38,7 +38,7 @@ void mb87405_device::device_start()
 	std::fill(std::begin(m_out), std::end(m_out), 0);
 	std::fill(std::begin(m_dac), std::end(m_dac), 0);
 	m_control = 0;
-	m_acc = m_t = m_memory = m_cr = m_mod = 0;
+	m_acc = m_t = m_t_previous = m_memory = m_cr = m_mod = 0;
 	m_base = m_pointer = 0;
 	m_sum = 0;
 	m_sign = false;
@@ -51,6 +51,7 @@ void mb87405_device::device_start()
 	save_item(NAME(m_control));
 	save_item(NAME(m_acc));
 	save_item(NAME(m_t));
+	save_item(NAME(m_t_previous));
 	save_item(NAME(m_memory));
 	save_item(NAME(m_cr));
 	save_item(NAME(m_mod));
@@ -140,7 +141,7 @@ void mb87405_device::run(const s32 (&bus)[CHANNELS])
 			{
 			case 0: operand = m_memory; break;
 			case 1: operand = m_acc; break;
-			case 2: operand = m_t; break;
+			case 2: operand = BIT(word, 35) ? m_t_previous : m_t; break;
 			default: operand = bus[x & 3]; break;
 			}
 
@@ -180,7 +181,10 @@ void mb87405_device::run(const s32 (&bus)[CHANNELS])
 		}
 
 		if (BIT(next, 35))
+		{
+			m_t_previous = m_t;
 			m_t = m_acc;
+		}
 
 		const unsigned g = BIT(next, 36, 4);
 		if (BIT(h, 1))
