@@ -707,6 +707,19 @@ end
 
 
 ---------------------------------------------------
+-- Fujitsu MB635107 (Korg WS89)
+--@src/devices/sound/mb635107.h,SOUNDS["MB635107"] = true
+---------------------------------------------------
+
+if SOUNDS["MB635107"] then
+	files {
+		MAME_DIR .. "src/devices/sound/mb635107.cpp",
+		MAME_DIR .. "src/devices/sound/mb635107.h",
+	}
+end
+
+
+---------------------------------------------------
 -- L7A1045 L6028 DSP-A
 --@src/devices/sound/l7a1045_l6028_dsp_a.h,SOUNDS["L7A1045"] = true
 ---------------------------------------------------
