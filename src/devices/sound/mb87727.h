@@ -1,0 +1,62 @@
+// license:BSD-3-Clause
+// copyright-holders:superctr
+/***************************************************************************
+
+    Fujitsu MB87727 (Korg DF88) digital filter and amplifier
+
+***************************************************************************/
+#ifndef MAME_SOUND_MB87727_H
+#define MAME_SOUND_MB87727_H
+
+#pragma once
+
+class mb87727_device : public device_t, public device_sound_interface
+{
+public:
+	static constexpr feature_type imperfect_features() { return feature::SOUND; }
+
+	mb87727_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
+
+	u16 read(offs_t offset);
+	void write(offs_t offset, u16 data, u16 mem_mask = ~0);
+
+protected:
+	virtual void device_start() override ATTR_COLD;
+	virtual void device_reset() override ATTR_COLD;
+	virtual void device_clock_changed() override;
+	virtual void sound_stream_update(sound_stream &stream) override;
+
+private:
+	static constexpr unsigned VOICES = 32;
+	static constexpr unsigned BUSES = 4;
+	static constexpr unsigned POLES = 4;
+	static constexpr unsigned FRAMES = 2;
+
+	enum : unsigned
+	{
+		AMPLITUDE_RATE,
+		AMPLITUDE_TARGET,
+		UNKNOWN_2,
+		EMPHASIS_SEND,
+		POLE_RATE,
+		POLE_TARGET,
+		UNKNOWN_6,
+		PAN,
+		REGISTERS
+	};
+
+	sound_stream *m_stream;
+
+	u16 m_register[REGISTERS][VOICES];
+	s32 m_amplitude[VOICES];
+	s32 m_pole[VOICES];
+	s32 m_state[VOICES][POLES];
+	u8 m_divider;
+
+	static void step(s32 &level, u16 rate, u16 target);
+	s32 filter(unsigned voice, s32 input);
+};
+
+DECLARE_DEVICE_TYPE(MB87727, mb87727_device)
+
+#endif // MAME_SOUND_MB87727_H

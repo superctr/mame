@@ -1,0 +1,126 @@
+// license:BSD-3-Clause
+// copyright-holders:superctr
+/***************************************************************************
+
+    Fujitsu MB87727 (Korg DF88) digital filter and amplifier
+
+    32 voices, lowpass filter at twice the sample rate, linear ramps for
+    the filter coefficient and amplitude, pan to 4 buses
+    Used in: Korg 01/W, 01R/W, 03R/W
+
+    TODO:
+    - emphasis, the high byte of the send register
+    - ramp speed, widths, rounding and output shift are assumed
+    - serial output, filter modes
+
+***************************************************************************/
+
+#include "emu.h"
+#include "mb87727.h"
+
+#include <algorithm>
+
+DEFINE_DEVICE_TYPE(MB87727, mb87727_device, "mb87727", "Fujitsu MB87727 Digital Filter")
+
+mb87727_device::mb87727_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
+	: device_t(mconfig, MB87727, tag, owner, clock)
+	, device_sound_interface(mconfig, *this)
+	, m_stream(nullptr)
+	, m_divider(0)
+{
+}
+
+void mb87727_device::device_start()
+{
+	m_stream = stream_alloc(VOICES, BUSES, clock() / 1024);
+
+	for (auto &bank : m_register)
+		std::fill(std::begin(bank), std::end(bank), 0);
+	std::fill(std::begin(m_amplitude), std::end(m_amplitude), 0);
+	std::fill(std::begin(m_pole), std::end(m_pole), 0);
+
+	save_item(NAME(m_register));
+	save_item(NAME(m_amplitude));
+	save_item(NAME(m_pole));
+	save_item(NAME(m_state));
+	save_item(NAME(m_divider));
+}
+
+void mb87727_device::device_reset()
+{
+	m_stream->update();
+	for (auto &state : m_state)
+		std::fill(std::begin(state), std::end(state), 0);
+}
+
+void mb87727_device::device_clock_changed()
+{
+	m_stream->set_sample_rate(clock() / 1024);
+}
+
+u16 mb87727_device::read(offs_t offset)
+{
+	return m_register[BIT(offset, 5, 3)][offset & 0x1f];
+}
+
+void mb87727_device::write(offs_t offset, u16 data, u16 mem_mask)
+{
+	m_stream->update();
+	COMBINE_DATA(&m_register[BIT(offset, 5, 3)][offset & 0x1f]);
+}
+
+void mb87727_device::step(s32 &level, u16 rate, u16 target)
+{
+	const s32 delta = s16(rate);
+	const s32 limit = target & 0x7fff;
+	level += delta;
+	if ((delta > 0 && level > limit) || (delta < 0 && level < limit))
+		level = limit;
+}
+
+s32 mb87727_device::filter(unsigned voice, s32 input)
+{
+	const s32 pole = m_pole[voice];
+	for (s32 &state : m_state[voice])
+	{
+		state = (s64(0x8000 - pole) * input + s64(pole) * state) >> 15;
+		input = state;
+	}
+	return input;
+}
+
+void mb87727_device::sound_stream_update(sound_stream &stream)
+{
+	for (int sample = 0; sample < stream.samples(); sample++)
+	{
+		const bool ramp = !(m_divider++ & 1);
+		s64 bus[BUSES] = { 0, 0, 0, 0 };
+
+		for (unsigned voice = 0; voice < VOICES; voice++)
+		{
+			if (ramp)
+			{
+				step(m_amplitude[voice], m_register[AMPLITUDE_RATE][voice], m_register[AMPLITUDE_TARGET][voice]);
+				step(m_pole[voice], m_register[POLE_RATE][voice], m_register[POLE_TARGET][voice]);
+			}
+
+			const s32 input = s32(stream.get(voice, sample) * 524288.0F) * 16;
+			s32 output = 0;
+			for (unsigned frame = 0; frame < FRAMES; frame++)
+				output = filter(voice, input);
+			output = (s64(output) * m_amplitude[voice]) >> 19;
+
+			const u16 pan = m_register[PAN][voice];
+			const u16 send = m_register[EMPHASIS_SEND][voice];
+			bus[0] += (s64(output) * (pan & 0xff)) >> 8;
+			bus[1] += (s64(output) * (pan >> 8)) >> 8;
+			if (BIT(send, 1))
+				bus[2] += output;
+			if (BIT(send, 7))
+				bus[3] += output;
+		}
+
+		for (unsigned i = 0; i < BUSES; i++)
+			stream.put_int_clamp(i, sample, bus[i] >> 1, 0x80000);
+	}
+}
