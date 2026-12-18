@@ -143,7 +143,8 @@ void mb87726_device::write(offs_t offset, u16 data, u16 mem_mask)
 		const unsigned number = data & 0x1f;
 		voice &v = m_voice[number];
 		v.active = BIT(data, 7);
-		v.start = v.address = start(number);
+		v.start = start(number);
+		v.address = v.start + TAPS / 2;
 		v.fraction = 0;
 		v.looped = false;
 		return;
