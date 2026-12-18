@@ -20,7 +20,6 @@ TODO:
 - KSP is simulated, its mask ROM is not dumped
 - waveshaper table ROM is not dumped, its contents are reconstructed
 - cards, pedals, LCD contrast
-- LED names, layout
 - keyboard models (01/W, 01/WFD, 01/WPro, 01/WProX)
 
 **************************************************************************************************/
@@ -42,6 +41,8 @@ TODO:
 #include "speaker.h"
 
 #include <algorithm>
+
+#include "korg01rw.lh"
 
 
 namespace {
@@ -381,6 +382,8 @@ void korg01w_state::korg01rw(machine_config &config)
 	screen.set_palette("palette");
 
 	PALETTE(config, "palette", FUNC(korg01w_state::palette_init), 2);
+
+	config.set_default_layout(layout_korg01rw);
 
 	SPEAKER(config, "speaker", 2).front();
 	SPEAKER(config, "aux", 2).rear();
