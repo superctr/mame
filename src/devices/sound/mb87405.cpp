@@ -11,7 +11,7 @@
     TODO:
     - LFO tables are fitted to recordings
     - products round to nearest; a tie is assumed to go up
-    - control register: bit 0 is assumed to silence the outputs
+    - control register: bit 0 is assumed to hold the accumulator at zero
 
 ***************************************************************************/
 
@@ -181,6 +181,8 @@ void mb87405_device::run(const s32 (&bus)[CHANNELS])
 		case 2: m_acc = saturate(m_acc + product); break;
 		case 3: m_acc = saturate(m_t + product); break;
 		}
+		if (BIT(m_control, 0))
+			m_acc = 0;
 
 		if (BIT(next, 35))
 		{
@@ -228,7 +230,7 @@ void mb87405_device::sound_stream_update(sound_stream &stream)
 
 		for (unsigned i = 0; i < CHANNELS; i++)
 		{
-			const s32 value = BIT(m_control, 0) ? 0 : m_dac[3 - i];
+			const s32 value = m_dac[3 - i];
 			const s32 magnitude = value < 0 ? ~value : value;
 			const unsigned shift = magnitude < 0x20000 ? 2 : magnitude < 0x40000 ? 3 : 4;
 			stream.put_int(i, sample, (value >> shift) << shift, 524288);
