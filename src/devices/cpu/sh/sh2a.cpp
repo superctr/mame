@@ -121,7 +121,7 @@ u16 sh2a_device::fetch_ext()
 {
 	const u32 pc = m_sh2_state->pc;
 	m_sh2_state->pc += 2;
-	return m_decrypted_program->read_word(pc >= 0x40000000 ? pc : pc & m_am);
+	return m_cache32.read_word(pc >= 0x40000000 ? pc : pc & m_am);
 }
 
 void sh2a_device::instruction_exception(int vector, u32 pc)
@@ -208,7 +208,7 @@ void sh2a_device::execute_run()
 		m_ppc = pc;
 		debugger_instruction_hook(pc);
 
-		const u16 op = m_decrypted_program->read_word(pc >= 0x40000000 ? pc : pc & m_am);
+		const u16 op = m_cache32.read_word(pc >= 0x40000000 ? pc : pc & m_am);
 
 		m_slot = m_sh2_state->m_delay != 0;
 		if (m_slot)
