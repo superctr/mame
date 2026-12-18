@@ -26,7 +26,7 @@ mb87727_device::mb87727_device(const machine_config &mconfig, const char *tag, d
 	, device_sound_interface(mconfig, *this)
 	, m_stream(nullptr)
 	, m_address(0)
-	, m_late{ 0, 0 }
+	, m_late{ 0, 0, 0, 0 }
 {
 }
 
@@ -143,8 +143,9 @@ void mb87727_device::sound_stream_update(sound_stream &stream)
 {
 	for (int sample = 0; sample < stream.samples(); sample++)
 	{
-		s32 bus[BUSES] = { m_late[0], 0, m_late[1], 0 };
-		m_late[0] = m_late[1] = 0;
+		s32 bus[BUSES];
+		std::copy(std::begin(m_late), std::end(m_late), std::begin(bus));
+		std::fill(std::begin(m_late), std::end(m_late), 0);
 
 		for (unsigned voice = 0; voice < VOICES; voice++)
 		{
@@ -152,16 +153,13 @@ void mb87727_device::sound_stream_update(sound_stream &stream)
 			step(m_pole[voice], m_register[POLE_RATE][voice], m_pole_target[voice]);
 
 			const s32 input = emphasis(voice, s32(stream.get(voice, sample) * 524288.0F) * 16);
-			const s32 output = (s64(filter(voice, input)) * m_amplitude[voice]) >> 19;
+			const s32 output = (s64(filter(voice, input)) * m_amplitude[voice]) >> 18;
 
 			const u16 pan = m_register[PAN][voice];
 			const u16 send = m_register[EMPHASIS_SEND][voice];
-			(voice < LATE_VOICES ? m_late[0] : bus[0]) += (s64(output) * (pan & 0xff)) >> 8;
-			bus[1] += (s64(output) * (pan >> 8)) >> 8;
-			if (BIT(send, 1))
-				m_late[1] += output;
-			if (BIT(send, 7))
-				bus[3] += output;
+			const s32 gain[BUSES] = { pan & 0xff, pan >> 8, BIT(send, 1) ? 0x100 : 0, BIT(send, 7) ? 0x100 : 0 };
+			for (unsigned i = 0; i < BUSES; i++)
+				(voice < LATE_VOICES[i] ? m_late[i] : bus[i]) += (s64(output) * gain[i]) >> 8;
 		}
 
 		for (unsigned i = 0; i < BUSES; i++)

@@ -30,7 +30,7 @@ private:
 	static constexpr unsigned VOICES = 32;
 	static constexpr unsigned BUSES = 4;
 	static constexpr unsigned POLES = 4;
-	static constexpr unsigned LATE_VOICES = 8;
+	static constexpr unsigned LATE_VOICES[BUSES] = { 8, 0, 24, 16 };
 
 	enum : unsigned
 	{
@@ -55,7 +55,7 @@ private:
 	s32 m_pole[VOICES];
 	s32 m_input[VOICES][2];
 	s32 m_state[VOICES][POLES];
-	s32 m_late[2];
+	s32 m_late[BUSES];
 
 	static void step(s32 &level, u16 rate, u16 target);
 	s32 emphasis(unsigned voice, s32 input);
