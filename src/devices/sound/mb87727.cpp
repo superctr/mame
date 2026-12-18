@@ -26,6 +26,7 @@ mb87727_device::mb87727_device(const machine_config &mconfig, const char *tag, d
 	: device_t(mconfig, MB87727, tag, owner, clock)
 	, device_sound_interface(mconfig, *this)
 	, m_stream(nullptr)
+	, m_late{ 0, 0 }
 	, m_divider(0)
 {
 }
@@ -43,6 +44,7 @@ void mb87727_device::device_start()
 	save_item(NAME(m_amplitude));
 	save_item(NAME(m_pole));
 	save_item(NAME(m_state));
+	save_item(NAME(m_late));
 	save_item(NAME(m_divider));
 }
 
@@ -94,7 +96,8 @@ void mb87727_device::sound_stream_update(sound_stream &stream)
 	for (int sample = 0; sample < stream.samples(); sample++)
 	{
 		const bool ramp = !(m_divider++ & 1);
-		s64 bus[BUSES] = { 0, 0, 0, 0 };
+		s32 bus[BUSES] = { m_late[0], 0, m_late[1], 0 };
+		m_late[0] = m_late[1] = 0;
 
 		for (unsigned voice = 0; voice < VOICES; voice++)
 		{
@@ -112,10 +115,10 @@ void mb87727_device::sound_stream_update(sound_stream &stream)
 
 			const u16 pan = m_register[PAN][voice];
 			const u16 send = m_register[EMPHASIS_SEND][voice];
-			bus[0] += (s64(output) * (pan & 0xff)) >> 8;
+			(voice < LATE_VOICES ? m_late[0] : bus[0]) += (s64(output) * (pan & 0xff)) >> 8;
 			bus[1] += (s64(output) * (pan >> 8)) >> 8;
 			if (BIT(send, 1))
-				bus[2] += output;
+				m_late[1] += output;
 			if (BIT(send, 7))
 				bus[3] += output;
 		}
