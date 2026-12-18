@@ -36,11 +36,15 @@ void mb87727_device::device_start()
 
 	for (auto &bank : m_register)
 		std::fill(std::begin(bank), std::end(bank), 0);
+	std::fill(std::begin(m_amplitude_target), std::end(m_amplitude_target), 0);
+	std::fill(std::begin(m_pole_target), std::end(m_pole_target), 0);
 	std::fill(std::begin(m_amplitude), std::end(m_amplitude), 0);
 	std::fill(std::begin(m_pole), std::end(m_pole), 0);
 
 	save_item(NAME(m_register));
 	save_item(NAME(m_address));
+	save_item(NAME(m_amplitude_target));
+	save_item(NAME(m_pole_target));
 	save_item(NAME(m_amplitude));
 	save_item(NAME(m_pole));
 	save_item(NAME(m_input));
@@ -92,7 +96,16 @@ void mb87727_device::write(offs_t offset, u16 data, u16 mem_mask)
 	}
 
 	m_stream->update();
-	COMBINE_DATA(&m_register[BIT(offset, 5, 3)][offset & 0x1f]);
+	const unsigned bank = BIT(offset, 5, 3);
+	const unsigned voice = offset & 0x1f;
+	COMBINE_DATA(&m_register[bank][voice]);
+	if (!ACCESSING_BITS_0_7)
+		return;
+
+	if (bank == AMPLITUDE_RATE)
+		m_amplitude_target[voice] = m_register[AMPLITUDE_TARGET][voice];
+	else if (bank == POLE_RATE)
+		m_pole_target[voice] = m_register[POLE_TARGET][voice];
 }
 
 void mb87727_device::step(s32 &level, u16 rate, u16 target)
@@ -135,8 +148,8 @@ void mb87727_device::sound_stream_update(sound_stream &stream)
 
 		for (unsigned voice = 0; voice < VOICES; voice++)
 		{
-			step(m_amplitude[voice], m_register[AMPLITUDE_RATE][voice], m_register[AMPLITUDE_TARGET][voice]);
-			step(m_pole[voice], m_register[POLE_RATE][voice], m_register[POLE_TARGET][voice]);
+			step(m_amplitude[voice], m_register[AMPLITUDE_RATE][voice], m_amplitude_target[voice]);
+			step(m_pole[voice], m_register[POLE_RATE][voice], m_pole_target[voice]);
 
 			const s32 input = emphasis(voice, s32(stream.get(voice, sample) * 524288.0F) * 16);
 			const s32 output = (s64(filter(voice, input)) * m_amplitude[voice]) >> 19;

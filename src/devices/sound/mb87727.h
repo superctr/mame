@@ -49,6 +49,8 @@ private:
 
 	u16 m_register[REGISTERS][VOICES];
 	u16 m_address;
+	u16 m_amplitude_target[VOICES];
+	u16 m_pole_target[VOICES];
 	s32 m_amplitude[VOICES];
 	s32 m_pole[VOICES];
 	s32 m_input[VOICES][2];
