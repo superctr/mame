@@ -9,6 +9,7 @@
     Used in: Korg M1, M1R, M3R, 01/W, 01R/W, 03R/W
 
     TODO:
+    - LFO tables are fitted to recordings
     - products round to nearest; a tie is assumed to go up
     - control register: bit 0 is assumed to silence the outputs
 
@@ -41,6 +42,17 @@ void mb87405_device::device_start()
 	m_base = m_pointer = 0;
 	m_sum = 0;
 	m_sign = false;
+
+	static constexpr double SKEW = 0.245;
+	for (unsigned i = 0; i < 64; i++)
+	{
+		const double angle = M_PI * (i + 0.5) / 64.0;
+		const double shape = sin(angle) * sin(angle) / (1.0 + SKEW * cos(angle));
+		m_wave[0][i] = std::lround(4096.0 * (1.0 - cos(angle)));
+		m_wave[1][i] = std::max<s32>(std::lround(8066.0 * shape) - 3, 0);
+		m_wave[2][i] = i * 128;
+		m_wave[3][i] = 0;
+	}
 
 	m_stream = stream_alloc(CHANNELS, CHANNELS, clock() / 1024);
 
@@ -95,21 +107,10 @@ void mb87405_device::write(offs_t offset, u8 data)
 s32 mb87405_device::lfo(u64 word) const
 {
 	static constexpr u32 QUADRANT[4] = { 0x40000, 0x80000, 0xc0000, 0x00000 };
-	static constexpr s32 PEAK = 0x2000;
-	static constexpr double SKEW = 0.245;
-	static constexpr double LEVEL = 0.9846; // peak of wave 1 at one
 
 	const u32 phase = (m_sum + QUADRANT[BIT(word, 42, 2)]) & 0xfffff;
 	const unsigned step = phase >> 13;
-	const double angle = 2.0 * M_PI * step / 128.0;
-
-	switch ((BIT(word, 45) << 1) | BIT(word, 44))
-	{
-	case 0: return s32(PEAK * (1.0 - cos(angle)) / 2.0);
-	case 1: return s32(PEAK * LEVEL * sin(angle) * sin(angle) / (1.0 + SKEW * cos(angle)));
-	case 2: return std::min(step, 127 - step) * (PEAK / 64);
-	default: return 0;
-	}
+	return m_wave[(BIT(word, 45) << 1) | BIT(word, 44)][std::min(step, 127 - step)];
 }
 
 void mb87405_device::run(const s32 (&bus)[CHANNELS])
@@ -205,7 +206,7 @@ void mb87405_device::run(const s32 (&bus)[CHANNELS])
 					m_base = a;
 			}
 			if (BIT(g, 0))
-				m_cr = std::min(std::abs(m_acc) >> 4, 511);
+				m_cr = std::min(m_acc >> 4, 511) & 511;
 			if (BIT(g, 1))
 			{
 				m_mod = m_acc;
