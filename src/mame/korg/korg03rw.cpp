@@ -415,10 +415,10 @@ void korg03rw_state::korg03rw(machine_config &config)
 	KORG_MUTE(config, m_mute);
 	m_mute->set_circuit(RES_K(470), CAP_U(0.047), -12.0, 5.0, 3.6);
 	m_mute->set_coupling(RES_2_PARALLEL(RES_K(100), RES_K(10)), CAP_U(4.7), RES_2_PARALLEL(RES_K(100), RES_K(11)), CAP_U(10));
-	m_mute->add_route(0, "speaker", 0.5, 0);
-	m_mute->add_route(1, "speaker", 0.5, 1);
-	m_mute->add_route(2, "aux", 0.5, 0);
-	m_mute->add_route(3, "aux", 0.5, 1);
+	m_mute->add_route(0, "speaker", -0.5, 0);
+	m_mute->add_route(1, "speaker", -0.5, 1);
+	m_mute->add_route(2, "aux", -0.5, 0);
+	m_mute->add_route(3, "aux", -0.5, 1);
 
 	for (unsigned i = 0; i < 32; i++)
 		m_tg->add_route(i, m_df, 1.0, i);

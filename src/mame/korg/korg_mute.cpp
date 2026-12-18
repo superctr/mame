@@ -95,7 +95,7 @@ void korg_mute_device::sound_stream_update(sound_stream &stream)
 			m_charge[0][channel] += input * in;
 			const double output = pass(input, m_gate + THRESHOLD) - m_charge[1][channel];
 			m_charge[1][channel] += output * out;
-			stream.put(channel, sample, -output / m_scale);
+			stream.put(channel, sample, output / m_scale);
 		}
 	}
 }
