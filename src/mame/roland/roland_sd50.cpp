@@ -120,8 +120,8 @@ void sd50_state::map(address_map &map)
 void sd50_state::wave_map(address_map &map)
 {
 	map.unmap_value_high();
-	map(0x4000000, 0x4ffffff).rom().region("waverom", 0);
-	map(0x6000000, 0x6ffffff).rom().region("waverom", 0x2000000);
+	map(0x4000000, 0x4ffffff).mirror(0x1000000).rom().region("waverom", 0);
+	map(0x6000000, 0x6ffffff).mirror(0x1000000).rom().region("waverom", 0x2000000);
 }
 
 u32 sd50_state::port_r(offs_t offset)
