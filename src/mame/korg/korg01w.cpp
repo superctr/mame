@@ -18,7 +18,7 @@ Korg 01/W family (c) 1991
 
 TODO:
 - KSP is simulated, its mask ROM is not dumped
-- waveshaper table ROM is not dumped
+- waveshaper table ROM is not dumped, its contents are reconstructed
 - cards, pedals, LCD contrast
 - LED names, layout
 - keyboard models (01/W, 01/WFD, 01/WPro, 01/WProX)
@@ -389,6 +389,7 @@ void korg01w_state::korg01rw(machine_config &config)
 	m_tg->set_addrmap(0, &korg01w_state::tg_map);
 
 	MB635107(config, m_ws, 32_MHz_XTAL);
+	m_ws->set_table_tag("wstable");
 	MB87727(config, m_df, 32_MHz_XTAL);
 
 	MB87405(config, m_mde, 32_MHz_XTAL);
@@ -424,8 +425,8 @@ void korg01w_state::korg01rw(machine_config &config)
 	ROM_LOAD("lh5375nh.bin", 0x600000, 0x200000, CRC(81b657ea) SHA1(25cdedb7f1a96eec46a7e667208fbda3fbbab59b)) \
 	ROM_LOAD("lh5375nj.bin", 0x800000, 0x200000, CRC(500ea098) SHA1(25fca78556b755ae5a2130130fdc4ab2b73601ba)) \
 	\
-	ROM_REGION(0x20000, "wstable", 0) \
-	ROM_LOAD("lh531ap6.ic43", 0x00000, 0x20000, NO_DUMP) \
+	ROM_REGION16_LE(0x20000, "wstable", 0) \
+	ROM_LOAD("lh531ap6.ic43", 0x00000, 0x20000, BAD_DUMP CRC(9a719193) SHA1(f9f8028d3a02db4a21bbcf628401c001a2a86165)) /* handcrafted from recordings */ \
 	\
 	ROM_REGION(0x2000, "ksp", 0) \
 	ROM_LOAD("m37450m4-616fp.ic16", 0x0000, 0x2000, NO_DUMP) \
