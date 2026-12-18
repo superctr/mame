@@ -19,14 +19,18 @@ Notes:
 **************************************************************************************************/
 
 #include "emu.h"
+#include "bus/midi/midi.h"
 #include "cpu/nec/v5x.h"
 #include "machine/adc0808.h"
 #include "machine/cxd1095.h"
 #include "machine/nvram.h"
+#include "sound/mb87402.h"
+#include "sound/mb87404.h"
+#include "sound/mb87405.h"
 #include "video/hd44780.h"
 #include "emupal.h"
 #include "screen.h"
-//#include "speaker.h"
+#include "speaker.h"
 
 
 namespace {
@@ -39,6 +43,9 @@ public:
 		, m_maincpu(*this, "maincpu")
 		, m_adc(*this, "adc")
 		, m_lcdc(*this, "lcdc")
+		, m_tg(*this, "tg")
+		, m_vdf(*this, "vdf%u", 1U)
+		, m_mde(*this, "mde")
 		, m_panel_sw(*this, "Y%u", 0U)
 	{ }
 
@@ -60,6 +67,10 @@ private:
 
 	void korgm1_map(address_map &map) ATTR_COLD;
 	void korgm1_io(address_map &map) ATTR_COLD;
+	void tg_map(address_map &map) ATTR_COLD;
+
+	template <unsigned N> u8 vdf_r(offs_t offset) { return m_vdf[N]->read(offset ^ 0x80); }
+	template <unsigned N> void vdf_w(offs_t offset, u8 data) { m_vdf[N]->write(offset ^ 0x80, data); }
 
 	void palette_init(palette_device &palette);
 
@@ -67,6 +78,9 @@ private:
 	required_device<v50_device> m_maincpu;
 	required_device<adc0808_device> m_adc;
 	required_device<hd44780_device> m_lcdc;
+	required_device<mb87402_device> m_tg;
+	required_device_array<mb87404_device, 2> m_vdf;
+	required_device<mb87405_device> m_mde;
 	optional_ioport_array<8> m_panel_sw;
 
 	u8 m_selected_sw = 0;
@@ -114,19 +128,24 @@ void korgm1_state::korgm1_map(address_map &map)
 void korgm1_state::korgm1_io(address_map &map)
 {
 //  map(0x0000, 0x00ff); internal peripheral (?)
-//  map(0x0100, 0x01ff); VDF 1 (MB87404)
-//  map(0x0200, 0x02ff); VDF 2 (MB87404)
-//  map(0x0500, 0x0503); MDE (MB87405)
+	map(0x0100, 0x02ff).rw(FUNC(korgm1_state::vdf_r<0>), FUNC(korgm1_state::vdf_w<0>)).umask16(0x00ff);
+	map(0x0300, 0x04ff).rw(FUNC(korgm1_state::vdf_r<1>), FUNC(korgm1_state::vdf_w<1>)).umask16(0x00ff);
+	map(0x0500, 0x050f).w(m_mde, FUNC(mb87405_device::write)).umask16(0x00ff);
 //  map(0x0600, 0x0601); OPZ 1 (8-bit port)
 //  map(0x0700, 0x0701); OPZ 2 (8-bit port)
 //  map(0x0800, 0x0801); SCAN (8-bit port) (keyboard)
 	map(0x0900, 0x0900).r(m_adc, FUNC(adc0808_device::data_r));
 	map(0x0a00, 0x0a0f).rw("pio", FUNC(cxd1095_device::read), FUNC(cxd1095_device::write)).umask16(0x00ff);
 //  map(0x0b00, 0x0b01); LCDC (8-bit port)
-//  map(0x1000, 0x11ff); TG (MB87402)
+	map(0x1000, 0x13ff).rw(m_tg, FUNC(mb87402_device::read), FUNC(mb87402_device::write)).umask16(0x00ff);
 //  map(0x2000, 0x23ff); SCSI
 //  map(0x3000, 0x33ff); FDC
-//  TG 2?
+}
+
+void korgm1_state::tg_map(address_map &map)
+{
+	map(0x0000000, 0x03fffff).rom().region("pcm", 0);
+	map(0x0800000, 0x0bfffff).rom().region("multisound", 0);
 }
 
 static INPUT_PORTS_START( korgm1 )
@@ -256,7 +275,39 @@ void korgm1_state::korgm1(machine_config &config)
 	m_lcdc->set_pixel_update_cb(FUNC(korgm1_state::lcd_pixel_update));
 
 	/* sound hardware */
-	//SPEAKER(config, "mono").front_center();
+	SPEAKER(config, "speaker", 2).front();
+	SPEAKER(config, "aux", 2).rear();
+
+	MB87402(config, m_tg, 32_MHz_XTAL / 2);
+	m_tg->set_kernel_tag("tgrom");
+	m_tg->set_addrmap(0, &korgm1_state::tg_map);
+
+	MB87404(config, m_vdf[0], 32_MHz_XTAL);
+	m_vdf[0]->set_table_tag("vdf1");
+	m_vdf[0]->set_osel(0);
+
+	MB87404(config, m_vdf[1], 32_MHz_XTAL);
+	m_vdf[1]->set_table_tag("vdf2");
+	m_vdf[1]->set_osel(1);
+
+	MB87405(config, m_mde, 32_MHz_XTAL);
+	m_mde->add_route(0, "speaker", 1.0, 0);
+	m_mde->add_route(1, "speaker", 1.0, 1);
+	m_mde->add_route(2, "aux", 1.0, 0);
+	m_mde->add_route(3, "aux", 1.0, 1);
+
+	for (unsigned i = 0; i < 16; i++)
+	{
+		m_tg->add_route(i, m_vdf[0], 1.0, i);
+		m_vdf[0]->add_route(i, m_vdf[1], 1.0, i);
+	}
+	for (unsigned i = 0; i < 4; i++)
+		m_vdf[1]->add_route(i, m_mde, 1.0, i);
+
+	midi_port_device &mdin(MIDI_PORT(config, "mdin", midiin_slot, "midiin"));
+	mdin.rxd_handler().set(m_maincpu, FUNC(v50_device::rxd_w));
+	MIDI_PORT(config, "mdout", midiout_slot, "midiout");
+	m_maincpu->txd_handler_cb().set("mdout", FUNC(midi_port_device::write_txd));
 }
 
 
@@ -271,21 +322,34 @@ ROM_START( korgm1 )
 	ROM_LOAD16_BYTE( "rev19-ic23-880219.bin", 0x00001, 0x10000, CRC(397bce2d) SHA1(8df016ae172904eb94bc782a054bd783878c6f75) )
 	ROM_LOAD16_BYTE( "rev19-ic32-880319.bin", 0x00000, 0x10000, CRC(4e33fc09) SHA1(2b96e054a08bf1091310d9367e35fbcf52003a80) )
 
-	ROM_REGION( 0x8000, "tgrom", ROMREGION_ERASE00 )
-	ROM_LOAD( "mb83512-15p-259.ic30", 0x0000, 0x8000, NO_DUMP )
+	ROM_REGION( 0x8000, "tgrom", 0 )
+	ROM_LOAD( "ic30.bin", 0x0000, 0x8000, CRC(8b23ba0f) SHA1(4759e8918961f080f2607d8213a789c7a81228d0) )
 	ROM_IGNORE( 0x8000 )
 
-	ROM_REGION( 0x4000, "vdf1", ROMREGION_ERASE00 )
-	ROM_LOAD( "upd23c512-039.ic26", 0x0000, 0x4000, NO_DUMP )
+	ROM_REGION( 0x4000, "vdf1", 0 )
+	ROM_LOAD( "ic26.bin", 0x0000, 0x4000, CRC(8b23ba0f) SHA1(4759e8918961f080f2607d8213a789c7a81228d0) )
 	ROM_CONTINUE( 0x0000, 0x4000 )
 	ROM_CONTINUE( 0x0000, 0x4000 )
 	ROM_IGNORE( 0x4000 )
 
-	ROM_REGION( 0x4000, "vdf2", ROMREGION_ERASE00 )
-	ROM_LOAD( "upd23c512-039.ic20", 0x0000, 0x4000, NO_DUMP )
+	ROM_REGION( 0x4000, "vdf2", 0 )
+	ROM_LOAD( "ic20.bin", 0x0000, 0x4000, CRC(8b23ba0f) SHA1(4759e8918961f080f2607d8213a789c7a81228d0) )
 	ROM_CONTINUE( 0x0000, 0x4000 )
 	ROM_CONTINUE( 0x0000, 0x4000 )
 	ROM_CONTINUE( 0x0000, 0x4000 )
+
+	ROM_REGION16_LE( 0x400000, "pcm", 0 )
+	// Signed 16-bit PCM LE, 48000 Hz
+	ROM_LOAD16_BYTE( "ic36.bin", 0x000000, 0x080000, CRC(5a3adc4c) SHA1(964fd245e46b4adf63b9b03b0490117b6df5e272) )
+	ROM_LOAD16_BYTE( "ic40.bin", 0x000001, 0x080000, CRC(77ac122b) SHA1(aa5a99ac697d673cf758eae323cbaeca0bb6f243) )
+	ROM_LOAD16_BYTE( "ic37.bin", 0x100000, 0x080000, CRC(fe15f7ca) SHA1(aa339c0972662d38773cdb533ceb0feb30b62eda) )
+	ROM_LOAD16_BYTE( "ic41.bin", 0x100001, 0x080000, CRC(e0dce6ad) SHA1(6952b5b8c2a72c3a515444f1d1841dc27fadd62a) )
+	ROM_LOAD16_BYTE( "ic38.bin", 0x200000, 0x080000, CRC(14554a91) SHA1(d2ecd6e7a8fdf6b52fc083628b92233a13db8198) )
+	ROM_LOAD16_BYTE( "ic42.bin", 0x200001, 0x080000, CRC(bf404899) SHA1(9bda08cf5bddb733f203ed2f6622f18d9635d575) )
+	ROM_LOAD16_BYTE( "ic39.bin", 0x300000, 0x080000, CRC(ef8324c4) SHA1(6cbbd8421f777f3d39644474daac2b15f9636810) )
+	ROM_LOAD16_BYTE( "ic43.bin", 0x300001, 0x080000, CRC(77c39278) SHA1(bf87f16fa6af1a3076c19c12901b02cbefac3fce) )
+
+	ROM_REGION16_LE( 0x400000, "multisound", ROMREGION_ERASE00 )
 ROM_END
 
 ROM_START( korgm1ex )
@@ -293,21 +357,34 @@ ROM_START( korgm1ex )
 	ROM_LOAD16_BYTE( "v. 1.29 27c512 hi ic23.bin", 0x00001, 0x10000, CRC(ff96bae7) SHA1(8e84755e0b48e47b9fa46958ff33b4111602950b) )
 	ROM_LOAD16_BYTE( "v. 1.29 27c512 lo ic32.bin", 0x00000, 0x10000, CRC(730cedf1) SHA1(ae1e5aee1e296714dc518dc0184c7b9b398df11d) )
 
-	ROM_REGION( 0x8000, "tgrom", ROMREGION_ERASE00 )
-	ROM_LOAD( "mb83512-15p-259.ic30", 0x0000, 0x8000, NO_DUMP )
+	ROM_REGION( 0x8000, "tgrom", 0 )
+	ROM_LOAD( "ic30.bin", 0x0000, 0x8000, CRC(8b23ba0f) SHA1(4759e8918961f080f2607d8213a789c7a81228d0) )
 	ROM_IGNORE( 0x8000 )
 
-	ROM_REGION( 0x4000, "vdf1", ROMREGION_ERASE00 )
-	ROM_LOAD( "upd23c512-039.ic26", 0x0000, 0x4000, NO_DUMP )
+	ROM_REGION( 0x4000, "vdf1", 0 )
+	ROM_LOAD( "ic26.bin", 0x0000, 0x4000, CRC(8b23ba0f) SHA1(4759e8918961f080f2607d8213a789c7a81228d0) )
 	ROM_CONTINUE( 0x0000, 0x4000 )
 	ROM_CONTINUE( 0x0000, 0x4000 )
 	ROM_IGNORE( 0x4000 )
 
-	ROM_REGION( 0x4000, "vdf2", ROMREGION_ERASE00 )
-	ROM_LOAD( "upd23c512-039.ic20", 0x0000, 0x4000, NO_DUMP )
+	ROM_REGION( 0x4000, "vdf2", 0 )
+	ROM_LOAD( "ic20.bin", 0x0000, 0x4000, CRC(8b23ba0f) SHA1(4759e8918961f080f2607d8213a789c7a81228d0) )
 	ROM_CONTINUE( 0x0000, 0x4000 )
 	ROM_CONTINUE( 0x0000, 0x4000 )
 	ROM_CONTINUE( 0x0000, 0x4000 )
+
+	ROM_REGION16_LE( 0x400000, "pcm", 0 )
+	// Signed 16-bit PCM LE, 48000 Hz
+	ROM_LOAD16_BYTE( "ic36.bin", 0x000000, 0x080000, CRC(5a3adc4c) SHA1(964fd245e46b4adf63b9b03b0490117b6df5e272) )
+	ROM_LOAD16_BYTE( "ic40.bin", 0x000001, 0x080000, CRC(77ac122b) SHA1(aa5a99ac697d673cf758eae323cbaeca0bb6f243) )
+	ROM_LOAD16_BYTE( "ic37.bin", 0x100000, 0x080000, CRC(fe15f7ca) SHA1(aa339c0972662d38773cdb533ceb0feb30b62eda) )
+	ROM_LOAD16_BYTE( "ic41.bin", 0x100001, 0x080000, CRC(e0dce6ad) SHA1(6952b5b8c2a72c3a515444f1d1841dc27fadd62a) )
+	ROM_LOAD16_BYTE( "ic38.bin", 0x200000, 0x080000, CRC(14554a91) SHA1(d2ecd6e7a8fdf6b52fc083628b92233a13db8198) )
+	ROM_LOAD16_BYTE( "ic42.bin", 0x200001, 0x080000, CRC(bf404899) SHA1(9bda08cf5bddb733f203ed2f6622f18d9635d575) )
+	ROM_LOAD16_BYTE( "ic39.bin", 0x300000, 0x080000, CRC(ef8324c4) SHA1(6cbbd8421f777f3d39644474daac2b15f9636810) )
+	ROM_LOAD16_BYTE( "ic43.bin", 0x300001, 0x080000, CRC(77c39278) SHA1(bf87f16fa6af1a3076c19c12901b02cbefac3fce) )
+
+	ROM_REGION16_LE( 0x400000, "multisound", ROMREGION_ERASE00 )
 ROM_END
 
 ROM_START( korgm1r )
@@ -315,21 +392,34 @@ ROM_START( korgm1r )
 	ROM_LOAD16_BYTE( "880506_ic23 high _27c512_ m1r.bin", 0x00001, 0x10000, CRC(c8b09803) SHA1(30579364d224e8422941acd15b8c7cfc5ffc0e8d) )
 	ROM_LOAD16_BYTE( "880606_ic32 low _27c512_ m1r.bin",  0x00000, 0x10000, CRC(ad3d3c21) SHA1(6f0e4778edc48017dcd813c2688967e362c14328) )
 
-	ROM_REGION( 0x8000, "tgrom", ROMREGION_ERASE00 )
-	ROM_LOAD( "mb83512-15p-259.ic30", 0x0000, 0x8000, NO_DUMP )
+	ROM_REGION( 0x8000, "tgrom", 0 )
+	ROM_LOAD( "ic30.bin", 0x0000, 0x8000, CRC(8b23ba0f) SHA1(4759e8918961f080f2607d8213a789c7a81228d0) )
 	ROM_IGNORE( 0x8000 )
 
-	ROM_REGION( 0x4000, "vdf1", ROMREGION_ERASE00 )
-	ROM_LOAD( "upd23c512-039.ic26", 0x0000, 0x4000, NO_DUMP )
+	ROM_REGION( 0x4000, "vdf1", 0 )
+	ROM_LOAD( "ic26.bin", 0x0000, 0x4000, CRC(8b23ba0f) SHA1(4759e8918961f080f2607d8213a789c7a81228d0) )
 	ROM_CONTINUE( 0x0000, 0x4000 )
 	ROM_CONTINUE( 0x0000, 0x4000 )
 	ROM_IGNORE( 0x4000 )
 
-	ROM_REGION( 0x4000, "vdf2", ROMREGION_ERASE00 )
-	ROM_LOAD( "upd23c512-039.ic20", 0x0000, 0x4000, NO_DUMP )
+	ROM_REGION( 0x4000, "vdf2", 0 )
+	ROM_LOAD( "ic20.bin", 0x0000, 0x4000, CRC(8b23ba0f) SHA1(4759e8918961f080f2607d8213a789c7a81228d0) )
 	ROM_CONTINUE( 0x0000, 0x4000 )
 	ROM_CONTINUE( 0x0000, 0x4000 )
 	ROM_CONTINUE( 0x0000, 0x4000 )
+
+	ROM_REGION16_LE( 0x400000, "pcm", 0 )
+	// Signed 16-bit PCM LE, 48000 Hz
+	ROM_LOAD16_BYTE( "ic36.bin", 0x000000, 0x080000, CRC(5a3adc4c) SHA1(964fd245e46b4adf63b9b03b0490117b6df5e272) )
+	ROM_LOAD16_BYTE( "ic40.bin", 0x000001, 0x080000, CRC(77ac122b) SHA1(aa5a99ac697d673cf758eae323cbaeca0bb6f243) )
+	ROM_LOAD16_BYTE( "ic37.bin", 0x100000, 0x080000, CRC(fe15f7ca) SHA1(aa339c0972662d38773cdb533ceb0feb30b62eda) )
+	ROM_LOAD16_BYTE( "ic41.bin", 0x100001, 0x080000, CRC(e0dce6ad) SHA1(6952b5b8c2a72c3a515444f1d1841dc27fadd62a) )
+	ROM_LOAD16_BYTE( "ic38.bin", 0x200000, 0x080000, CRC(14554a91) SHA1(d2ecd6e7a8fdf6b52fc083628b92233a13db8198) )
+	ROM_LOAD16_BYTE( "ic42.bin", 0x200001, 0x080000, CRC(bf404899) SHA1(9bda08cf5bddb733f203ed2f6622f18d9635d575) )
+	ROM_LOAD16_BYTE( "ic39.bin", 0x300000, 0x080000, CRC(ef8324c4) SHA1(6cbbd8421f777f3d39644474daac2b15f9636810) )
+	ROM_LOAD16_BYTE( "ic43.bin", 0x300001, 0x080000, CRC(77c39278) SHA1(bf87f16fa6af1a3076c19c12901b02cbefac3fce) )
+
+	ROM_REGION16_LE( 0x400000, "multisound", ROMREGION_ERASE00 )
 ROM_END
 
 ROM_START( korgm1rex )
@@ -337,21 +427,34 @@ ROM_START( korgm1rex )
 	ROM_LOAD16_BYTE( "880512 _ic23 high _27c512_ m1rex.bin", 0x00001, 0x10000, CRC(67059dc6) SHA1(91c387689323f6bf9a03ba18df76f29106f87e4a) )
 	ROM_LOAD16_BYTE( "880612 _ic32 low _27c512_ m1rex.bin",  0x00000, 0x10000, CRC(056112b2) SHA1(4d7b552034b1a6f09d7ff30b74f4351ddecc2e24) )
 
-	ROM_REGION( 0x8000, "tgrom", ROMREGION_ERASE00 )
-	ROM_LOAD( "mb83512-15p-259.ic30", 0x0000, 0x8000, NO_DUMP )
+	ROM_REGION( 0x8000, "tgrom", 0 )
+	ROM_LOAD( "ic30.bin", 0x0000, 0x8000, CRC(8b23ba0f) SHA1(4759e8918961f080f2607d8213a789c7a81228d0) )
 	ROM_IGNORE( 0x8000 )
 
-	ROM_REGION( 0x4000, "vdf1", ROMREGION_ERASE00 )
-	ROM_LOAD( "upd23c512-039.ic26", 0x0000, 0x4000, NO_DUMP )
+	ROM_REGION( 0x4000, "vdf1", 0 )
+	ROM_LOAD( "ic26.bin", 0x0000, 0x4000, CRC(8b23ba0f) SHA1(4759e8918961f080f2607d8213a789c7a81228d0) )
 	ROM_CONTINUE( 0x0000, 0x4000 )
 	ROM_CONTINUE( 0x0000, 0x4000 )
 	ROM_IGNORE( 0x4000 )
 
-	ROM_REGION( 0x4000, "vdf2", ROMREGION_ERASE00 )
-	ROM_LOAD( "upd23c512-039.ic20", 0x0000, 0x4000, NO_DUMP )
+	ROM_REGION( 0x4000, "vdf2", 0 )
+	ROM_LOAD( "ic20.bin", 0x0000, 0x4000, CRC(8b23ba0f) SHA1(4759e8918961f080f2607d8213a789c7a81228d0) )
 	ROM_CONTINUE( 0x0000, 0x4000 )
 	ROM_CONTINUE( 0x0000, 0x4000 )
 	ROM_CONTINUE( 0x0000, 0x4000 )
+
+	ROM_REGION16_LE( 0x400000, "pcm", 0 )
+	// Signed 16-bit PCM LE, 48000 Hz
+	ROM_LOAD16_BYTE( "ic36.bin", 0x000000, 0x080000, CRC(5a3adc4c) SHA1(964fd245e46b4adf63b9b03b0490117b6df5e272) )
+	ROM_LOAD16_BYTE( "ic40.bin", 0x000001, 0x080000, CRC(77ac122b) SHA1(aa5a99ac697d673cf758eae323cbaeca0bb6f243) )
+	ROM_LOAD16_BYTE( "ic37.bin", 0x100000, 0x080000, CRC(fe15f7ca) SHA1(aa339c0972662d38773cdb533ceb0feb30b62eda) )
+	ROM_LOAD16_BYTE( "ic41.bin", 0x100001, 0x080000, CRC(e0dce6ad) SHA1(6952b5b8c2a72c3a515444f1d1841dc27fadd62a) )
+	ROM_LOAD16_BYTE( "ic38.bin", 0x200000, 0x080000, CRC(14554a91) SHA1(d2ecd6e7a8fdf6b52fc083628b92233a13db8198) )
+	ROM_LOAD16_BYTE( "ic42.bin", 0x200001, 0x080000, CRC(bf404899) SHA1(9bda08cf5bddb733f203ed2f6622f18d9635d575) )
+	ROM_LOAD16_BYTE( "ic39.bin", 0x300000, 0x080000, CRC(ef8324c4) SHA1(6cbbd8421f777f3d39644474daac2b15f9636810) )
+	ROM_LOAD16_BYTE( "ic43.bin", 0x300001, 0x080000, CRC(77c39278) SHA1(bf87f16fa6af1a3076c19c12901b02cbefac3fce) )
+
+	ROM_REGION16_LE( 0x400000, "multisound", ROMREGION_ERASE00 )
 ROM_END
 
 ROM_START( korgm1p1 )
@@ -390,7 +493,7 @@ ROM_START( korgm1p1 )
 	ROM_REGION( 0x8000, "beecard", 0 )
 	ROM_LOAD( "plus-1_prog_card.bin", 0x0000, 0x8000, CRC(c31b3bce) SHA1(ef341868800bc98c9677f6f9227e8a2342504391) )
 
-	ROM_REGION( 0x400000, "multisound", 0 )
+	ROM_REGION16_LE( 0x400000, "multisound", 0 )
 	ROM_LOAD( "u201.bin", 0x000000, 0x100000, CRC(19fc1c37) SHA1(2badf71d0f104341436f4a35b1255b2c4d3e67bf) )
 	ROM_LOAD( "u202.bin", 0x100000, 0x100000, CRC(bb272f7e) SHA1(4c73c97dc313313ec2142e5b73defd38d1fcbddf) )
 	ROM_LOAD( "u203.bin", 0x200000, 0x100000, CRC(65eb825d) SHA1(8289b06759cf6e4eafe04c940f11312466352e14) )
@@ -400,8 +503,8 @@ ROM_END
 } // anonymous namespace
 
 
-SYST(1988, korgm1,    0,      0, korgm1, korgm1,  korgm1_state, empty_init, "Korg",                 "M1 Music Workstation (Rev 19)",    MACHINE_NOT_WORKING | MACHINE_NO_SOUND )
-SYST(1988, korgm1ex,  korgm1, 0, korgm1, korgm1,  korgm1_state, empty_init, "Korg",                 "M1 EX Music Workstation (v1.29)",  MACHINE_NOT_WORKING | MACHINE_NO_SOUND )
-SYST(1988, korgm1r,   korgm1, 0, korgm1, korgm1r, korgm1_state, empty_init, "Korg",                 "M1R Music Workstation (v1.06)",    MACHINE_NOT_WORKING | MACHINE_NO_SOUND )
-SYST(1988, korgm1rex, korgm1, 0, korgm1, korgm1r, korgm1_state, empty_init, "Korg",                 "M1R EX Music Workstation (v1.12)", MACHINE_NOT_WORKING | MACHINE_NO_SOUND )
-SYST(1993, korgm1p1,  korgm1, 0, korgm1, korgm1,  korgm1_state, empty_init, "InVision Interactive", "M1 Plus+1 Music Workstation",      MACHINE_NOT_WORKING | MACHINE_NO_SOUND )
+SYST(1988, korgm1,    0,      0, korgm1, korgm1,  korgm1_state, empty_init, "Korg",                 "M1 Music Workstation (Rev 19)",    MACHINE_NOT_WORKING )
+SYST(1988, korgm1ex,  korgm1, 0, korgm1, korgm1,  korgm1_state, empty_init, "Korg",                 "M1 EX Music Workstation (v1.29)",  MACHINE_NOT_WORKING )
+SYST(1988, korgm1r,   korgm1, 0, korgm1, korgm1r, korgm1_state, empty_init, "Korg",                 "M1R Music Workstation (v1.06)",    MACHINE_NOT_WORKING )
+SYST(1988, korgm1rex, korgm1, 0, korgm1, korgm1r, korgm1_state, empty_init, "Korg",                 "M1R EX Music Workstation (v1.12)", MACHINE_NOT_WORKING )
+SYST(1993, korgm1p1,  korgm1, 0, korgm1, korgm1,  korgm1_state, empty_init, "InVision Interactive", "M1 Plus+1 Music Workstation",      MACHINE_NOT_WORKING )
