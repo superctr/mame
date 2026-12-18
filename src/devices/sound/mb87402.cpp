@@ -11,7 +11,6 @@
     TODO:
     - output scaling is assumed
     - unknown registers (0x111, 0x12c, 0x12e-0x130, 0x133, 0x138)
-    - how a voice ends by itself
 
 ***************************************************************************/
 
@@ -183,7 +182,9 @@ s32 mb87402_device::update_voice(voice &v)
 	const u32 end = v.end & 0xfffff;
 	if ((v.address >> 12) >= end)
 	{
-		if (end > loop)
+		if (!BIT(v.loop, 26))
+			v.active = false;
+		else if (end > loop)
 		{
 			const u32 length = (end - loop) << 12;
 			v.address = (loop << 12) + (v.address - (loop << 12)) % length;
@@ -201,7 +202,7 @@ void mb87402_device::sound_stream_update(sound_stream &stream)
 		voice &v = m_voice[number];
 		if (!v.active)
 			continue;
-		for (int sample = 0; sample < stream.samples(); sample++)
+		for (int sample = 0; v.active && sample < stream.samples(); sample++)
 			stream.put_int(number, sample, update_voice(v), 32768);
 	}
 }
