@@ -126,7 +126,7 @@ u16 mb87726_device::read(offs_t offset, u16 mem_mask)
 		}
 
 	case 3:
-		return read_word((bank(0) | start(0)) << 1);
+		return s16(read_word((bank(0) | start(0)) << 1)) >> 1; // 15-bit bus
 	}
 
 	if (!machine().side_effects_disabled())
