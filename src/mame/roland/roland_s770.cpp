@@ -1811,10 +1811,15 @@ ROM_END
 
 ROM_START(s760)
 	ROM_REGION16_LE(0x8000, "boot", 0)
-	ROM_LOAD("s760_1.0.1.ic15", 0x0000, 0x8000, CRC(ac9d8be1) SHA1(c77dbbb6510e27d4ee15e55440e713795c4ee74e))
+	ROM_SYSTEM_BIOS(0, "v111", "Monitor ROM 1.11")
+	ROMX_LOAD("s760_1.11.ic15", 0x0000, 0x8000, CRC(026a8e85) SHA1(531b6a57367db663b8531078973f1afa094c268a), ROM_BIOS(0))
+	ROM_SYSTEM_BIOS(1, "v101", "Monitor ROM 1.01")
+	ROMX_LOAD("s760_1.0.1.ic15", 0x0000, 0x8000, CRC(ac9d8be1) SHA1(c77dbbb6510e27d4ee15e55440e713795c4ee74e), ROM_BIOS(1))
 
-	// handcrafted: the image the boot ROM and system 2.24 leave, then Controller Mouse+CRT and Exclusive RX on
+	// handcrafted: the image the boot ROM and system 2.24 leave, then Controller Mouse+CRT and Exclusive RX on;
+	// the boot ROM resets an image without its own version
 	ROM_EEPROM_S760
+	ROMX_FILL(0x1d, 1, '1', ROM_BIOS(0))
 ROM_END
 
 ROM_START(sp700)
