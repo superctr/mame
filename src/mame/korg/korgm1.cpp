@@ -14,6 +14,8 @@ Notes:
   - Radiusz Bee-Card, custom made multibank card with rotary knob, 16 x 32 kB/8 x 64 kB/4 x 128 kB
 - "Ext. Cards" are coupled with MPC-** (Bee Card) & MSC-** (PCM data) cards, latter is a 19x2-pins
    that fits in the back of the synth.
+   PCM cards hold 256 Kword; the WaveREX, a third party RAM board in place of the card slot's, 512 Kword.
+   Its image files (.m1) have each byte XORed with a constant of the file.
    Numbered official releases goes from 00P (factory preset) to 16 + some third party options.
 
 **************************************************************************************************/
@@ -22,6 +24,8 @@ Notes:
 
 #include "korg_memcard.h"
 #include "korg_mute.h"
+#include "bus/generic/carts.h"
+#include "bus/generic/slot.h"
 #include "bus/midi/midi.h"
 #include "cpu/nec/v5x.h"
 #include "machine/adc0808.h"
@@ -58,6 +62,7 @@ public:
 		, m_mute(*this, "mute")
 		, m_card(*this, "card")
 		, m_card_rom(*this, "beecard")
+		, m_pcmcard(*this, "pcmcard")
 		, m_panel_sw(*this, "Y%u", 0U)
 		, m_keys(*this, "KEY%u", 0U)
 		, m_velocity(*this, "VELOCITY")
@@ -90,6 +95,8 @@ private:
 	bool card_inserted();
 	u8 card_r(offs_t offset);
 	void card_w(offs_t offset, u8 data);
+	DECLARE_DEVICE_IMAGE_LOAD_MEMBER(pcm_card_load);
+	u16 pcm_card_r(offs_t offset);
 
 	void korgm1_map(address_map &map) ATTR_COLD;
 	void korgm1_io(address_map &map) ATTR_COLD;
@@ -110,6 +117,7 @@ private:
 	required_device<korg_mute_device> m_mute;
 	required_device<korg_memcard_device> m_card;
 	optional_region_ptr<u8> m_card_rom;
+	required_device<generic_slot_device> m_pcmcard;
 	optional_ioport_array<8> m_panel_sw;
 	required_ioport_array<5> m_keys;
 	required_ioport m_velocity;
@@ -240,6 +248,33 @@ void korgm1_state::card_w(offs_t offset, u8 data)
 	m_card->write(offset, data);
 }
 
+DEVICE_IMAGE_LOAD_MEMBER(korgm1_state::pcm_card_load)
+{
+	const u32 size = m_pcmcard->common_get_size("rom");
+	if (size < 0x40 || size > 0x100000)
+		return std::make_pair(image_error::INVALIDLENGTH, "PCM cards are up to 1 MB");
+
+	const u32 rom_size = (size > 0x80000) ? 0x100000 : 0x80000;
+	m_pcmcard->rom_alloc(rom_size, GENERIC_ROM16_WIDTH, ENDIANNESS_LITTLE);
+	u8 *const rom = m_pcmcard->get_rom_base();
+	std::fill_n(rom, rom_size, 0xff);
+	m_pcmcard->common_load_rom(rom, size, "rom");
+
+	// WaveREX files
+	const u16 *const header = reinterpret_cast<const u16 *>(rom);
+	const u8 key = (header[0] & 0xff) ^ 'K';
+	const u16 scramble = key << 8 | key;
+	if ((header[0] ^ scramble) == 0x4f4b && (header[1] ^ scramble) == 0x4752)
+		std::transform(rom, rom + size, rom, [key] (u8 data) { return data ^ key; });
+
+	return std::make_pair(std::error_condition(), std::string());
+}
+
+u16 korgm1_state::pcm_card_r(offs_t offset)
+{
+	return m_pcmcard->exists() ? m_pcmcard->read16_rom(offset & (m_pcmcard->get_rom_size() / 2 - 1)) : 0xffff;
+}
+
 void korgm1_state::mute_w(u8 data)
 {
 	m_mute->mute_w(BIT(data, 0));
@@ -273,6 +308,7 @@ void korgm1_state::korgm1_io(address_map &map)
 void korgm1_state::tg_map(address_map &map)
 {
 	map(0x0000000, 0x03fffff).rom().region("pcm", 0);
+	map(0x0700000, 0x07fffff).r(FUNC(korgm1_state::pcm_card_r));
 	map(0x0800000, 0x0bfffff).rom().region("multisound", 0);
 }
 
@@ -538,7 +574,7 @@ void korgm1_state::korgm1(machine_config &config)
 	pio.out_portc_cb().set(FUNC(korgm1_state::panel_leds_w));
 	pio.in_portd_cb().set(m_lcdc, FUNC(hd44780_device::db_r));
 	pio.out_portd_cb().set(m_lcdc, FUNC(hd44780_device::db_w));
-	pio.in_porte_cb().set_constant(0x08); // PE3: Ext. Card status (0 = inserted)
+	pio.in_porte_cb().set([this] () -> u8 { return m_pcmcard->exists() ? 0x08 : 0x00; }); // PE3: Ext. Card status
 	pio.out_porte_cb().set(m_lcdc, FUNC(hd44780_device::rs_w)).bit(0);
 	pio.out_porte_cb().append(m_lcdc, FUNC(hd44780_device::rw_w)).bit(1);
 	pio.out_porte_cb().append(m_lcdc, FUNC(hd44780_device::e_w)).bit(2);
@@ -554,6 +590,9 @@ void korgm1_state::korgm1(machine_config &config)
 	m_adc->in_callback<7>().set_ioport("AN7"); // to memory card battery
 
 	KORG_MEMCARD(config, m_card); // MCR-03
+	GENERIC_CARTSLOT(config, m_pcmcard, generic_plain_slot, nullptr, "bin,m1");
+	m_pcmcard->set_width(GENERIC_ROM16_WIDTH);
+	m_pcmcard->set_device_load(FUNC(korgm1_state::pcm_card_load));
 
 	/* video hardware */
 	screen_device &screen(SCREEN(config, "screen").set_lcd());
