@@ -538,8 +538,8 @@ INPUT_PORTS_END
 
 void korg01w_state::palette_init(palette_device &palette) const
 {
-	palette.set_pen_color(0, rgb_t(138, 146, 148));
-	palette.set_pen_color(1, rgb_t(69, 62, 66));
+	palette.set_pen_color(0, rgb_t(0x33, 0xca, 0xbd));
+	palette.set_pen_color(1, rgb_t(0x0c, 0x4a, 0x50));
 }
 
 void korg01w_floppy_formats(format_registration &fr)
