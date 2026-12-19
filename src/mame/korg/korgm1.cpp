@@ -20,9 +20,8 @@ Notes:
 
 #include "emu.h"
 
+#include "korg_memcard.h"
 #include "korg_mute.h"
-#include "bus/generic/carts.h"
-#include "bus/generic/slot.h"
 #include "bus/midi/midi.h"
 #include "cpu/nec/v5x.h"
 #include "machine/adc0808.h"
@@ -58,13 +57,11 @@ public:
 		, m_mde(*this, "mde")
 		, m_mute(*this, "mute")
 		, m_card(*this, "card")
-		, m_card_nvram(*this, "cardram")
 		, m_card_rom(*this, "beecard")
 		, m_panel_sw(*this, "Y%u", 0U)
 		, m_keys(*this, "KEY%u", 0U)
 		, m_velocity(*this, "VELOCITY")
 		, m_damper(*this, "DAMPER")
-		, m_card_type(*this, "CARD")
 		, m_leds(*this, "led%u", 1U)
 	{ }
 
@@ -111,17 +108,14 @@ private:
 	required_device_array<mb87404_device, 2> m_vdf;
 	required_device<mb87405_device> m_mde;
 	required_device<korg_mute_device> m_mute;
-	required_device<generic_slot_device> m_card;
-	required_device<nvram_device> m_card_nvram;
+	required_device<korg_memcard_device> m_card;
 	optional_region_ptr<u8> m_card_rom;
 	optional_ioport_array<8> m_panel_sw;
 	required_ioport_array<5> m_keys;
 	required_ioport m_velocity;
 	required_ioport m_damper;
-	required_ioport m_card_type;
 	output_finder<15> m_leds;
 
-	std::unique_ptr<u8 []> m_card_ram;
 	emu_timer *m_scan_timer = nullptr;
 
 	static constexpr unsigned SCAN_EVENTS = 64;
@@ -231,22 +225,19 @@ void korgm1_state::scan_w(offs_t offset, u8 data)
 
 bool korgm1_state::card_inserted()
 {
-	return m_card->exists() || m_card_rom.found() || m_card_type->read();
+	return m_card->detect_r() || m_card_rom.found();
 }
 
 u8 korgm1_state::card_r(offs_t offset)
 {
-	if (m_card->exists())
-		return m_card->read_rom(offset);
-	if (m_card_rom.found())
+	if (!m_card->detect_r() && m_card_rom.found())
 		return m_card_rom[offset & (m_card_rom.length() - 1)];
-	return m_card_type->read() ? m_card_ram[offset] : 0xff;
+	return m_card->read(offset);
 }
 
 void korgm1_state::card_w(offs_t offset, u8 data)
 {
-	if (!m_card->exists() && !m_card_rom.found() && m_card_type->read())
-		m_card_ram[offset] = data;
+	m_card->write(offset, data);
 }
 
 void korgm1_state::mute_w(u8 data)
@@ -371,11 +362,6 @@ static INPUT_PORTS_START( korgm1 )
 
 	PORT_START("VELOCITY")
 	PORT_ADJUSTER(80, "Key Velocity (0 = hardest)") PORT_MINMAX(0, 255)
-
-	PORT_START("CARD")
-	PORT_CONFNAME(0x01, 0x00, "Memory Card")
-	PORT_CONFSETTING(0x00, DEF_STR(None))
-	PORT_CONFSETTING(0x01, "RAM, 32 KB")
 
 	PORT_START("KEY0")
 	PORT_BIT(0x0001, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("C2")
@@ -515,11 +501,8 @@ INPUT_PORTS_END
 
 void korgm1_state::machine_start()
 {
-	m_card_ram = make_unique_clear<u8 []>(0x8000);
-	m_card_nvram->set_base(m_card_ram.get(), 0x8000);
 	m_scan_timer = timer_alloc(FUNC(korgm1_state::scan_tick), this);
 
-	save_pointer(NAME(m_card_ram), 0x8000);
 	save_item(NAME(m_selected_sw));
 	save_item(NAME(m_key_state));
 	save_item(NAME(m_scan_fifo));
@@ -570,8 +553,7 @@ void korgm1_state::korgm1(machine_config &config)
 	m_adc->in_callback<6>().set_ioport("AN6"); // to internal battery
 	m_adc->in_callback<7>().set_ioport("AN7"); // to memory card battery
 
-	GENERIC_CARTSLOT(config, m_card, generic_plain_slot, nullptr, "bin,rom");
-	NVRAM(config, m_card_nvram, nvram_device::DEFAULT_ALL_0);
+	KORG_MEMCARD(config, m_card); // MCR-03
 
 	/* video hardware */
 	screen_device &screen(SCREEN(config, "screen").set_lcd());
