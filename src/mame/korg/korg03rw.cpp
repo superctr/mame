@@ -436,16 +436,26 @@ void korg03rw_state::korg03rw(machine_config &config)
     ROM definitions
 */
 
+#define KORG03RW_PCM \
+	ROM_REGION(0x500000, "pcm", ROMREGION_ERASE00) \
+	ROM_LOAD("mb838000-20pf-g-2b9-ef.ic1", 0x000000, 0x100000, NO_DUMP) \
+	ROM_LOAD("mb838000-20pf-g-2b8-ef.ic2", 0x100000, 0x100000, NO_DUMP) \
+	ROM_LOAD("mb838000-20pf-g-3b0-ef.ic3", 0x200000, 0x100000, NO_DUMP) \
+	ROM_LOAD("mb838000-20pf-g-3b1-ef.ic6", 0x300000, 0x100000, NO_DUMP) \
+	ROM_LOAD("mb838000-20pf-g-3b2-ef.ic7", 0x400000, 0x100000, NO_DUMP)
+
 ROM_START( korg03rw )
 	ROM_REGION(0x40000, "maincpu", 0)
 	ROM_LOAD("x-144.ic29", 0x00000, 0x40000, CRC(df9185f1) SHA1(c4c4292f8a950d41e6de8238cdd29b3aeeb50c26))
 
-	ROM_REGION(0x500000, "pcm", ROMREGION_ERASE00)
-	ROM_LOAD("mb838000-20pf-g-2b9-ef.ic1", 0x000000, 0x100000, NO_DUMP)
-	ROM_LOAD("mb838000-20pf-g-2b8-ef.ic2", 0x100000, 0x100000, NO_DUMP)
-	ROM_LOAD("mb838000-20pf-g-3b0-ef.ic3", 0x200000, 0x100000, NO_DUMP)
-	ROM_LOAD("mb838000-20pf-g-3b1-ef.ic6", 0x300000, 0x100000, NO_DUMP)
-	ROM_LOAD("mb838000-20pf-g-3b2-ef.ic7", 0x400000, 0x100000, NO_DUMP)
+	KORG03RW_PCM
+ROM_END
+
+ROM_START( korg03rwp )
+	ROM_REGION(0x40000, "maincpu", 0)
+	ROM_LOAD("x191_ver-1.4_4100.ic29", 0x00000, 0x40000, CRC(4d84944a) SHA1(ae59d0b37b0b33b62bed2744434c38b008659a64))
+
+	KORG03RW_PCM
 ROM_END
 
 ROM_START( korg05rw )
@@ -461,5 +471,6 @@ ROM_END
 } // anonymous namespace
 
 
-SYST(1991, korg03rw, 0, 0, korg03rw, korg03rw, korg03rw_state, empty_init, "Korg", "03R/W (v13)", MACHINE_NO_SOUND | MACHINE_NOT_WORKING | MACHINE_SUPPORTS_SAVE)
-SYST(1993, korg05rw, 0, 0, korg05rw, korg05rw, korg05rw_state, empty_init, "Korg", "05R/W (v07.1)", MACHINE_NO_SOUND | MACHINE_NOT_WORKING | MACHINE_SUPPORTS_SAVE)
+SYST(1991, korg03rw,  0,        0, korg03rw, korg03rw, korg03rw_state, empty_init, "Korg", "03R/W (v13)", MACHINE_NO_SOUND | MACHINE_NOT_WORKING | MACHINE_SUPPORTS_SAVE)
+SYST(199?, korg03rwp, korg03rw, 0, korg03rw, korg03rw, korg03rw_state, empty_init, "Korg", "03R/W (prototype, X191 voice, v1.4)", MACHINE_NO_SOUND | MACHINE_NOT_WORKING | MACHINE_SUPPORTS_SAVE)
+SYST(1993, korg05rw,  0,        0, korg05rw, korg05rw, korg05rw_state, empty_init, "Korg", "05R/W (v07.1)", MACHINE_NO_SOUND | MACHINE_NOT_WORKING | MACHINE_SUPPORTS_SAVE)

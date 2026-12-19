@@ -27023,6 +27023,7 @@ korg01wpro
 
 @source:korg/korg03rw.cpp
 korg03rw
+korg03rwp
 korg05rw
 
 @source:korg/korgds8.cpp
