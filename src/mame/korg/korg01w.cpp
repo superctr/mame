@@ -25,7 +25,7 @@ TODO:
 - KSP is simulated, its mask ROM is not dumped
 - waveshaper table ROM is not dumped, its contents are reconstructed from recordings
 - PCM ROMs are not dumped, their contents are reconstructed from the 01/W Pro's
-- cards, pedals, LCD contrast
+- pedals, LCD contrast
 - 01/W Pro: keys, floppy disk controller is taken for a HD63266F
 - other keyboard models (01/W, 01/WFD, 01/WProX)
 
@@ -33,8 +33,11 @@ TODO:
 
 #include "emu.h"
 
+#include "korg_memcard.h"
 #include "korg_mute.h"
 
+#include "bus/generic/carts.h"
+#include "bus/generic/slot.h"
 #include "bus/midi/midi.h"
 #include "cpu/nec/v5x.h"
 #include "imagedev/floppy.h"
@@ -48,8 +51,11 @@ TODO:
 #include "sound/mb87727.h"
 #include "video/t6963c.h"
 
+#include "formats/hxchfe_dsk.h"
+
 #include "emupal.h"
 #include "screen.h"
+#include "softlist_dev.h"
 #include "speaker.h"
 
 #include <algorithm>
@@ -75,6 +81,9 @@ public:
 		, m_mute(*this, "mute")
 		, m_fdc(*this, "fdc")
 		, m_floppy(*this, "fdc:0")
+		, m_memcard(*this, "memcard")
+		, m_pcmcard(*this, "pcmcard")
+		, m_seqram(*this, "seqram", 0x10000, ENDIANNESS_LITTLE)
 		, m_switches(*this, "SW%u", 0U)
 		, m_analog(*this, "AN%u", 0U)
 		, m_leds(*this, "led%u.%u", 0U, 0U)
@@ -102,6 +111,9 @@ private:
 	required_device<korg_mute_device> m_mute;
 	optional_device<hd63266f_device> m_fdc;
 	optional_device<floppy_connector> m_floppy;
+	required_device<korg_memcard_device> m_memcard;
+	required_device<generic_slot_device> m_pcmcard;
+	memory_share_creator<u16> m_seqram;
 	required_ioport_array<KSP_LINES> m_switches;
 	optional_ioport_array<KSP_CHANNELS> m_analog;
 	output_finder<4, 4> m_leds;
@@ -115,6 +127,7 @@ private:
 	u8 m_ksp_queue[KSP_QUEUE];
 	u8 m_ksp_head;
 	u8 m_ksp_tail;
+	u8 m_card_bank;
 
 	void common(machine_config &config) ATTR_COLD;
 
@@ -129,6 +142,13 @@ private:
 
 	void palette_init(palette_device &palette) const;
 
+	u8 card_r(offs_t offset);
+	void card_w(offs_t offset, u8 data);
+	u16 pcm_card_r(offs_t offset);
+
+	u8 ppi_pa_r();
+	u8 ppi_pc_r();
+	void ppi_pc_w(u8 data);
 	void ppi_pb_w(u8 data);
 	void pro_ppi_pb_w(u8 data);
 
@@ -151,6 +171,7 @@ void korg01w_state::machine_start()
 	std::fill(std::begin(m_ksp_switch), std::end(m_ksp_switch), 0);
 	std::fill(std::begin(m_ksp_analog), std::end(m_ksp_analog), 0);
 	m_ksp_head = m_ksp_tail = 0;
+	m_card_bank = 0;
 
 	save_item(NAME(m_ksp_running));
 	save_item(NAME(m_ksp_input));
@@ -160,6 +181,7 @@ void korg01w_state::machine_start()
 	save_item(NAME(m_ksp_queue));
 	save_item(NAME(m_ksp_head));
 	save_item(NAME(m_ksp_tail));
+	save_item(NAME(m_card_bank));
 }
 
 void korg01w_state::machine_reset()
@@ -285,6 +307,40 @@ void korg01w_state::pro_ppi_pb_w(u8 data)
 	m_fdc->tc_w(!BIT(data, 7));
 }
 
+/*
+    Cards
+*/
+
+u8 korg01w_state::card_r(offs_t offset)
+{
+	return m_memcard->read(m_card_bank << 15 | offset);
+}
+
+void korg01w_state::card_w(offs_t offset, u8 data)
+{
+	m_memcard->write(m_card_bank << 15 | offset, data);
+}
+
+u16 korg01w_state::pcm_card_r(offs_t offset)
+{
+	return m_pcmcard->exists() ? m_pcmcard->read16_rom(offset) : 0x00ff; // pulled up and down
+}
+
+u8 korg01w_state::ppi_pa_r()
+{
+	return (m_memcard->detect_r() ? 0xa0 : 0x00) | (m_memcard->protect_r() << 4); // PA5: card battery good
+}
+
+u8 korg01w_state::ppi_pc_r()
+{
+	return m_pcmcard->exists() ? 0x00 : 0x01;
+}
+
+void korg01w_state::ppi_pc_w(u8 data)
+{
+	m_card_bank = BIT(data, 7) | (BIT(data, 6) << 1);
+}
+
 
 /*
     Address maps
@@ -292,6 +348,7 @@ void korg01w_state::pro_ppi_pb_w(u8 data)
 
 void korg01w_state::mem_map(address_map &map)
 {
+	map(0x40000, 0x4ffff).rw(FUNC(korg01w_state::card_r), FUNC(korg01w_state::card_w)).umask16(0xff00);
 	map(0x50000, 0x5ffff).ram().share("nvram");
 	map(0x70000, 0x701ff).rw(m_df, FUNC(mb87727_device::read), FUNC(mb87727_device::write));
 	map(0x74000, 0x743ff).rw(m_tg, FUNC(mb87726_device::read), FUNC(mb87726_device::write));
@@ -304,7 +361,9 @@ void korg01w_state::rack_mem_map(address_map &map)
 {
 	mem_map(map);
 	map(0x00000, 0x1ffff).ram();
-	map(0x40000, 0x4ffff).ram().share("seqram").umask16(0x00ff);
+	map(0x40000, 0x4ffff).lrw8(
+			NAME([this] (offs_t offset) -> u8 { return m_seqram[offset]; }),
+			NAME([this] (offs_t offset, u8 data) { m_seqram[offset] = data; })).umask16(0x00ff);
 }
 
 void korg01w_state::pro_mem_map(address_map &map)
@@ -336,12 +395,14 @@ void korg01w_state::lcd_map(address_map &map)
 void korg01w_state::tg_map(address_map &map)
 {
 	map(0x0000000, 0x07fffff).rom().region("pcm", 0);
-	map(0x0800000, 0x1ffffff).lr16(NAME([] () -> u16 { return 0x00ff; })); // pulled up and down
+	map(0x0800000, 0x0ffffff).lr16(NAME([] () -> u16 { return 0x00ff; })); // pulled up and down
+	map(0x1000000, 0x1ffffff).r(FUNC(korg01w_state::pcm_card_r));
 }
 
 void korg01w_state::pro_tg_map(address_map &map)
 {
 	map(0x0000000, 0x09fffff).rom().region("pcm", 0);
+	map(0x1000000, 0x1ffffff).r(FUNC(korg01w_state::pcm_card_r));
 }
 
 
@@ -481,6 +542,12 @@ void korg01w_state::palette_init(palette_device &palette) const
 	palette.set_pen_color(1, rgb_t(69, 62, 66));
 }
 
+void korg01w_floppy_formats(format_registration &fr)
+{
+	floppy_image_device::default_pc_floppy_formats(fr);
+	fr.add(FLOPPY_HFE_FORMAT);
+}
+
 static void korg01w_floppies(device_slot_interface &device)
 {
 	device.option_add("35dd", FLOPPY_35_DD);
@@ -495,6 +562,12 @@ void korg01w_state::common(machine_config &config)
 	NVRAM(config, "nvram", nvram_device::DEFAULT_ALL_0);
 
 	I8255(config, m_ppi); // uPD71055
+	m_ppi->out_pc_callback().set(FUNC(korg01w_state::ppi_pc_w));
+
+	KORG_MEMCARD(config, m_memcard).set_new_size(0x10000); // SRC-512
+	GENERIC_CARTSLOT(config, m_pcmcard, generic_plain_slot, "korg01w_pcm", "bin");
+	m_pcmcard->set_width(GENERIC_ROM16_WIDTH);
+	SOFTWARE_LIST(config, "pcm_list").set_original("korg01w_pcm");
 
 	T6963C(config, m_lcdc);
 	m_lcdc->set_addrmap(0, &korg01w_state::lcd_map);
@@ -552,9 +625,9 @@ void korg01w_state::korg01rw(machine_config &config)
 
 	NVRAM(config, "seqram", nvram_device::DEFAULT_ALL_0);
 
-	m_ppi->in_pa_callback().set_constant(0x08); // no card, rack
+	m_ppi->in_pa_callback().set([this] () -> u8 { return ppi_pa_r() | 0x08; }); // rack
 	m_ppi->out_pb_callback().set(FUNC(korg01w_state::ppi_pb_w));
-	m_ppi->in_pc_callback().set_constant(0x09); // no PCM card
+	m_ppi->in_pc_callback().set([this] () -> u8 { return ppi_pc_r() | 0x08; });
 
 	m_tg->set_addrmap(0, &korg01w_state::tg_map);
 
@@ -567,17 +640,17 @@ void korg01w_state::korg01wpro(machine_config &config)
 	m_maincpu->set_addrmap(AS_PROGRAM, &korg01w_state::pro_mem_map);
 	m_maincpu->set_addrmap(AS_IO, &korg01w_state::pro_io_map);
 
-	m_ppi->in_pa_callback().set_constant(0x42); // no card, floppy disk drive, 76 keys
+	m_ppi->in_pa_callback().set([this] () -> u8 { return ppi_pa_r() | 0x42; }); // floppy disk drive, 76 keys
 	m_ppi->out_pb_callback().set(FUNC(korg01w_state::pro_ppi_pb_w));
 	m_ppi->in_pc_callback().set([this] () -> u8 {
 		floppy_image_device *const floppy = m_floppy->get_device();
-		return 0x0b | ((floppy && !floppy->ready_r()) ? 0x04 : 0x00); // no PCM card, no pedal
+		return ppi_pc_r() | 0x0a | ((floppy && !floppy->ready_r()) ? 0x04 : 0x00); // no pedal
 	});
 
 	HD63266F(config, m_fdc, 32_MHz_XTAL / 2); // HD63265
 	m_fdc->set_select_lines_connected(false);
 	m_fdc->intrq_wr_callback().set_inputline(m_maincpu, INPUT_LINE_IRQ4);
-	FLOPPY_CONNECTOR(config, m_floppy, korg01w_floppies, "35dd", floppy_image_device::default_pc_floppy_formats).enable_sound(true);
+	FLOPPY_CONNECTOR(config, m_floppy, korg01w_floppies, "35dd", korg01w_floppy_formats).enable_sound(true);
 
 	m_tg->set_addrmap(0, &korg01w_state::pro_tg_map);
 

@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE softwarelist SYSTEM "softwarelist.dtd">
+<!--
+license:CC0-1.0
+
+PCM cards of the Korg 01/W series: 68 pins, 16-bit data, up to 16 MB.
+The high bytes from the start are a header with the card's multisounds and drum sounds.
+The programs and combinations that go with a card came on a memory card or a floppy disk.
+-->
+<softwarelist name="korg01w_pcm" description="Korg 01/W PCM cards">
+
+	<software name="xsc801">
+		<description>Best of M&amp;T</description>
+		<year>199?</year>
+		<publisher>Korg</publisher>
+		<info name="serial" value="XSC-801" />
+		<part name="card" interface="korg01w_pcm">
+			<dataarea name="rom" size="0x200000" width="16" endianness="little">
+				<rom name="xsc801.bin" size="0x200000" crc="1279e141" sha1="7eeb3ffb50483764fd2c9a79ff7e592f6583d488" />
+			</dataarea>
+		</part>
+	</software>
+
+	<software name="xsc802">
+		<description>Orchestral</description>
+		<year>199?</year>
+		<publisher>Korg</publisher>
+		<info name="serial" value="XSC-802" />
+		<part name="card" interface="korg01w_pcm">
+			<dataarea name="rom" size="0x200000" width="16" endianness="little">
+				<rom name="xsc802.bin" size="0x200000" crc="2d946b0a" sha1="49045e2af961ecc5a45933443cc78731fef1b9ed" />
+			</dataarea>
+		</part>
+	</software>
+
+	<software name="xsc803">
+		<description>Piano / Keyboard</description>
+		<year>199?</year>
+		<publisher>Korg</publisher>
+		<info name="serial" value="XSC-803" />
+		<part name="card" interface="korg01w_pcm">
+			<dataarea name="rom" size="0x200000" width="16" endianness="little">
+				<rom name="xsc803.bin" size="0x200000" crc="801a3b6e" sha1="93ec77eb24fc93dd1df518922b8d82e538276d74" />
+			</dataarea>
+		</part>
+	</software>
+
+	<software name="xsc804">
+		<description>Dance</description>
+		<year>199?</year>
+		<publisher>Korg</publisher>
+		<info name="serial" value="XSC-804" />
+		<part name="card" interface="korg01w_pcm">
+			<dataarea name="rom" size="0x200000" width="16" endianness="little">
+				<rom name="xsc804.bin" size="0x200000" crc="30d74f7b" sha1="be25b7ca7c7aa90df3fa9760a535947e5c69dabb" />
+			</dataarea>
+		</part>
+	</software>
+
+	<software name="xsc805">
+		<description>Synth Design</description>
+		<year>199?</year>
+		<publisher>Korg</publisher>
+		<info name="serial" value="XSC-805" />
+		<part name="card" interface="korg01w_pcm">
+			<dataarea name="rom" size="0x200000" width="16" endianness="little">
+				<rom name="xsc805.bin" size="0x200000" crc="e168c4e9" sha1="e2a87819053a5e948eb2b8e60d9f63c412c034aa" />
+			</dataarea>
+		</part>
+	</software>
+
+	<software name="xsc806">
+		<description>Ethnic</description>
+		<year>199?</year>
+		<publisher>Korg</publisher>
+		<info name="serial" value="XSC-806" />
+		<part name="card" interface="korg01w_pcm">
+			<dataarea name="rom" size="0x200000" width="16" endianness="little">
+				<rom name="xsc806.bin" size="0x200000" crc="754b3d24" sha1="ebaa2b45f600fc3f19746c9d45de7b06f3ea30fa" />
+			</dataarea>
+		</part>
+	</software>
+
+	<software name="synthleg">
+		<description>Synth Legends</description>
+		<year>199?</year>
+		<publisher>&lt;unknown&gt;</publisher>
+		<part name="card" interface="korg01w_pcm">
+			<dataarea name="rom" size="0x200000" width="16" endianness="little">
+				<rom name="synthlegends.bin" size="0x200000" crc="dba6fa12" sha1="36af92ebb0c868ea44f3dd8a46de3b30cabc027f" />
+			</dataarea>
+		</part>
+	</software>
+
+</softwarelist>
