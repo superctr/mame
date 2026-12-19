@@ -38,9 +38,9 @@ TODO:
 #include "cpu/nec/v25.h"
 #include "machine/nvram.h"
 #include "machine/rescap.h"
-#include "sound/mb87405.h"
-#include "sound/mb87726.h"
-#include "sound/mb87727.h"
+#include "sound/korg_df88.h"
+#include "sound/korg_mde.h"
+#include "sound/korg_tg88.h"
 #include "video/hd44780.h"
 #include "video/pwm.h"
 
@@ -121,9 +121,9 @@ protected:
 	virtual u8 keys_r() override;
 
 private:
-	required_device<mb87726_device> m_tg;
-	required_device<mb87727_device> m_df;
-	required_device<mb87405_device> m_mde;
+	required_device<korg_tg88_device> m_tg;
+	required_device<korg_df88_device> m_df;
+	required_device<korg_mde_device> m_mde;
 	required_device<korg_mute_device> m_mute;
 	required_region_ptr<u8> m_pcm;
 	output_finder<16> m_dots;
@@ -283,7 +283,7 @@ void korg03rw_state::mem_map(address_map &map)
 	map(0x10000, 0x17fff).ram().share("nvram2");
 	map(0x20000, 0x203ff).rw(FUNC(korg03rw_state::tg_r), FUNC(korg03rw_state::tg_w));
 	map(0x21000, 0x213ff).rw(FUNC(korg03rw_state::df_r), FUNC(korg03rw_state::df_w));
-	map(0x22000, 0x22007).w(m_mde, FUNC(mb87405_device::write));
+	map(0x22000, 0x22007).w(m_mde, FUNC(korg_mde_device::write));
 	map(0x80000, 0xbffff).rom().region("maincpu", 0);
 	map(0xc0000, 0xfffff).rom().region("maincpu", 0);
 }
@@ -403,12 +403,12 @@ void korg03rw_state::korg03rw(machine_config &config)
 
 	SPEAKER(config, "aux", 2).rear();
 
-	MB87726(config, m_tg, 32_MHz_XTAL);
+	KORG_TG88(config, m_tg, 32_MHz_XTAL);
 	m_tg->set_addrmap(0, &korg03rw_state::tg_map);
 
-	MB87727(config, m_df, 32_MHz_XTAL);
+	KORG_DF88(config, m_df, 32_MHz_XTAL);
 
-	MB87405(config, m_mde, 32_MHz_XTAL);
+	KORG_MDE(config, m_mde, 32_MHz_XTAL);
 	for (unsigned i = 0; i < 4; i++)
 		m_mde->add_route(i, m_mute, 1.0, i);
 

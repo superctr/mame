@@ -2,7 +2,7 @@
 // copyright-holders:superctr
 /***************************************************************************
 
-    Fujitsu MB87727 (Korg DF88) digital filter and amplifier
+    Korg DF88 (Fujitsu MB87727) digital filter and amplifier
 
     32 voices, treble emphasis, four-pole lowpass filter, linear ramps for
     the filter coefficient and amplitude, pan to 4 buses
@@ -15,14 +15,14 @@
 ***************************************************************************/
 
 #include "emu.h"
-#include "mb87727.h"
+#include "korg_df88.h"
 
 #include <algorithm>
 
-DEFINE_DEVICE_TYPE(MB87727, mb87727_device, "mb87727", "Fujitsu MB87727 Digital Filter")
+DEFINE_DEVICE_TYPE(KORG_DF88, korg_df88_device, "korg_df88", "Korg DF88 Digital Filter")
 
-mb87727_device::mb87727_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
-	: device_t(mconfig, MB87727, tag, owner, clock)
+korg_df88_device::korg_df88_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
+	: device_t(mconfig, KORG_DF88, tag, owner, clock)
 	, device_sound_interface(mconfig, *this)
 	, m_stream(nullptr)
 	, m_address(0)
@@ -30,7 +30,7 @@ mb87727_device::mb87727_device(const machine_config &mconfig, const char *tag, d
 {
 }
 
-void mb87727_device::device_start()
+void korg_df88_device::device_start()
 {
 	m_stream = stream_alloc(VOICES, BUSES, clock() / 1024);
 
@@ -52,7 +52,7 @@ void mb87727_device::device_start()
 	save_item(NAME(m_late));
 }
 
-void mb87727_device::device_reset()
+void korg_df88_device::device_reset()
 {
 	m_stream->update();
 	for (auto &input : m_input)
@@ -61,12 +61,12 @@ void mb87727_device::device_reset()
 		std::fill(std::begin(state), std::end(state), 0);
 }
 
-void mb87727_device::device_clock_changed()
+void korg_df88_device::device_clock_changed()
 {
 	m_stream->set_sample_rate(clock() / 1024);
 }
 
-u16 mb87727_device::read(offs_t offset)
+u16 korg_df88_device::read(offs_t offset)
 {
 	switch (offset)
 	{
@@ -82,7 +82,7 @@ u16 mb87727_device::read(offs_t offset)
 	return 0;
 }
 
-void mb87727_device::write(offs_t offset, u16 data, u16 mem_mask)
+void korg_df88_device::write(offs_t offset, u16 data, u16 mem_mask)
 {
 	if (offset == 0x180)
 	{
@@ -108,7 +108,7 @@ void mb87727_device::write(offs_t offset, u16 data, u16 mem_mask)
 		m_pole_target[voice] = m_register[POLE_TARGET][voice];
 }
 
-void mb87727_device::step(s32 &level, u16 rate, u16 target)
+void korg_df88_device::step(s32 &level, u16 rate, u16 target)
 {
 	const s32 delta = s16(rate);
 	const s32 limit = target & 0x7fff;
@@ -117,7 +117,7 @@ void mb87727_device::step(s32 &level, u16 rate, u16 target)
 		level = limit;
 }
 
-s32 mb87727_device::emphasis(unsigned voice, s32 input)
+s32 korg_df88_device::emphasis(unsigned voice, s32 input)
 {
 	const s32 depth = m_register[EMPHASIS_SEND][voice] >> 8;
 	const s32 middle = m_input[voice][0];
@@ -128,7 +128,7 @@ s32 mb87727_device::emphasis(unsigned voice, s32 input)
 	return output;
 }
 
-s32 mb87727_device::filter(unsigned voice, s32 input)
+s32 korg_df88_device::filter(unsigned voice, s32 input)
 {
 	const s32 pole = m_pole[voice];
 	for (s32 &state : m_state[voice])
@@ -139,7 +139,7 @@ s32 mb87727_device::filter(unsigned voice, s32 input)
 	return input;
 }
 
-void mb87727_device::sound_stream_update(sound_stream &stream)
+void korg_df88_device::sound_stream_update(sound_stream &stream)
 {
 	for (int sample = 0; sample < stream.samples(); sample++)
 	{

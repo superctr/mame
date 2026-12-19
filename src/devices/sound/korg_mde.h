@@ -2,22 +2,22 @@
 // copyright-holders:superctr
 /***************************************************************************
 
-    Fujitsu MB87405 (Korg MDE) effects processor
+    Korg MDE (Fujitsu MB87405) effects processor
 
 ***************************************************************************/
-#ifndef MAME_SOUND_MB87405_H
-#define MAME_SOUND_MB87405_H
+#ifndef MAME_SOUND_KORG_MDE_H
+#define MAME_SOUND_KORG_MDE_H
 
 #pragma once
 
 #include <algorithm>
 
-class mb87405_device : public device_t, public device_sound_interface
+class korg_mde_device : public device_t, public device_sound_interface
 {
 public:
 	static constexpr feature_type imperfect_features() { return feature::SOUND; }
 
-	mb87405_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
+	korg_mde_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
 
 	void write(offs_t offset, u8 data);
 
@@ -59,6 +59,6 @@ private:
 	void run(const s32 (&bus)[CHANNELS]);
 };
 
-DECLARE_DEVICE_TYPE(MB87405, mb87405_device)
+DECLARE_DEVICE_TYPE(KORG_MDE, korg_mde_device)
 
-#endif // MAME_SOUND_MB87405_H
+#endif // MAME_SOUND_KORG_MDE_H

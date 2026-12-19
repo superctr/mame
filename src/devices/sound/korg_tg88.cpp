@@ -2,7 +2,7 @@
 // copyright-holders:superctr
 /***************************************************************************
 
-    Fujitsu MB87726 (Korg TG88) tone generator
+    Korg TG88 (Fujitsu MB87726) tone generator
 
     32 voices, 16-bit samples, 16 banks of 1M words
     Used in: Korg 01/W, 01R/W, 03R/W
@@ -14,21 +14,21 @@
 ***************************************************************************/
 
 #include "emu.h"
-#include "mb87726.h"
+#include "korg_tg88.h"
 
 #include <algorithm>
 
-DEFINE_DEVICE_TYPE(MB87726, mb87726_device, "mb87726", "Fujitsu MB87726 Tone Generator")
+DEFINE_DEVICE_TYPE(KORG_TG88, korg_tg88_device, "korg_tg88", "Korg TG88 Tone Generator")
 
-mb87726_device::mb87726_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
-	: device_t(mconfig, MB87726, tag, owner, clock)
+korg_tg88_device::korg_tg88_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
+	: device_t(mconfig, KORG_TG88, tag, owner, clock)
 	, device_sound_interface(mconfig, *this)
 	, device_rom_interface(mconfig, *this)
 	, m_stream(nullptr)
 {
 }
 
-void mb87726_device::device_start()
+void korg_tg88_device::device_start()
 {
 	static constexpr double SERIES[] = { 1.0, 2.0177, 1.8596, 1.5115, 0.8269, 0.1604 };
 	static constexpr s32 UNITY = 2048;
@@ -68,47 +68,47 @@ void mb87726_device::device_start()
 	save_item(STRUCT_MEMBER(m_voice, active));
 }
 
-void mb87726_device::device_reset()
+void korg_tg88_device::device_reset()
 {
 	m_stream->update();
 	for (voice &v : m_voice)
 		v.active = false;
 }
 
-void mb87726_device::device_clock_changed()
+void korg_tg88_device::device_clock_changed()
 {
 	m_stream->set_sample_rate(clock() / 1024);
 }
 
-void mb87726_device::rom_bank_pre_change()
+void korg_tg88_device::rom_bank_pre_change()
 {
 	m_stream->update();
 }
 
-u32 mb87726_device::bank(unsigned number) const
+u32 korg_tg88_device::bank(unsigned number) const
 {
 	return ((m_register[number * REGISTERS + 1] & 0x0f) ^ 0x08) << 20;
 }
 
-u32 mb87726_device::start(unsigned number) const
+u32 korg_tg88_device::start(unsigned number) const
 {
 	const u16 *const reg = &m_register[number * REGISTERS];
 	return reg[2] | ((reg[3] & 0x0f) << 16);
 }
 
-u32 mb87726_device::loop(unsigned number) const
+u32 korg_tg88_device::loop(unsigned number) const
 {
 	const u16 *const reg = &m_register[number * REGISTERS];
 	return reg[4] | ((reg[5] & 0x0f) << 16);
 }
 
-u32 mb87726_device::end(unsigned number) const
+u32 korg_tg88_device::end(unsigned number) const
 {
 	const u16 *const reg = &m_register[number * REGISTERS];
 	return -(reg[6] | (reg[7] << 16)) & 0xfffff;
 }
 
-u16 mb87726_device::read(offs_t offset, u16 mem_mask)
+u16 korg_tg88_device::read(offs_t offset, u16 mem_mask)
 {
 	switch (offset)
 	{
@@ -134,7 +134,7 @@ u16 mb87726_device::read(offs_t offset, u16 mem_mask)
 	return 0;
 }
 
-void mb87726_device::write(offs_t offset, u16 data, u16 mem_mask)
+void korg_tg88_device::write(offs_t offset, u16 data, u16 mem_mask)
 {
 	m_stream->update();
 
@@ -179,14 +179,14 @@ void mb87726_device::write(offs_t offset, u16 data, u16 mem_mask)
 	}
 }
 
-void mb87726_device::step_level(voice &v)
+void korg_tg88_device::step_level(voice &v)
 {
 	v.level += v.rate;
 	if ((v.rate > 0 && v.level > v.target) || (v.rate < 0 && v.level < v.target))
 		v.level = v.target;
 }
 
-s32 mb87726_device::update_voice(unsigned number)
+s32 korg_tg88_device::update_voice(unsigned number)
 {
 	voice &v = m_voice[number];
 	const u32 base = bank(number);
@@ -222,7 +222,7 @@ s32 mb87726_device::update_voice(unsigned number)
 	return (std::clamp<s64>(sum >> 7, -0x80000, 0x7ffff) * v.level) >> 15;
 }
 
-void mb87726_device::sound_stream_update(sound_stream &stream)
+void korg_tg88_device::sound_stream_update(sound_stream &stream)
 {
 	for (int sample = 0; sample < stream.samples(); sample++)
 	{

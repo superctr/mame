@@ -2,20 +2,20 @@
 // copyright-holders:superctr
 /***************************************************************************
 
-    Fujitsu MB87404 (Korg VDF) digital filter and amplifier
+    Korg VDF (Fujitsu MB87404) digital filter and amplifier
 
 ***************************************************************************/
-#ifndef MAME_SOUND_MB87404_H
-#define MAME_SOUND_MB87404_H
+#ifndef MAME_SOUND_KORG_VDF_H
+#define MAME_SOUND_KORG_VDF_H
 
 #pragma once
 
-class mb87404_device : public device_t, public device_sound_interface
+class korg_vdf_device : public device_t, public device_sound_interface
 {
 public:
 	static constexpr feature_type imperfect_features() { return feature::SOUND; }
 
-	mb87404_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
+	korg_vdf_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
 
 	template <typename T> void set_table_tag(T &&tag) { m_table_rom.set_tag(std::forward<T>(tag)); }
 	void set_osel(int state) { m_osel = state; }
@@ -63,6 +63,6 @@ private:
 	s32 filter(unsigned voice, s32 input);
 };
 
-DECLARE_DEVICE_TYPE(MB87404, mb87404_device)
+DECLARE_DEVICE_TYPE(KORG_VDF, korg_vdf_device)
 
-#endif // MAME_SOUND_MB87404_H
+#endif // MAME_SOUND_KORG_VDF_H

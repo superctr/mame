@@ -2,24 +2,24 @@
 // copyright-holders:superctr
 /***************************************************************************
 
-    Fujitsu MB87726 (Korg TG88) tone generator
+    Korg TG88 (Fujitsu MB87726) tone generator
 
 ***************************************************************************/
-#ifndef MAME_SOUND_MB87726_H
-#define MAME_SOUND_MB87726_H
+#ifndef MAME_SOUND_KORG_TG88_H
+#define MAME_SOUND_KORG_TG88_H
 
 #pragma once
 
 #include "dirom.h"
 
-class mb87726_device : public device_t,
+class korg_tg88_device : public device_t,
 	public device_sound_interface,
 	public device_rom_interface<25, 1, 0, ENDIANNESS_LITTLE>
 {
 public:
 	static constexpr feature_type imperfect_features() { return feature::SOUND; }
 
-	mb87726_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
+	korg_tg88_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
 
 	u16 read(offs_t offset, u16 mem_mask = ~0);
 	void write(offs_t offset, u16 data, u16 mem_mask = ~0);
@@ -64,6 +64,6 @@ private:
 	s32 update_voice(unsigned number);
 };
 
-DECLARE_DEVICE_TYPE(MB87726, mb87726_device)
+DECLARE_DEVICE_TYPE(KORG_TG88, korg_tg88_device)
 
-#endif // MAME_SOUND_MB87726_H
+#endif // MAME_SOUND_KORG_TG88_H

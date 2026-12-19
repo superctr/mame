@@ -2,7 +2,7 @@
 // copyright-holders:superctr
 /***************************************************************************
 
-    Fujitsu MB87404 (Korg VDF) digital filter and amplifier
+    Korg VDF (Fujitsu MB87404) digital filter and amplifier
 
     16 voices, one-pole lowpass sections with coefficients from an
     external ROM, linear ramps for cutoff and amplitude, pan to 4 buses
@@ -16,14 +16,14 @@
 ***************************************************************************/
 
 #include "emu.h"
-#include "mb87404.h"
+#include "korg_vdf.h"
 
 #include <algorithm>
 
-DEFINE_DEVICE_TYPE(MB87404, mb87404_device, "mb87404", "Fujitsu MB87404 Digital Filter")
+DEFINE_DEVICE_TYPE(KORG_VDF, korg_vdf_device, "korg_vdf", "Korg VDF Digital Filter")
 
-mb87404_device::mb87404_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
-	: device_t(mconfig, MB87404, tag, owner, clock)
+korg_vdf_device::korg_vdf_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
+	: device_t(mconfig, KORG_VDF, tag, owner, clock)
 	, device_sound_interface(mconfig, *this)
 	, m_table_rom(*this, finder_base::DUMMY_TAG)
 	, m_stream(nullptr)
@@ -33,7 +33,7 @@ mb87404_device::mb87404_device(const machine_config &mconfig, const char *tag, d
 {
 }
 
-void mb87404_device::device_start()
+void korg_vdf_device::device_start()
 {
 	m_pole = std::make_unique<s16 []>(0x1000);
 	m_gain = std::make_unique<s16 []>(0x1000);
@@ -64,7 +64,7 @@ void mb87404_device::device_start()
 	save_item(NAME(m_latch));
 }
 
-void mb87404_device::device_reset()
+void korg_vdf_device::device_reset()
 {
 	m_stream->update();
 	for (unsigned voice = 0; voice < VOICES; voice++)
@@ -74,17 +74,17 @@ void mb87404_device::device_reset()
 	}
 }
 
-void mb87404_device::device_clock_changed()
+void korg_vdf_device::device_clock_changed()
 {
 	m_stream->set_sample_rate(clock() / 1024);
 }
 
-u8 mb87404_device::read(offs_t offset)
+u8 korg_vdf_device::read(offs_t offset)
 {
 	return 0;
 }
 
-void mb87404_device::write(offs_t offset, u8 data)
+void korg_vdf_device::write(offs_t offset, u8 data)
 {
 	if (!BIT(offset, 0))
 	{
@@ -115,7 +115,7 @@ void mb87404_device::write(offs_t offset, u8 data)
 		m_cutoff[voice].rate = m_cutoff[voice].next_rate;
 }
 
-void mb87404_device::ramp::step()
+void korg_vdf_device::ramp::step()
 {
 	const s32 delta = s16(rate);
 	const s32 limit = (target & 0x1fff) << FRACTION;
@@ -124,7 +124,7 @@ void mb87404_device::ramp::step()
 		level = limit;
 }
 
-s32 mb87404_device::filter(unsigned voice, s32 input)
+s32 korg_vdf_device::filter(unsigned voice, s32 input)
 {
 	const unsigned index = m_cutoff[voice].level >> (1 + FRACTION);
 	for (unsigned pass = 0; pass < PASSES; pass++)
@@ -137,7 +137,7 @@ s32 mb87404_device::filter(unsigned voice, s32 input)
 	return input;
 }
 
-void mb87404_device::sound_stream_update(sound_stream &stream)
+void korg_vdf_device::sound_stream_update(sound_stream &stream)
 {
 	for (int sample = 0; sample < stream.samples(); sample++)
 	{

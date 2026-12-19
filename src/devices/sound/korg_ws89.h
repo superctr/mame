@@ -2,20 +2,20 @@
 // copyright-holders:superctr
 /***************************************************************************
 
-    Fujitsu MB635107 (Korg WS89) waveshaper
+    Korg WS89 (Fujitsu MB635107) waveshaper
 
 ***************************************************************************/
-#ifndef MAME_SOUND_MB635107_H
-#define MAME_SOUND_MB635107_H
+#ifndef MAME_SOUND_KORG_WS89_H
+#define MAME_SOUND_KORG_WS89_H
 
 #pragma once
 
-class mb635107_device : public device_t, public device_sound_interface
+class korg_ws89_device : public device_t, public device_sound_interface
 {
 public:
 	static constexpr feature_type imperfect_features() { return feature::SOUND; }
 
-	mb635107_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
+	korg_ws89_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
 
 	template <typename T> void set_table_tag(T &&tag) { m_table.set_tag(std::forward<T>(tag)); }
 
@@ -38,6 +38,6 @@ private:
 	s32 shape(unsigned voice, s32 input);
 };
 
-DECLARE_DEVICE_TYPE(MB635107, mb635107_device)
+DECLARE_DEVICE_TYPE(KORG_WS89, korg_ws89_device)
 
-#endif // MAME_SOUND_MB635107_H
+#endif // MAME_SOUND_KORG_WS89_H

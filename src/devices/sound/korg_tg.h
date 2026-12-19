@@ -2,24 +2,24 @@
 // copyright-holders:superctr
 /***************************************************************************
 
-    Fujitsu MB87402 / MB87403A (Korg TG I / TG II) tone generator
+    Korg TG I / TG II (Fujitsu MB87402 / MB87403A) tone generator
 
 ***************************************************************************/
-#ifndef MAME_SOUND_MB87402_H
-#define MAME_SOUND_MB87402_H
+#ifndef MAME_SOUND_KORG_TG_H
+#define MAME_SOUND_KORG_TG_H
 
 #pragma once
 
 #include "dirom.h"
 
-class mb87402_device : public device_t,
+class korg_tg_device : public device_t,
 	public device_sound_interface,
 	public device_rom_interface<25, 1, 0, ENDIANNESS_LITTLE>
 {
 public:
 	static constexpr feature_type imperfect_features() { return feature::SOUND; }
 
-	mb87402_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
+	korg_tg_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
 
 	template <typename T> void set_kernel_tag(T &&tag) { m_kernel_rom.set_tag(std::forward<T>(tag)); }
 
@@ -62,6 +62,6 @@ private:
 	s32 update_voice(voice &v);
 };
 
-DECLARE_DEVICE_TYPE(MB87402, mb87402_device)
+DECLARE_DEVICE_TYPE(KORG_TG, korg_tg_device)
 
-#endif // MAME_SOUND_MB87402_H
+#endif // MAME_SOUND_KORG_TG_H

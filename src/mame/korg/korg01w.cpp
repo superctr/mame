@@ -45,10 +45,10 @@ TODO:
 #include "machine/nvram.h"
 #include "machine/rescap.h"
 #include "machine/upd765.h"
-#include "sound/mb635107.h"
-#include "sound/mb87405.h"
-#include "sound/mb87726.h"
-#include "sound/mb87727.h"
+#include "sound/korg_df88.h"
+#include "sound/korg_mde.h"
+#include "sound/korg_tg88.h"
+#include "sound/korg_ws89.h"
 #include "video/t6963c.h"
 
 #include "formats/hxchfe_dsk.h"
@@ -104,10 +104,10 @@ private:
 	required_device<v50_device> m_maincpu;
 	required_device<i8255_device> m_ppi;
 	required_device<t6963c_device> m_lcdc;
-	required_device<mb87726_device> m_tg;
-	required_device<mb635107_device> m_ws;
-	required_device<mb87727_device> m_df;
-	required_device<mb87405_device> m_mde;
+	required_device<korg_tg88_device> m_tg;
+	required_device<korg_ws89_device> m_ws;
+	required_device<korg_df88_device> m_df;
+	required_device<korg_mde_device> m_mde;
 	required_device<korg_mute_device> m_mute;
 	optional_device<hd63266f_device> m_fdc;
 	optional_device<floppy_connector> m_floppy;
@@ -350,10 +350,10 @@ void korg01w_state::mem_map(address_map &map)
 {
 	map(0x40000, 0x4ffff).rw(FUNC(korg01w_state::card_r), FUNC(korg01w_state::card_w)).umask16(0xff00);
 	map(0x50000, 0x5ffff).ram().share("nvram");
-	map(0x70000, 0x701ff).rw(m_df, FUNC(mb87727_device::read), FUNC(mb87727_device::write));
-	map(0x74000, 0x743ff).rw(m_tg, FUNC(mb87726_device::read), FUNC(mb87726_device::write));
-	map(0x78000, 0x7807f).w(m_ws, FUNC(mb635107_device::write)).umask16(0x00ff);
-	map(0x7c000, 0x7c00f).w(m_mde, FUNC(mb87405_device::write)).umask16(0x00ff);
+	map(0x70000, 0x701ff).rw(m_df, FUNC(korg_df88_device::read), FUNC(korg_df88_device::write));
+	map(0x74000, 0x743ff).rw(m_tg, FUNC(korg_tg88_device::read), FUNC(korg_tg88_device::write));
+	map(0x78000, 0x7807f).w(m_ws, FUNC(korg_ws89_device::write)).umask16(0x00ff);
+	map(0x7c000, 0x7c00f).w(m_mde, FUNC(korg_mde_device::write)).umask16(0x00ff);
 	map(0x80000, 0xfffff).rom().region("maincpu", 0);
 }
 
@@ -586,13 +586,13 @@ void korg01w_state::common(machine_config &config)
 	SPEAKER(config, "speaker", 2).front();
 	SPEAKER(config, "aux", 2).rear();
 
-	MB87726(config, m_tg, 32_MHz_XTAL);
+	KORG_TG88(config, m_tg, 32_MHz_XTAL);
 
-	MB635107(config, m_ws, 32_MHz_XTAL);
+	KORG_WS89(config, m_ws, 32_MHz_XTAL);
 	m_ws->set_table_tag("wstable");
-	MB87727(config, m_df, 32_MHz_XTAL);
+	KORG_DF88(config, m_df, 32_MHz_XTAL);
 
-	MB87405(config, m_mde, 32_MHz_XTAL);
+	KORG_MDE(config, m_mde, 32_MHz_XTAL);
 	for (unsigned i = 0; i < 4; i++)
 		m_mde->add_route(i, m_mute, 1.0, i);
 

@@ -2,7 +2,7 @@
 // copyright-holders:superctr
 /***************************************************************************
 
-    Fujitsu MB87402 / MB87403A (Korg TG I / TG II) tone generator
+    Korg TG I / TG II (Fujitsu MB87402 / MB87403A) tone generator
 
     16 voices, 16-bit samples, 8-tap interpolation from an external ROM
     TG I generates the addresses, TG II interpolates
@@ -15,14 +15,14 @@
 ***************************************************************************/
 
 #include "emu.h"
-#include "mb87402.h"
+#include "korg_tg.h"
 
 #include <algorithm>
 
-DEFINE_DEVICE_TYPE(MB87402, mb87402_device, "mb87402", "Fujitsu MB87402/MB87403A Tone Generator")
+DEFINE_DEVICE_TYPE(KORG_TG, korg_tg_device, "korg_tg", "Korg TG I / TG II Tone Generator")
 
-mb87402_device::mb87402_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
-	: device_t(mconfig, MB87402, tag, owner, clock)
+korg_tg_device::korg_tg_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
+	: device_t(mconfig, KORG_TG, tag, owner, clock)
 	, device_sound_interface(mconfig, *this)
 	, device_rom_interface(mconfig, *this)
 	, m_kernel_rom(*this, finder_base::DUMMY_TAG)
@@ -32,7 +32,7 @@ mb87402_device::mb87402_device(const machine_config &mconfig, const char *tag, d
 {
 }
 
-void mb87402_device::device_start()
+void korg_tg_device::device_start()
 {
 	static constexpr u8 TAP_SHIFT[TAPS] = { 0, 0, 1, 3, 3, 1, 0, 0 };
 
@@ -55,24 +55,24 @@ void mb87402_device::device_start()
 	save_item(NAME(m_host_data));
 }
 
-void mb87402_device::device_reset()
+void korg_tg_device::device_reset()
 {
 	m_stream->update();
 	for (voice &v : m_voice)
 		v.active = false;
 }
 
-void mb87402_device::device_clock_changed()
+void korg_tg_device::device_clock_changed()
 {
 	m_stream->set_sample_rate(clock() / 512);
 }
 
-void mb87402_device::rom_bank_pre_change()
+void korg_tg_device::rom_bank_pre_change()
 {
 	m_stream->update();
 }
 
-u32 &mb87402_device::voice_register(unsigned number, unsigned which)
+u32 &korg_tg_device::voice_register(unsigned number, unsigned which)
 {
 	voice &v = m_voice[number];
 	switch (which)
@@ -84,7 +84,7 @@ u32 &mb87402_device::voice_register(unsigned number, unsigned which)
 	}
 }
 
-u8 mb87402_device::read(offs_t offset)
+u8 korg_tg_device::read(offs_t offset)
 {
 	if (offset >= 0x100 && offset < 0x110)
 	{
@@ -104,7 +104,7 @@ u8 mb87402_device::read(offs_t offset)
 	return 0;
 }
 
-void mb87402_device::write(offs_t offset, u8 data)
+void korg_tg_device::write(offs_t offset, u8 data)
 {
 	m_stream->update();
 
@@ -152,7 +152,7 @@ void mb87402_device::write(offs_t offset, u8 data)
 	}
 }
 
-s16 mb87402_device::fetch(const voice &v, s32 address)
+s16 korg_tg_device::fetch(const voice &v, s32 address)
 {
 	if (v.looped)
 	{
@@ -167,7 +167,7 @@ s16 mb87402_device::fetch(const voice &v, s32 address)
 	return read_word((((address - 2) & 0xfffff) | (v.end & 0xf00000)) << 1);
 }
 
-s32 mb87402_device::update_voice(voice &v)
+s32 korg_tg_device::update_voice(voice &v)
 {
 	const s32 address = v.address >> 12;
 	const s16 *const coefficient = &m_kernel[(v.address & 0xfff) * TAPS];
@@ -195,7 +195,7 @@ s32 mb87402_device::update_voice(voice &v)
 	return sum >> 11;
 }
 
-void mb87402_device::sound_stream_update(sound_stream &stream)
+void korg_tg_device::sound_stream_update(sound_stream &stream)
 {
 	for (unsigned number = 0; number < VOICES; number++)
 	{

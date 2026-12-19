@@ -2,7 +2,7 @@
 // copyright-holders:superctr
 /***************************************************************************
 
-    Fujitsu MB87405 (Korg MDE) effects processor
+    Korg MDE (Fujitsu MB87405) effects processor
 
     128 words of 48 bits, 64Kx20 delay RAM, two LFO phases
     4 input buses, 4 outputs to a time-shared converter
@@ -16,20 +16,20 @@
 ***************************************************************************/
 
 #include "emu.h"
-#include "mb87405.h"
+#include "korg_mde.h"
 
 #include <algorithm>
 
-DEFINE_DEVICE_TYPE(MB87405, mb87405_device, "mb87405", "Fujitsu MB87405 Effects Processor")
+DEFINE_DEVICE_TYPE(KORG_MDE, korg_mde_device, "korg_mde", "Korg MDE Effects Processor")
 
-mb87405_device::mb87405_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
-	: device_t(mconfig, MB87405, tag, owner, clock)
+korg_mde_device::korg_mde_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
+	: device_t(mconfig, KORG_MDE, tag, owner, clock)
 	, device_sound_interface(mconfig, *this)
 	, m_stream(nullptr)
 {
 }
 
-void mb87405_device::device_start()
+void korg_mde_device::device_start()
 {
 	m_ram = make_unique_clear<s32 []>(0x10000);
 	std::fill(std::begin(m_program), std::end(m_program), 0);
@@ -75,16 +75,16 @@ void mb87405_device::device_start()
 	save_item(NAME(m_dac));
 }
 
-void mb87405_device::device_reset()
+void korg_mde_device::device_reset()
 {
 }
 
-void mb87405_device::device_clock_changed()
+void korg_mde_device::device_clock_changed()
 {
 	m_stream->set_sample_rate(clock() / 1024);
 }
 
-void mb87405_device::write(offs_t offset, u8 data)
+void korg_mde_device::write(offs_t offset, u8 data)
 {
 	if (offset < 6)
 	{
@@ -104,7 +104,7 @@ void mb87405_device::write(offs_t offset, u8 data)
 		m_control = data;
 }
 
-s32 mb87405_device::lfo(u64 word) const
+s32 korg_mde_device::lfo(u64 word) const
 {
 	static constexpr u32 QUADRANT[4] = { 0x40000, 0x80000, 0xc0000, 0x00000 };
 
@@ -113,7 +113,7 @@ s32 mb87405_device::lfo(u64 word) const
 	return m_wave[(BIT(word, 45) << 1) | BIT(word, 44)][std::min(step, 127 - step)];
 }
 
-void mb87405_device::run(const s32 (&bus)[CHANNELS])
+void korg_mde_device::run(const s32 (&bus)[CHANNELS])
 {
 	for (unsigned i = 0; i < WORDS; i++)
 	{
@@ -218,7 +218,7 @@ void mb87405_device::run(const s32 (&bus)[CHANNELS])
 	}
 }
 
-void mb87405_device::sound_stream_update(sound_stream &stream)
+void korg_mde_device::sound_stream_update(sound_stream &stream)
 {
 	for (int sample = 0; sample < stream.samples(); sample++)
 	{

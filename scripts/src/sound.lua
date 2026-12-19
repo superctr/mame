@@ -655,79 +655,79 @@ if SOUNDS["L4003"] then
 end
 
 ---------------------------------------------------
--- Fujitsu MB87402 (Korg TG I / TG II)
---@src/devices/sound/mb87402.h,SOUNDS["MB87402"] = true
+-- Korg TG I / TG II (Fujitsu MB87402 / MB87403A)
+--@src/devices/sound/korg_tg.h,SOUNDS["KORG_TG"] = true
 ---------------------------------------------------
 
-if SOUNDS["MB87402"] then
+if SOUNDS["KORG_TG"] then
 	files {
-		MAME_DIR .. "src/devices/sound/mb87402.cpp",
-		MAME_DIR .. "src/devices/sound/mb87402.h",
+		MAME_DIR .. "src/devices/sound/korg_tg.cpp",
+		MAME_DIR .. "src/devices/sound/korg_tg.h",
 	}
 end
 
 
 ---------------------------------------------------
--- Fujitsu MB87404 (Korg VDF)
---@src/devices/sound/mb87404.h,SOUNDS["MB87404"] = true
+-- Korg VDF (Fujitsu MB87404)
+--@src/devices/sound/korg_vdf.h,SOUNDS["KORG_VDF"] = true
 ---------------------------------------------------
 
-if SOUNDS["MB87404"] then
+if SOUNDS["KORG_VDF"] then
 	files {
-		MAME_DIR .. "src/devices/sound/mb87404.cpp",
-		MAME_DIR .. "src/devices/sound/mb87404.h",
+		MAME_DIR .. "src/devices/sound/korg_vdf.cpp",
+		MAME_DIR .. "src/devices/sound/korg_vdf.h",
 	}
 end
 
 
 ---------------------------------------------------
--- Fujitsu MB87405 (Korg MDE)
---@src/devices/sound/mb87405.h,SOUNDS["MB87405"] = true
+-- Korg MDE (Fujitsu MB87405)
+--@src/devices/sound/korg_mde.h,SOUNDS["KORG_MDE"] = true
 ---------------------------------------------------
 
-if SOUNDS["MB87405"] then
+if SOUNDS["KORG_MDE"] then
 	files {
-		MAME_DIR .. "src/devices/sound/mb87405.cpp",
-		MAME_DIR .. "src/devices/sound/mb87405.h",
+		MAME_DIR .. "src/devices/sound/korg_mde.cpp",
+		MAME_DIR .. "src/devices/sound/korg_mde.h",
 	}
 end
 
 
 ---------------------------------------------------
--- Fujitsu MB87726 (Korg TG88)
---@src/devices/sound/mb87726.h,SOUNDS["MB87726"] = true
+-- Korg TG88 (Fujitsu MB87726)
+--@src/devices/sound/korg_tg88.h,SOUNDS["KORG_TG88"] = true
 ---------------------------------------------------
 
-if SOUNDS["MB87726"] then
+if SOUNDS["KORG_TG88"] then
 	files {
-		MAME_DIR .. "src/devices/sound/mb87726.cpp",
-		MAME_DIR .. "src/devices/sound/mb87726.h",
+		MAME_DIR .. "src/devices/sound/korg_tg88.cpp",
+		MAME_DIR .. "src/devices/sound/korg_tg88.h",
 	}
 end
 
 
 ---------------------------------------------------
--- Fujitsu MB635107 (Korg WS89)
---@src/devices/sound/mb635107.h,SOUNDS["MB635107"] = true
+-- Korg WS89 (Fujitsu MB635107)
+--@src/devices/sound/korg_ws89.h,SOUNDS["KORG_WS89"] = true
 ---------------------------------------------------
 
-if SOUNDS["MB635107"] then
+if SOUNDS["KORG_WS89"] then
 	files {
-		MAME_DIR .. "src/devices/sound/mb635107.cpp",
-		MAME_DIR .. "src/devices/sound/mb635107.h",
+		MAME_DIR .. "src/devices/sound/korg_ws89.cpp",
+		MAME_DIR .. "src/devices/sound/korg_ws89.h",
 	}
 end
 
 
 ---------------------------------------------------
--- Fujitsu MB87727 (Korg DF88)
---@src/devices/sound/mb87727.h,SOUNDS["MB87727"] = true
+-- Korg DF88 (Fujitsu MB87727)
+--@src/devices/sound/korg_df88.h,SOUNDS["KORG_DF88"] = true
 ---------------------------------------------------
 
-if SOUNDS["MB87727"] then
+if SOUNDS["KORG_DF88"] then
 	files {
-		MAME_DIR .. "src/devices/sound/mb87727.cpp",
-		MAME_DIR .. "src/devices/sound/mb87727.h",
+		MAME_DIR .. "src/devices/sound/korg_df88.cpp",
+		MAME_DIR .. "src/devices/sound/korg_df88.h",
 	}
 end
 

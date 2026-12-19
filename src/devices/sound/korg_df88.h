@@ -2,20 +2,20 @@
 // copyright-holders:superctr
 /***************************************************************************
 
-    Fujitsu MB87727 (Korg DF88) digital filter and amplifier
+    Korg DF88 (Fujitsu MB87727) digital filter and amplifier
 
 ***************************************************************************/
-#ifndef MAME_SOUND_MB87727_H
-#define MAME_SOUND_MB87727_H
+#ifndef MAME_SOUND_KORG_DF88_H
+#define MAME_SOUND_KORG_DF88_H
 
 #pragma once
 
-class mb87727_device : public device_t, public device_sound_interface
+class korg_df88_device : public device_t, public device_sound_interface
 {
 public:
 	static constexpr feature_type imperfect_features() { return feature::SOUND; }
 
-	mb87727_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
+	korg_df88_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
 
 	u16 read(offs_t offset);
 	void write(offs_t offset, u16 data, u16 mem_mask = ~0);
@@ -62,6 +62,6 @@ private:
 	s32 filter(unsigned voice, s32 input);
 };
 
-DECLARE_DEVICE_TYPE(MB87727, mb87727_device)
+DECLARE_DEVICE_TYPE(KORG_DF88, korg_df88_device)
 
-#endif // MAME_SOUND_MB87727_H
+#endif // MAME_SOUND_KORG_DF88_H

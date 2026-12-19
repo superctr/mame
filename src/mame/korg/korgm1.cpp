@@ -32,9 +32,9 @@ Notes:
 #include "machine/cxd1095.h"
 #include "machine/nvram.h"
 #include "machine/rescap.h"
-#include "sound/mb87402.h"
-#include "sound/mb87404.h"
-#include "sound/mb87405.h"
+#include "sound/korg_mde.h"
+#include "sound/korg_tg.h"
+#include "sound/korg_vdf.h"
 #include "video/hd44780.h"
 #include "emupal.h"
 #include "screen.h"
@@ -111,9 +111,9 @@ private:
 	required_device<v50_device> m_maincpu;
 	required_device<adc0808_device> m_adc;
 	required_device<hd44780_device> m_lcdc;
-	required_device<mb87402_device> m_tg;
-	required_device_array<mb87404_device, 2> m_vdf;
-	required_device<mb87405_device> m_mde;
+	required_device<korg_tg_device> m_tg;
+	required_device_array<korg_vdf_device, 2> m_vdf;
+	required_device<korg_mde_device> m_mde;
 	required_device<korg_mute_device> m_mute;
 	required_device<korg_memcard_device> m_card;
 	optional_region_ptr<u8> m_card_rom;
@@ -292,7 +292,7 @@ void korgm1_state::korgm1_io(address_map &map)
 //  map(0x0000, 0x00ff); internal peripheral (?)
 	map(0x0100, 0x02ff).rw(FUNC(korgm1_state::vdf_r<0>), FUNC(korgm1_state::vdf_w<0>)).umask16(0x00ff);
 	map(0x0300, 0x04ff).rw(FUNC(korgm1_state::vdf_r<1>), FUNC(korgm1_state::vdf_w<1>)).umask16(0x00ff);
-	map(0x0500, 0x050f).w(m_mde, FUNC(mb87405_device::write)).umask16(0x00ff);
+	map(0x0500, 0x050f).w(m_mde, FUNC(korg_mde_device::write)).umask16(0x00ff);
 //  map(0x0600, 0x0601); OPZ 1 (8-bit port)
 //  map(0x0700, 0x0701); OPZ 2 (8-bit port)
 	map(0x0800, 0x080d).rw(FUNC(korgm1_state::scan_r), FUNC(korgm1_state::scan_w)).umask16(0x00ff);
@@ -300,7 +300,7 @@ void korgm1_state::korgm1_io(address_map &map)
 	map(0x0900, 0x0900).r(m_adc, FUNC(adc0808_device::data_r));
 	map(0x0a00, 0x0a0f).rw("pio", FUNC(cxd1095_device::read), FUNC(cxd1095_device::write)).umask16(0x00ff);
 //  map(0x0b00, 0x0b01); LCDC (8-bit port)
-	map(0x1000, 0x13ff).rw(m_tg, FUNC(mb87402_device::read), FUNC(mb87402_device::write)).umask16(0x00ff);
+	map(0x1000, 0x13ff).rw(m_tg, FUNC(korg_tg_device::read), FUNC(korg_tg_device::write)).umask16(0x00ff);
 //  map(0x2000, 0x23ff); SCSI
 //  map(0x3000, 0x33ff); FDC
 }
@@ -616,19 +616,19 @@ void korgm1_state::korgm1(machine_config &config)
 	SPEAKER(config, "speaker", 2).front();
 	SPEAKER(config, "aux", 2).rear();
 
-	MB87402(config, m_tg, 32_MHz_XTAL / 2);
+	KORG_TG(config, m_tg, 32_MHz_XTAL / 2);
 	m_tg->set_kernel_tag("tgrom");
 	m_tg->set_addrmap(0, &korgm1_state::tg_map);
 
-	MB87404(config, m_vdf[0], 32_MHz_XTAL);
+	KORG_VDF(config, m_vdf[0], 32_MHz_XTAL);
 	m_vdf[0]->set_table_tag("vdf1");
 	m_vdf[0]->set_osel(0);
 
-	MB87404(config, m_vdf[1], 32_MHz_XTAL);
+	KORG_VDF(config, m_vdf[1], 32_MHz_XTAL);
 	m_vdf[1]->set_table_tag("vdf2");
 	m_vdf[1]->set_osel(1);
 
-	MB87405(config, m_mde, 32_MHz_XTAL);
+	KORG_MDE(config, m_mde, 32_MHz_XTAL);
 	for (unsigned i = 0; i < 4; i++)
 		m_mde->add_route(i, m_mute, 1.0, i);
 
