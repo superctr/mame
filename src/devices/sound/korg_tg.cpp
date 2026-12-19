@@ -164,7 +164,7 @@ s16 korg_tg_device::fetch(const voice &v, s32 address)
 	else if (address < s32(v.start))
 		return 0;
 
-	return read_word((((address - 2) & 0xfffff) | (v.end & 0xf00000)) << 1);
+	return read_word(((address & 0xfffff) | (v.end & 0xf00000)) << 1);
 }
 
 s32 korg_tg_device::update_voice(voice &v)
