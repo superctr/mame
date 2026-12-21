@@ -4,9 +4,15 @@
 
     Skeleton driver for Korg WaveStation vector synthesizer.
 
+    TODO:
+    - KSP (M37450M4-233FP) simulated at a high level, mask ROM not dumped
+    - TG88 is addressed in another register layout than the 01/W's: no sound
+    - EX keyboard keys
+
 ****************************************************************************/
 
 #include "emu.h"
+#include "bus/midi/midi.h"
 #include "cpu/h16/hd641016.h"
 #include "cpu/m6502/m3745x.h"
 #include "machine/nvram.h"
@@ -20,6 +26,7 @@
 #include "speaker.h"
 
 #define LOG_UNMAPPED (1U << 1)
+#define LOG_KSP      (1U << 2)
 
 #define VERBOSE (LOG_UNMAPPED)
 #include "logmacro.h"
@@ -40,6 +47,10 @@ public:
 		, m_mde(*this, "mde")
 		, m_waves(*this, "exroms")
 		, m_boot_view(*this, "boot")
+		, m_switches(*this, "SW%u", 0U)
+		, m_analog(*this, "AD%u", 0U)
+		, m_encoder(*this, "ENCODER")
+		, m_leds(*this, "led%u", 0U)
 	{
 	}
 
@@ -62,6 +73,14 @@ private:
 
 	void palette_init(palette_device &palette) const;
 
+	void ksp_queue(u8 data);
+	void ksp_scan(bool all);
+	void ksp_reset_w(int state);
+	void ksp_rxd_w(int state);
+	void ksp_command(u8 data);
+	TIMER_CALLBACK_MEMBER(ksp_ready);
+	TIMER_CALLBACK_MEMBER(encoder_step);
+
 	required_device<hd641016_device> m_maincpu;
 	required_device<m3745x_device> m_ksp;
 	optional_device<t6963c_device> m_lcdc;
@@ -70,10 +89,31 @@ private:
 	required_device<korg_mde_device> m_mde;
 	optional_region_ptr<u8> m_waves;
 	memory_view m_boot_view;
+	optional_ioport_array<5> m_switches;
+	optional_ioport_array<8> m_analog;
+	required_ioport m_encoder;
+	output_finder<4> m_leds;
 
 	std::unique_ptr<u16[]> m_ram;
 	memory_passthrough_handler m_boot_tap;
 	std::set<offs_t> m_unmapped_logged;
+
+	emu_timer *m_ksp_timer;
+	emu_timer *m_encoder_timer;
+	bool m_ksp_running;
+	bool m_ksp_srdy;
+	u8 m_ksp_tx;
+	u8 m_ksp_rx;
+	u8 m_ksp_bits;
+	u8 m_ksp_select;
+	u8 m_ksp_port[2];
+	u8 m_ksp_switch[5];
+	u8 m_ksp_analog[8];
+	u8 m_ksp_queue[256];
+	u8 m_ksp_head;
+	u8 m_ksp_tail;
+	u8 m_encoder_pos;
+	u8 m_encoder_phase;
 };
 
 void korgws_state::machine_start()
@@ -82,10 +122,46 @@ void korgws_state::machine_start()
 	subdevice<nvram_device>("nvram")->set_base(m_ram.get(), 0x20000);
 	m_boot_view[1].install_ram(0x000000, 0x01ffff, m_ram.get());
 	m_boot_view.select(0);
+
+	m_ksp_timer = timer_alloc(FUNC(korgws_state::ksp_ready), this);
+	m_encoder_timer = timer_alloc(FUNC(korgws_state::encoder_step), this);
+	m_ksp_running = false;
+	m_ksp_srdy = false;
+	m_ksp_tx = 0;
+	m_ksp_rx = 0;
+	m_ksp_bits = 0;
+	m_ksp_select = 0;
+	std::fill(std::begin(m_ksp_port), std::end(m_ksp_port), 0);
+	std::fill(std::begin(m_ksp_switch), std::end(m_ksp_switch), 0);
+	std::fill(std::begin(m_ksp_analog), std::end(m_ksp_analog), 0);
+	m_ksp_head = m_ksp_tail = 0;
+	m_encoder_pos = 0;
+	m_encoder_phase = 0;
+
+	save_item(NAME(m_ksp_running));
+	save_item(NAME(m_ksp_srdy));
+	save_item(NAME(m_ksp_tx));
+	save_item(NAME(m_ksp_rx));
+	save_item(NAME(m_ksp_bits));
+	save_item(NAME(m_ksp_select));
+	save_item(NAME(m_ksp_port));
+	save_item(NAME(m_ksp_switch));
+	save_item(NAME(m_ksp_analog));
+	save_item(NAME(m_ksp_queue));
+	save_item(NAME(m_ksp_head));
+	save_item(NAME(m_ksp_tail));
+	save_item(NAME(m_encoder_pos));
+	save_item(NAME(m_encoder_phase));
 }
 
 void korgws_state::machine_reset()
 {
+	ksp_reset_w(0);
+	m_maincpu->dcd0_w(1);
+	m_maincpu->dcd1_w(1);
+	m_encoder_pos = m_encoder->read();
+	m_encoder_timer->adjust(attotime::from_usec(250), 0, attotime::from_usec(250));
+
 	m_boot_view.select(0);
 	m_boot_tap.remove();
 	m_boot_tap = m_maincpu->space(AS_PROGRAM).install_read_tap(0xc00000, 0xc7ffff, "boot",
@@ -114,6 +190,144 @@ void korgws_state::unmapped_w(offs_t offset, u16 data, u16 mem_mask)
 }
 
 
+/*
+    Key scan processor
+*/
+
+void korgws_state::ksp_queue(u8 data)
+{
+	m_ksp_queue[m_ksp_head++] = data;
+}
+
+void korgws_state::ksp_scan(bool all)
+{
+	for (unsigned line = 0; line < 5; line++)
+	{
+		if (!m_switches[line])
+			continue;
+		const u8 state = m_switches[line]->read();
+		const u8 changed = all ? 0 : (state ^ m_ksp_switch[line]);
+		m_ksp_switch[line] = state;
+		for (unsigned bit = 0; bit < 8; bit++)
+		{
+			if (BIT(changed, bit))
+			{
+				ksp_queue(BIT(state, bit) ? 0x60 : 0x40);
+				ksp_queue(line * 8 + bit);
+			}
+		}
+	}
+
+	for (unsigned channel = 0; channel < 8; channel++)
+	{
+		if (!m_analog[channel])
+			continue;
+		const u8 state = m_analog[channel]->read();
+		if (all || state != m_ksp_analog[channel])
+		{
+			m_ksp_analog[channel] = state;
+			ksp_queue(0x20 | channel);
+			ksp_queue(state);
+		}
+	}
+}
+
+void korgws_state::ksp_reset_w(int state)
+{
+	if (bool(state) == m_ksp_running)
+		return;
+
+	m_ksp_running = state;
+	m_ksp_head = m_ksp_tail = 0;
+	m_ksp_srdy = false;
+	m_ksp_select = 0;
+	m_maincpu->set_input_line(hd641016_device::IRQ0_LINE, CLEAR_LINE);
+	if (m_ksp_running)
+	{
+		ksp_scan(true);
+		m_ksp_timer->adjust(attotime::from_msec(10));
+	}
+	else
+		m_ksp_timer->adjust(attotime::never);
+}
+
+TIMER_CALLBACK_MEMBER(korgws_state::ksp_ready)
+{
+	if (m_ksp_head == m_ksp_tail)
+		ksp_scan(false);
+	m_ksp_tx = m_ksp_head != m_ksp_tail ? m_ksp_queue[m_ksp_tail++] : 0;
+	m_ksp_rx = 0;
+	m_ksp_bits = 0;
+	m_ksp_srdy = true;
+	m_maincpu->rxd1_w(BIT(m_ksp_tx, 0));
+	m_maincpu->set_input_line(hd641016_device::IRQ0_LINE, ASSERT_LINE);
+}
+
+void korgws_state::ksp_rxd_w(int state)
+{
+	if (!m_ksp_srdy)
+		return;
+
+	if (m_ksp_bits == 0)
+		m_maincpu->set_input_line(hd641016_device::IRQ0_LINE, CLEAR_LINE);
+	m_ksp_rx = (m_ksp_rx >> 1) | (state ? 0x80 : 0);
+	if (++m_ksp_bits < 8)
+	{
+		m_maincpu->rxd1_w(BIT(m_ksp_tx, m_ksp_bits));
+		return;
+	}
+
+	m_ksp_srdy = false;
+	m_maincpu->rxd1_w(1);
+	ksp_command(m_ksp_rx);
+	m_ksp_timer->adjust(attotime::from_usec(500));
+}
+
+void korgws_state::ksp_command(u8 data)
+{
+	switch (data & 0xf0)
+	{
+	case 0x40:
+		m_ksp_select = data & 1;
+		break;
+
+	case 0x60:
+		if (m_ksp_port[m_ksp_select] != (data & 0x0f))
+			LOGMASKED(LOG_KSP, "KSP: port %d = %X\n", m_ksp_select, data & 0x0f);
+		m_ksp_port[m_ksp_select] = data & 0x0f;
+		if (m_ksp_select == 0)
+			m_mde->set_output_gain(ALL_OUTPUTS, BIT(data, 2) ? 0.0 : 1.0);
+		else
+			for (unsigned i = 0; i < 4; i++)
+				m_leds[i] = BIT(data, i);
+		break;
+
+	default:
+		LOGMASKED(LOG_KSP, "KSP: command %02X\n", data);
+		break;
+	}
+}
+
+TIMER_CALLBACK_MEMBER(korgws_state::encoder_step)
+{
+	static const u8 gray[4] = { 0, 1, 3, 2 };
+	const u8 target = m_encoder->read();
+	if (target == m_encoder_pos)
+		return;
+
+	if (s8(target - m_encoder_pos) > 0)
+		m_encoder_phase++;
+	else
+		m_encoder_phase--;
+	if ((m_encoder_phase & 3) == 0)
+		m_encoder_pos += s8(target - m_encoder_pos) > 0 ? 1 : -1;
+
+	const u8 lines = gray[m_encoder_phase & 3];
+	m_maincpu->cts1_w(BIT(lines, 0));
+	m_maincpu->cts0_w(BIT(lines, 1));
+}
+
+
 void korgws_state::common_map(address_map &map)
 {
 	map(0x000000, 0xffffff).rw(FUNC(korgws_state::unmapped_r), FUNC(korgws_state::unmapped_w));
@@ -128,10 +342,12 @@ void korgws_state::h16_map(address_map &map)
 	map(0x080000, 0x0803ff).rw(m_df, FUNC(korg_df88_device::read), FUNC(korg_df88_device::write));
 	map(0x0c0000, 0x0c03ff).rw(m_tg, FUNC(korg_tg88_device::read), FUNC(korg_tg88_device::write));
 	map(0x140000, 0x14000f).w(m_mde, FUNC(korg_mde_device::write)).umask16(0x00ff);
-	map(0x100000, 0x100000).rw(m_lcdc, FUNC(t6963c_device::read), FUNC(t6963c_device::write));
-	map(0x104000, 0x104000).lrw8(
+	map(0x100000, 0x103fff).lrw8(
+			NAME([this] () { return m_lcdc->read(0); }),
+			NAME([this] (u8 data) { m_lcdc->write(0, data); })).umask16(0xff00);
+	map(0x104000, 0x107fff).lrw8(
 			NAME([this] () { return m_lcdc->read(1); }),
-			NAME([this] (u8 data) { m_lcdc->write(1, data); }));
+			NAME([this] (u8 data) { m_lcdc->write(1, data); })).umask16(0xff00);
 }
 
 void korgws_state::wssr_map(address_map &map)
@@ -161,12 +377,103 @@ void korgws_state::palette_init(palette_device &palette) const
 
 
 static INPUT_PORTS_START(korgws)
+	PORT_START("SW1")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Enter") PORT_CODE(KEYCODE_ENTER) PORT_CODE(KEYCODE_ENTER_PAD)
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("0") PORT_CODE(KEYCODE_0_PAD)
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Mark/Jump") PORT_CODE(KEYCODE_J)
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Footswitch") PORT_CODE(KEYCODE_F)
+	PORT_BIT(0xf0, IP_ACTIVE_HIGH, IPT_UNUSED)
+
+	PORT_START("SW2")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("SKEY2") PORT_CODE(KEYCODE_F2)
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("SKEY1") PORT_CODE(KEYCODE_F1)
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Dec") PORT_CODE(KEYCODE_MINUS)
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Inc") PORT_CODE(KEYCODE_EQUALS)
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Right") PORT_CODE(KEYCODE_RIGHT)
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Down") PORT_CODE(KEYCODE_DOWN)
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Left") PORT_CODE(KEYCODE_LEFT)
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Up") PORT_CODE(KEYCODE_UP)
+
+	PORT_START("SW3")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("3") PORT_CODE(KEYCODE_3_PAD)
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("-") PORT_CODE(KEYCODE_MINUS_PAD)
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Exit") PORT_CODE(KEYCODE_ESC)
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Compare") PORT_CODE(KEYCODE_C)
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("SKEY6") PORT_CODE(KEYCODE_F6)
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("SKEY5") PORT_CODE(KEYCODE_F5)
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("SKEY4") PORT_CODE(KEYCODE_F4)
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("SKEY3") PORT_CODE(KEYCODE_F3)
+
+	PORT_START("SW4")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("7") PORT_CODE(KEYCODE_7_PAD)
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("8") PORT_CODE(KEYCODE_8_PAD)
+	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("9") PORT_CODE(KEYCODE_9_PAD)
+	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("4") PORT_CODE(KEYCODE_4_PAD)
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("5") PORT_CODE(KEYCODE_5_PAD)
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("6") PORT_CODE(KEYCODE_6_PAD)
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("1") PORT_CODE(KEYCODE_1_PAD)
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("2") PORT_CODE(KEYCODE_2_PAD)
+
+	PORT_START("ENCODER")
+	PORT_BIT(0xff, 0x00, IPT_DIAL) PORT_NAME("Value") PORT_SENSITIVITY(50) PORT_KEYDELTA(1) PORT_CODE_DEC(KEYCODE_PGDN) PORT_CODE_INC(KEYCODE_PGUP)
+INPUT_PORTS_END
+
+static INPUT_PORTS_START(korgwsex)
+	PORT_INCLUDE(korgws)
+
+	PORT_START("AD0")
+	PORT_BIT(0xff, 0x80, IPT_PADDLE) PORT_NAME("Pitch Wheel") PORT_SENSITIVITY(50) PORT_KEYDELTA(4) PORT_CENTERDELTA(16) PORT_PLAYER(2)
+
+	PORT_START("AD1")
+	PORT_BIT(0xff, 0x00, IPT_PEDAL3) PORT_NAME("Aftertouch") PORT_SENSITIVITY(50) PORT_KEYDELTA(4)
+
+	PORT_START("AD2")
+	PORT_BIT(0xff, 0x80, IPT_AD_STICK_X) PORT_NAME("Joystick X") PORT_SENSITIVITY(50) PORT_KEYDELTA(4)
+
+	PORT_START("AD3")
+	PORT_BIT(0xff, 0x80, IPT_AD_STICK_Y) PORT_NAME("Joystick Y") PORT_SENSITIVITY(50) PORT_KEYDELTA(4)
+
+	PORT_START("AD4")
+	PORT_BIT(0xff, 0x00, IPT_PEDAL2) PORT_NAME("Assignable Pedal 2") PORT_SENSITIVITY(50) PORT_KEYDELTA(4)
+
+	PORT_START("AD5")
+	PORT_BIT(0xff, 0x00, IPT_PEDAL) PORT_NAME("Assignable Pedal 1") PORT_SENSITIVITY(50) PORT_KEYDELTA(4)
+
+	PORT_START("AD6")
+	PORT_BIT(0xff, 0x00, IPT_PADDLE_V) PORT_NAME("Mod Wheel") PORT_SENSITIVITY(50) PORT_KEYDELTA(4) PORT_PLAYER(2)
+
+	PORT_START("AD7")
+	PORT_BIT(0xff, 0xb2, IPT_UNUSED)
+INPUT_PORTS_END
+
+static INPUT_PORTS_START(korgwsad)
+	PORT_INCLUDE(korgws)
+
+	PORT_START("AD0")
+	PORT_BIT(0xff, 0xb2, IPT_UNUSED)
+
+	PORT_START("AD1")
+	PORT_BIT(0xff, 0xb2, IPT_UNUSED)
+
+	PORT_START("AD2")
+	PORT_BIT(0xff, 0x80, IPT_AD_STICK_X) PORT_NAME("Joystick X") PORT_SENSITIVITY(50) PORT_KEYDELTA(4)
+
+	PORT_START("AD3")
+	PORT_BIT(0xff, 0x80, IPT_AD_STICK_Y) PORT_NAME("Joystick Y") PORT_SENSITIVITY(50) PORT_KEYDELTA(4)
+
+	PORT_START("AD4")
+	PORT_BIT(0xff, 0x00, IPT_PEDAL2) PORT_NAME("Assignable Pedal 2") PORT_SENSITIVITY(50) PORT_KEYDELTA(4)
+
+	PORT_START("AD5")
+	PORT_BIT(0xff, 0x00, IPT_PEDAL) PORT_NAME("Assignable Pedal 1") PORT_SENSITIVITY(50) PORT_KEYDELTA(4)
 INPUT_PORTS_END
 
 void korgws_state::korgws(machine_config &config)
 {
 	HD641016(config, m_maincpu, 20_MHz_XTAL); // HD641016CP10
 	m_maincpu->set_addrmap(AS_PROGRAM, &korgws_state::h16_map);
+	m_maincpu->txd1_handler().set(FUNC(korgws_state::ksp_rxd_w));
+	m_maincpu->rts1_handler().set(FUNC(korgws_state::ksp_reset_w));
 
 	NVRAM(config, "nvram", nvram_device::DEFAULT_ALL_0); // 128K battery-backed RAM
 
@@ -184,6 +491,11 @@ void korgws_state::korgws(machine_config &config)
 	screen.set_screen_update(m_lcdc, FUNC(t6963c_device::screen_update));
 	screen.set_palette("palette");
 	PALETTE(config, "palette", FUNC(korgws_state::palette_init), 2);
+
+	midi_port_device &mdin(MIDI_PORT(config, "mdin", midiin_slot, "midiin"));
+	mdin.rxd_handler().set(m_maincpu, FUNC(hd641016_device::rxd0_w));
+	MIDI_PORT(config, "mdout", midiout_slot, "midiout");
+	m_maincpu->txd0_handler().set("mdout", FUNC(midi_port_device::write_txd));
 
 	SPEAKER(config, "speaker", 2).front();
 
@@ -260,6 +572,6 @@ ROM_END
 } // anonymous namespace
 
 
-SYST(1992, korgwsex, 0, 0, korgws,   korgws, korgws_state, empty_init, "Korg", "WaveStation EX", MACHINE_NO_SOUND | MACHINE_NOT_WORKING)
-SYST(1991, korgwsad, 0, 0, korgws,   korgws, korgws_state, empty_init, "Korg", "WaveStation A/D", MACHINE_NO_SOUND | MACHINE_NOT_WORKING)
+SYST(1992, korgwsex, 0, 0, korgws,   korgwsex, korgws_state, empty_init, "Korg", "WaveStation EX", MACHINE_NO_SOUND | MACHINE_NOT_WORKING)
+SYST(1991, korgwsad, 0, 0, korgws,   korgwsad, korgws_state, empty_init, "Korg", "WaveStation A/D", MACHINE_NO_SOUND | MACHINE_NOT_WORKING)
 SYST(1992, korgwssr, 0, 0, korgwssr, korgws, korgws_state, empty_init, "Korg", "WaveStation SR", MACHINE_NO_SOUND | MACHINE_NOT_WORKING)
