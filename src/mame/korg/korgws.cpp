@@ -1,5 +1,5 @@
 // license:BSD-3-Clause
-// copyright-holders:AJR
+// copyright-holders:AJR, superctr
 /****************************************************************************
 
     Skeleton driver for Korg WaveStation vector synthesizer.
@@ -9,7 +9,13 @@
 #include "emu.h"
 #include "cpu/h16/hd641016.h"
 #include "cpu/m6502/m3745x.h"
+#include "machine/nvram.h"
 //#include "video/t6963c.h"
+
+#define LOG_UNMAPPED (1U << 1)
+
+#define VERBOSE (LOG_UNMAPPED)
+#include "logmacro.h"
 
 
 namespace {
@@ -21,30 +27,88 @@ public:
 		: driver_device(mconfig, type, tag)
 		, m_maincpu(*this, "maincpu")
 		, m_ksp(*this, "ksp")
+		, m_boot_view(*this, "boot")
 	{
 	}
 
 	void korgws(machine_config &config);
 	void korgwssr(machine_config &config);
 
+protected:
+	virtual void machine_start() override ATTR_COLD;
+	virtual void machine_reset() override ATTR_COLD;
+
 private:
+	u16 unmapped_r(offs_t offset, u16 mem_mask);
+	void unmapped_w(offs_t offset, u16 data, u16 mem_mask);
+
+	void common_map(address_map &map) ATTR_COLD;
 	void h16_map(address_map &map) ATTR_COLD;
 	void wssr_map(address_map &map) ATTR_COLD;
 
 	required_device<hd641016_device> m_maincpu;
 	required_device<m3745x_device> m_ksp;
+	memory_view m_boot_view;
+
+	std::unique_ptr<u16[]> m_ram;
+	memory_passthrough_handler m_boot_tap;
+	std::set<offs_t> m_unmapped_logged;
 };
 
+void korgws_state::machine_start()
+{
+	m_ram = make_unique_clear<u16[]>(0x20000 / 2);
+	subdevice<nvram_device>("nvram")->set_base(m_ram.get(), 0x20000);
+	m_boot_view[1].install_ram(0x000000, 0x01ffff, m_ram.get());
+	m_boot_view.select(0);
+}
+
+void korgws_state::machine_reset()
+{
+	m_boot_view.select(0);
+	m_boot_tap.remove();
+	m_boot_tap = m_maincpu->space(AS_PROGRAM).install_read_tap(0xc00000, 0xc7ffff, "boot",
+			[this] (offs_t offset, u16 &data, u16 mem_mask)
+			{
+				if (!machine().side_effects_disabled())
+				{
+					m_boot_view.select(1);
+					m_boot_tap.remove();
+				}
+			},
+			&m_boot_tap);
+}
+
+u16 korgws_state::unmapped_r(offs_t offset, u16 mem_mask)
+{
+	if (!machine().side_effects_disabled() && m_unmapped_logged.insert(offset).second)
+		LOGMASKED(LOG_UNMAPPED, "%s: unmapped read from %06X & %04X\n", machine().describe_context(), offset * 2, mem_mask);
+	return 0;
+}
+
+void korgws_state::unmapped_w(offs_t offset, u16 data, u16 mem_mask)
+{
+	if (m_unmapped_logged.insert(offset | 0x800000).second)
+		LOGMASKED(LOG_UNMAPPED, "%s: unmapped write %04X & %04X to %06X\n", machine().describe_context(), data, mem_mask, offset * 2);
+}
+
+
+void korgws_state::common_map(address_map &map)
+{
+	map(0x000000, 0xffffff).rw(FUNC(korgws_state::unmapped_r), FUNC(korgws_state::unmapped_w));
+	map(0x000000, 0x01ffff).view(m_boot_view);
+	m_boot_view[0](0x000000, 0x01ffff).rom().region("sysroms", 0);
+}
 
 void korgws_state::h16_map(address_map &map)
 {
-	map(0x000000, 0x000007).rom().region("sysroms", 0); // reset vectors
+	common_map(map);
 	map(0xc00000, 0xc3ffff).rom().region("sysroms", 0);
 }
 
 void korgws_state::wssr_map(address_map &map)
 {
-	map(0x000000, 0x000007).rom().region("sysroms", 0); // reset vectors
+	common_map(map);
 	map(0xc00000, 0xc7ffff).rom().region("sysroms", 0);
 }
 
@@ -56,6 +120,8 @@ void korgws_state::korgws(machine_config &config)
 {
 	HD641016(config, m_maincpu, 20_MHz_XTAL); // HD641016CP10
 	m_maincpu->set_addrmap(AS_PROGRAM, &korgws_state::h16_map);
+
+	NVRAM(config, "nvram", nvram_device::DEFAULT_ALL_0); // 128K battery-backed RAM
 
 	M37450(config, m_ksp, 20_MHz_XTAL / 2).set_disable(); // M37450M4-233FP
 }
