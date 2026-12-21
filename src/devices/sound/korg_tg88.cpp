@@ -126,7 +126,10 @@ u16 korg_tg88_device::read(offs_t offset, u16 mem_mask)
 		}
 
 	case 3:
-		return s16(read_word((bank(0) | start(0)) << 1)) >> 1; // 15-bit bus
+		{
+			const u16 data = read_word((bank(0) | start(0)) << 1);
+			return (data >> 1) | (data << 15);
+		}
 	}
 
 	if (!machine().side_effects_disabled())
@@ -138,7 +141,7 @@ void korg_tg88_device::write(offs_t offset, u16 data, u16 mem_mask)
 {
 	m_stream->update();
 
-	if (offset == 0x0d)
+	if ((offset % REGISTERS) == 0x0d)
 	{
 		const unsigned number = data & 0x1f;
 		voice &v = m_voice[number];
