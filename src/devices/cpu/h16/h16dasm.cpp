@@ -858,6 +858,11 @@ offs_t h16_disassembler::disassemble(std::ostream &stream, offs_t pc, const h16_
 		format_register(stream, 0, opcodes.r8(pc++) & 0x0f);
 		break;
 
+	case 0xaf:
+		util::stream_format(stream, "%-9s", "DNEG");
+		dasm_ea(stream, pc, opcodes, opcodes.r8(pc++) & 0x7f, 0, ea_mode::DESTINATION, 0);
+		break;
+
 	case 0xb3:
 		util::stream_format(stream, "%-9s", "XCH");
 		format_register_to_register(stream, opcodes.r8(pc++));
