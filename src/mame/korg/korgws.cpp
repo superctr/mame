@@ -10,7 +10,14 @@
 #include "cpu/h16/hd641016.h"
 #include "cpu/m6502/m3745x.h"
 #include "machine/nvram.h"
-//#include "video/t6963c.h"
+#include "sound/korg_df88.h"
+#include "sound/korg_mde.h"
+#include "sound/korg_tg88.h"
+#include "video/t6963c.h"
+
+#include "emupal.h"
+#include "screen.h"
+#include "speaker.h"
 
 #define LOG_UNMAPPED (1U << 1)
 
@@ -27,6 +34,11 @@ public:
 		: driver_device(mconfig, type, tag)
 		, m_maincpu(*this, "maincpu")
 		, m_ksp(*this, "ksp")
+		, m_lcdc(*this, "lcdc")
+		, m_tg(*this, "tg")
+		, m_df(*this, "df")
+		, m_mde(*this, "mde")
+		, m_waves(*this, "exroms")
 		, m_boot_view(*this, "boot")
 	{
 	}
@@ -45,9 +57,18 @@ private:
 	void common_map(address_map &map) ATTR_COLD;
 	void h16_map(address_map &map) ATTR_COLD;
 	void wssr_map(address_map &map) ATTR_COLD;
+	void lcd_map(address_map &map) ATTR_COLD;
+	void tg_map(address_map &map) ATTR_COLD;
+
+	void palette_init(palette_device &palette) const;
 
 	required_device<hd641016_device> m_maincpu;
 	required_device<m3745x_device> m_ksp;
+	optional_device<t6963c_device> m_lcdc;
+	required_device<korg_tg88_device> m_tg;
+	required_device<korg_df88_device> m_df;
+	required_device<korg_mde_device> m_mde;
+	optional_region_ptr<u8> m_waves;
 	memory_view m_boot_view;
 
 	std::unique_ptr<u16[]> m_ram;
@@ -104,12 +125,38 @@ void korgws_state::h16_map(address_map &map)
 {
 	common_map(map);
 	map(0xc00000, 0xc3ffff).rom().region("sysroms", 0);
+	map(0x080000, 0x0803ff).rw(m_df, FUNC(korg_df88_device::read), FUNC(korg_df88_device::write));
+	map(0x0c0000, 0x0c03ff).rw(m_tg, FUNC(korg_tg88_device::read), FUNC(korg_tg88_device::write));
+	map(0x140000, 0x14000f).w(m_mde, FUNC(korg_mde_device::write)).umask16(0x00ff);
+	map(0x100000, 0x100000).rw(m_lcdc, FUNC(t6963c_device::read), FUNC(t6963c_device::write));
+	map(0x104000, 0x104000).lrw8(
+			NAME([this] () { return m_lcdc->read(1); }),
+			NAME([this] (u8 data) { m_lcdc->write(1, data); }));
 }
 
 void korgws_state::wssr_map(address_map &map)
 {
 	common_map(map);
 	map(0xc00000, 0xc7ffff).rom().region("sysroms", 0);
+}
+
+
+void korgws_state::lcd_map(address_map &map)
+{
+	map.global_mask(0x1fff);
+	map(0x0000, 0x1fff).ram();
+}
+
+void korgws_state::tg_map(address_map &map)
+{
+	map(0x000000, 0x1fffff).lr16(NAME([this] (offs_t offset) -> u16 { return m_waves ? m_waves[offset] << 8 : 0; }));
+	map(0x200000, 0x2fffff).lr16(NAME([this] (offs_t offset) -> u16 { return m_waves ? m_waves[0x100000 + offset * 2] << 8 | m_waves[0x100001 + offset * 2] : 0; }));
+}
+
+void korgws_state::palette_init(palette_device &palette) const
+{
+	palette.set_pen_color(0, rgb_t(0x33, 0xca, 0xbd));
+	palette.set_pen_color(1, rgb_t(0x0c, 0x4a, 0x50));
 }
 
 
@@ -124,12 +171,41 @@ void korgws_state::korgws(machine_config &config)
 	NVRAM(config, "nvram", nvram_device::DEFAULT_ALL_0); // 128K battery-backed RAM
 
 	M37450(config, m_ksp, 20_MHz_XTAL / 2).set_disable(); // M37450M4-233FP
+
+	T6963C(config, m_lcdc);
+	m_lcdc->set_addrmap(0, &korgws_state::lcd_map);
+	m_lcdc->set_md(4);
+	m_lcdc->set_fs(2);
+
+	screen_device &screen(SCREEN(config, "screen").set_lcd());
+	screen.set_refresh_hz(60);
+	screen.set_size(240, 64);
+	screen.set_visarea_full();
+	screen.set_screen_update(m_lcdc, FUNC(t6963c_device::screen_update));
+	screen.set_palette("palette");
+	PALETTE(config, "palette", FUNC(korgws_state::palette_init), 2);
+
+	SPEAKER(config, "speaker", 2).front();
+
+	KORG_TG88(config, m_tg, 32_MHz_XTAL);
+	m_tg->set_addrmap(0, &korgws_state::tg_map);
+	KORG_DF88(config, m_df, 32_MHz_XTAL);
+	KORG_MDE(config, m_mde, 32_MHz_XTAL);
+	for (unsigned i = 0; i < 32; i++)
+		m_tg->add_route(i, m_df, 1.0, i);
+	for (unsigned i = 0; i < 4; i++)
+		m_df->add_route(i, m_mde, 1.0, i);
+	m_mde->add_route(0, "speaker", 1.0, 0);
+	m_mde->add_route(1, "speaker", 1.0, 1);
 }
 
 void korgws_state::korgwssr(machine_config &config)
 {
 	korgws(config);
 	m_maincpu->set_addrmap(AS_PROGRAM, &korgws_state::wssr_map);
+	config.device_remove("lcdc");
+	config.device_remove("screen");
+	config.device_remove("palette");
 }
 
 ROM_START(korgwsex)
@@ -145,6 +221,9 @@ ROM_START(korgwsex)
 	ROM_LOAD("ws3p8.bin", 0x080000, 0x80000, CRC(7480bacf) SHA1(8d6e61c11ba909767413df2cae09259e6d8b1476))
 	ROM_LOAD16_BYTE("ws3p9.bin", 0x100000, 0x80000, CRC(80a23b7b) SHA1(10b1831b1c2d5d63dd9f4e74cfcfb73c2862f59e))
 	ROM_LOAD16_BYTE("ws4p0.bin", 0x100001, 0x80000, CRC(adf239cf) SHA1(a2236f1b0f63c3f854f8ec8751aeb9e167ea0f47))
+
+	ROM_REGION(0x400, "lcdc:cgrom", 0)
+	ROM_LOAD("t6963c_0101.bin", 0x000, 0x400, CRC(547d118b) SHA1(0dd3e3acd3d47e6ece644c98c390fc86587373e9))
 ROM_END
 
 ROM_START(korgwsad)
@@ -158,6 +237,9 @@ ROM_START(korgwsad)
 
 	ROM_REGION(0x2000, "ksp", 0)
 	ROM_LOAD("m37450m4-233fp.bin", 0x0000, 0x2000, NO_DUMP)
+
+	ROM_REGION(0x400, "lcdc:cgrom", 0)
+	ROM_LOAD("t6963c_0101.bin", 0x000, 0x400, CRC(547d118b) SHA1(0dd3e3acd3d47e6ece644c98c390fc86587373e9))
 ROM_END
 
 ROM_START(korgwssr)
