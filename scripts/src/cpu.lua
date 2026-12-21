@@ -716,6 +716,7 @@ if CPUS["H16"] then
 	files {
 		MAME_DIR .. "src/devices/cpu/h16/hd641016.cpp",
 		MAME_DIR .. "src/devices/cpu/h16/hd641016.h",
+		MAME_DIR .. "src/devices/cpu/h16/hd641016_io.cpp",
 	}
 end
 
