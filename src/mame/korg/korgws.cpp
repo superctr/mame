@@ -6,8 +6,8 @@
 
     TODO:
     - KSP (M37450M4-233FP) simulated at a high level, mask ROM not dumped
-    - TG88 is addressed in another register layout than the 01/W's: no sound
     - EX keyboard keys
+    - base wave ROMs not dumped: only the EX's own waves sound
 
 ****************************************************************************/
 
@@ -339,8 +339,8 @@ void korgws_state::h16_map(address_map &map)
 {
 	common_map(map);
 	map(0xc00000, 0xc3ffff).rom().region("sysroms", 0);
-	map(0x080000, 0x0803ff).rw(m_df, FUNC(korg_df88_device::read), FUNC(korg_df88_device::write));
-	map(0x0c0000, 0x0c03ff).rw(m_tg, FUNC(korg_tg88_device::read), FUNC(korg_tg88_device::write));
+	map(0x080000, 0x0803ff).rw(m_tg, FUNC(korg_tg88_device::read), FUNC(korg_tg88_device::write));
+	map(0x0c0000, 0x0c03ff).rw(m_df, FUNC(korg_df88_device::read), FUNC(korg_df88_device::write));
 	map(0x140000, 0x14000f).w(m_mde, FUNC(korg_mde_device::write)).umask16(0x00ff);
 	map(0x100000, 0x103fff).lrw8(
 			NAME([this] () { return m_lcdc->read(0); }),
@@ -354,6 +354,8 @@ void korgws_state::wssr_map(address_map &map)
 {
 	common_map(map);
 	map(0xc00000, 0xc7ffff).rom().region("sysroms", 0);
+	map(0x100000, 0x1003ff).rw(m_tg, FUNC(korg_tg88_device::read), FUNC(korg_tg88_device::write));
+	map(0x180000, 0x1803ff).rw(m_df, FUNC(korg_df88_device::read), FUNC(korg_df88_device::write));
 }
 
 
@@ -365,8 +367,8 @@ void korgws_state::lcd_map(address_map &map)
 
 void korgws_state::tg_map(address_map &map)
 {
-	map(0x000000, 0x1fffff).lr16(NAME([this] (offs_t offset) -> u16 { return m_waves ? m_waves[offset] << 8 : 0; }));
-	map(0x200000, 0x2fffff).lr16(NAME([this] (offs_t offset) -> u16 { return m_waves ? m_waves[0x100000 + offset * 2] << 8 | m_waves[0x100001 + offset * 2] : 0; }));
+	map(0x1500000, 0x16fffff).lr16(NAME([this] (offs_t offset) -> u16 { return m_waves ? m_waves[offset] << 8 : 0; }));
+	map(0x1700000, 0x17fffff).lr16(NAME([this] (offs_t offset) -> u16 { return m_waves ? m_waves[0x100001 + offset * 2] << 8 | m_waves[0x100000 + offset * 2] : 0; }));
 }
 
 void korgws_state::palette_init(palette_device &palette) const
@@ -572,6 +574,6 @@ ROM_END
 } // anonymous namespace
 
 
-SYST(1992, korgwsex, 0, 0, korgws,   korgwsex, korgws_state, empty_init, "Korg", "WaveStation EX", MACHINE_NO_SOUND | MACHINE_NOT_WORKING)
+SYST(1992, korgwsex, 0, 0, korgws,   korgwsex, korgws_state, empty_init, "Korg", "WaveStation EX", MACHINE_NOT_WORKING)
 SYST(1991, korgwsad, 0, 0, korgws,   korgwsad, korgws_state, empty_init, "Korg", "WaveStation A/D", MACHINE_NO_SOUND | MACHINE_NOT_WORKING)
 SYST(1992, korgwssr, 0, 0, korgwssr, korgws, korgws_state, empty_init, "Korg", "WaveStation SR", MACHINE_NO_SOUND | MACHINE_NOT_WORKING)
