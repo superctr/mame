@@ -6,7 +6,7 @@
 
     Main board:
     - IC1 HD6417706F133 (SH7706), 16 MHz x 8, big-endian
-    - IC19 MBM29LV160BE flash, 2 MB: the boot program (not dumped)
+    - IC19 MBM29LV160BE flash, 2 MB: the boot program
     - IC2/IC6 K4S281632E SDRAM, 16 MB work RAM
     - IC53 TC58DVM82A1 NAND flash, 32 MB: program file and user data
     - IC102 T6TV2TBG-0002 WX tone generator; IC106 64 Mbit effect SDRAM
@@ -47,11 +47,6 @@
     - the LCD controller's part number, the SRX slots and the DIMM, the
       cards, which of mix cells 2cc-2cf the I/O table puts on which serial
       pin, the sample RAM's size classes beyond 16 MB
-
-    The boot program is not in Roland's updates.  A stand-in boot flash, our
-    own code, loads B:\ROLAND\FANX.PRG from the NAND, unpacks it to
-    8c040000, enters it at 8c040040 and dispatches interrupts to the handlers
-    the program registers by TRAPA #35.
 
 ****************************************************************************/
 
@@ -493,8 +488,7 @@ INPUT_PORTS_END
 
 ROM_START( fantomxr )
 	ROM_REGION64_BE( 0x200000, "boot", ROMREGION_ERASEFF )
-	// stand-in for the boot program, built from our own source by wx/model/mameset.py
-	ROM_LOAD( "boot_standin.ic19", 0x000000, 0x200000, CRC(7c722209) SHA1(ceba67a223a38272982d841064fc651da09c0498) )
+	ROM_LOAD( "mbm29lv160be.ic19", 0x000000, 0x200000, CRC(b5387caf) SHA1(d0b2b25671982e928cb866b8401516c0642ed86b) )
 
 	// the internal disk holding an update's tree, built by wx/model/mameset.py
 	ROM_REGION( 0x2100000, "nand", 0 )
@@ -503,14 +497,13 @@ ROM_START( fantomxr )
 	ROM_SYSTEM_BIOS( 1, "v103", "Version 1.03" )
 	ROMX_LOAD( "tc58dvm82a1_v103.ic53", 0x000000, 0x2100000, CRC(bfb0469e) SHA1(0a8ce483efab07376b055797f21be8c065a7024d), ROM_BIOS(1) )
 
-	// not dumped: stand-ins rebuilt from other machines' wave sets by xv/tools/sd_waves.py, part of each set
 	ROM_REGION16_LE( 0x2000000, "wavea", ROMREGION_ERASE00 )
-	ROM_LOAD( "upd23c128040algy536mjh.ic28", 0x0000000, 0x1000000, BAD_DUMP CRC(5a51a90c) SHA1(b92355af5b23992bcc7c76705263ac422611b319) )
-	ROM_LOAD( "upd23c128040algy535mjh.ic33", 0x1000000, 0x1000000, BAD_DUMP CRC(4bfecfd6) SHA1(2ad1f4682045e5be9abdae0185016c067dcbdf4f) )
+	ROM_LOAD( "upd23c128040algy536mjh.ic28", 0x0000000, 0x1000000, CRC(21e2c84a) SHA1(a2a901ef7dcde8bad5d85af4bff505fe0789e2d6) )
+	ROM_LOAD( "upd23c128040algy535mjh.ic33", 0x1000000, 0x1000000, CRC(7c2d3076) SHA1(82b37c81ac68c8540960dada33c2d36d6e1eac2a) )
 
 	ROM_REGION16_LE( 0x2000000, "waveb", ROMREGION_ERASE00 )
-	ROM_LOAD( "upd23c128040blgy818mjh.ic103", 0x0000000, 0x1000000, BAD_DUMP CRC(a0a04417) SHA1(8f2dc87614767215ad9f524528f9345c5a68a6dd) )
-	ROM_LOAD( "upd23c128040blgy819mjh.ic104", 0x1000000, 0x1000000, BAD_DUMP CRC(8fe8c16b) SHA1(b167ee7a64ba0e39522166cce4bfe9b2967ad717) )
+	ROM_LOAD( "upd23c128040blgy818mjh.ic103", 0x0000000, 0x1000000, CRC(092d4bae) SHA1(3472da2569ae5d26ae9191cf84b6363460fea47e) )
+	ROM_LOAD( "upd23c128040blgy819mjh.ic104", 0x1000000, 0x1000000, CRC(daa0b15f) SHA1(94fc671d33e7901d3d99f986825db53abe34f7f2) )
 ROM_END
 
 } // anonymous namespace
