@@ -1479,6 +1479,8 @@ s32 roland_xv_device::source(int n, int gain)
 	if (m_voice_from_mix)
 		return m_bus[n & (BUSES - 1)];
 	voice &v = m_voices[n];
+	const u32 count = (object_long(n, SAMPLE_COUNT) + 1) & 0x3f'ffff;
+	set_long(n, SAMPLE_COUNT, count & 0x1f'ffff ? count : 0);
 	u32 phase = object_long(n, PHASE) & (PHASE_MASK | PHASE_LAP);
 	int consumer = (phase >> 16) & 31;
 	if (v.end_cell == consumer)
