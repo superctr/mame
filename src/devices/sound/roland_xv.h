@@ -331,6 +331,7 @@ protected:
 	u16 m_pc_mask;
 	u16 m_pram_end;
 	u32 m_eram_mask;
+	u32 m_address_mask;
 	bool m_wide_records;
 	bool m_narrow_bank;
 	bool m_recompile;
@@ -535,6 +536,8 @@ class roland_wx_core_device : public roland_xv_device
 {
 public:
 	static constexpr int ERAM_BITS = 21;
+	static constexpr int WX_ADDRESS_BITS = 30;
+	static constexpr u32 WX_ADDRESS_MASK = (u32(1) << WX_ADDRESS_BITS) - 1;
 	static constexpr int STATIC_LINKS = (IBUS_MIX - IBUS_STATIC) / 2;
 	static constexpr int DAC_PAIRS = 4;
 	static constexpr int PINS = 5;

@@ -91,6 +91,7 @@ roland_xv_device::roland_xv_device(const machine_config &mconfig, device_type ty
 	, m_pc_mask(DSP_ROWS - 1)
 	, m_pram_end(SPACE_PRAM + 4 * DSP_ROWS)
 	, m_eram_mask(ERAM_CELLS - 1)
+	, m_address_mask(ADDRESS_MASK)
 	, m_wide_records(false)
 	, m_narrow_bank(true)
 	, m_recompile(true)
@@ -810,7 +811,7 @@ void roland_xv_device::object_w(int voice, int word, u16 data)
 	{
 		if (!BIT(word, 0) || (BIT(m_regs[MODE], 6) && (word == BLOCK_CONTROL + 1 || word == PARAMETER_SLOPE + 1)))
 			return;
-		const u16 width = word < START ? 0x3f : word < CUTOFF_RAMP ? 0xfff : word < CUTOFF_SLOPE ? 0x3ff
+		const u16 width = word < START ? 0x3f : word == START + 1 ? u16(m_address_mask >> 16) : word < CUTOFF_RAMP ? 0xfff : word < CUTOFF_SLOPE ? 0x3ff
 				: word < FILTER_BAND ? 0xf : word < SEND_BASE ? 0xff : 0x3f;
 		m_object_regs[voice][word - 1 - OBJECT_BASE] = m_high_latch & width;
 	}
@@ -1284,8 +1285,8 @@ void roland_xv_device::hold_parameters()
 u32 roland_xv_device::cell_of(u32 sample, bool wide) const
 {
 	if (wide || byte_wide(sample))
-		return sample & ADDRESS_MASK;
-	return (sample & ADDRESS_MASK & ~0x1ff'ffff) | ((sample & ADDRESS_MASK) >> 1 & 0x1ff'ffff);
+		return sample & m_address_mask;
+	return (sample & m_address_mask & ~0x1ff'ffff) | ((sample & m_address_mask) >> 1 & 0x1ff'ffff);
 }
 
 u8 roland_xv_device::sample_byte(u32 sample)
@@ -1400,7 +1401,7 @@ void roland_xv_device::fill(int n, int consumer)
 	if (((producer - consumer - 1) & 31) >= CACHE_AHEAD)
 		return;
 	u32 acc = ((flags & 0xe000) << 3) | object_word(n, ACCUMULATOR);
-	address_step s{ object_long(n, START) & ADDRESS_MASK, v.backward, false };
+	address_step s{ object_long(n, START) & m_address_mask, v.backward, false };
 	while (((producer - consumer - 1) & 31) < CACHE_AHEAD)
 	{
 		for (int count = 4 - (s.address & 3); count; count--)
@@ -2371,6 +2372,8 @@ roland_wx_core_device::roland_wx_core_device(const machine_config &mconfig, cons
 	m_inputs = SERIAL_INS;
 	m_eram_mask = (1 << ERAM_BITS) - 1;
 	m_wide_records = true;
+	m_address_mask = WX_ADDRESS_MASK;
+	m_wave_config = address_space_config("wave", ENDIANNESS_LITTLE, 16, WX_ADDRESS_BITS, -1);
 	m_narrow_bank = false;
 	m_static_linked = true;
 	m_high_stores = u64(3) << (RECORD_CELL - IBUS_BANK_END);
@@ -2532,7 +2535,7 @@ roland_wx_device::roland_wx_device(const machine_config &mconfig, const char *ta
 	, device_memory_interface(mconfig, *this)
 	, device_mixer_interface(mconfig, *this)
 	, m_core(*this, "core%u", 0U)
-	, m_wave_config("wave", ENDIANNESS_LITTLE, 16, 28, -1)
+	, m_wave_config("wave", ENDIANNESS_LITTLE, 16, roland_wx_core_device::WX_ADDRESS_BITS, -1)
 	, m_int_cb(*this)
 	, m_dreq_cb(*this)
 {
@@ -2545,7 +2548,7 @@ device_memory_interface::space_config_vector roland_wx_device::memory_space_conf
 
 void roland_wx_device::core_wave_map(address_map &map)
 {
-	map(0x0000000, 0xfffffff).rw(FUNC(roland_wx_device::wave_r), FUNC(roland_wx_device::wave_w));
+	map(0x0000'0000, roland_wx_core_device::WX_ADDRESS_MASK).rw(FUNC(roland_wx_device::wave_r), FUNC(roland_wx_device::wave_w));
 }
 
 void roland_wx_device::device_add_mconfig(machine_config &config)
