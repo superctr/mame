@@ -9,10 +9,11 @@
     - IC19 MBM29LV160BE flash, 2 MB: the boot program
     - IC2/IC6 K4S281632E SDRAM, 16 MB work RAM
     - IC53 TC58DVM82A1 NAND flash, 32 MB: program file and user data
-    - IC102 T6TV2TBG-0002 WX tone generator; IC106 64 Mbit effect SDRAM
+    - IC102 T6TV2TBG-0002 WX tone generator, with the BA (TC200E1005)
+      inside; IC106 64 Mbit effect SDRAM
     - IC28/IC33 (WROM-A) and IC103/IC104 (WROM-B), 128 Mbit wave ROMs
-    - IC20/IC24 SDRAM as sample RAM behind the area 2 interface, a DIMM
-      slot, six SRX slots
+    - IC20/IC24 SDRAM as sample RAM on the WX's own bus, a DIMM slot, six
+      SRX slots
     - IC56 M66291GP USB function controller
     - IC60 AK4527B codec, IC75 UDA1351TS DAC with receiver, IC62 TC9271FS
       transmitter
@@ -23,10 +24,11 @@
     01000000           NAND data
     03000000-0300c000  panel switch rows, four bytes 16 KiB apart
     03800000-03808000  panel LED latches
-    08000000-0800000b  sample RAM interface, 32 bits (area 2): index, data, port
-    08001800-08001817  WX record port control, six longs; bit 29 of the
+    08000000-08003fff  WX CS32 port, 32 bits (area 2):
+    08000000-0800000b  the BA: index, data, block port
+    08001800-08001817  record port control, six longs; bit 29 of the
                        first enables its DMA requests
-    08003000-080030ff  WX record port, read by DMAC 0 on DREQ0
+    08003000-080030ff  record port, read by DMAC 0 on DREQ0
     0c000000-0cffffff  SDRAM (area 3)
     10000000-100003ff  WX host windows (area 4)
     10404000-1040407f  M66291 USB controller (area 4), INT0 on IRQ2
@@ -50,9 +52,8 @@
     WX wave space (16-bit cells, 30 bits): 0000000-0ffffff WROM-A (IC28,
     IC33), 3000000-3ffffff WROM-B (IC103, IC104); the program probes the SRX
     slots at 4000000, 7000000, 8000000, b000000, c000000 and f000000.
-    Bit 29 selects the sample RAM, a cell for every 16 bits of the BA's byte
-    addresses 40000000-7fffffff: the SDRAM at 2f800000, a DIMM at 30000000
-    (64-512 MB) or 20000000 (1 GB, the SDRAM then unused).
+    Bit 29 selects the WX's sample RAM: the SDRAM at 2f800000, a DIMM at
+    30000000 (64-512 MB) or 20000000 (1 GB, the SDRAM then unused).
 
     Sample memory, the RAM option: 16M (no DIMM), 80M, 144M, 272M, 528M,
     1G.  The DIMM's SPD answers on PE6 (SCL) and PH4 (SDA).
@@ -71,7 +72,6 @@
 #include "machine/m66291.h"
 #include "machine/nandflash.h"
 #include "machine/ram.h"
-#include "machine/tc200e1005.h"
 #include "sound/roland_xv.h"
 #include "video/st7565.h"
 
@@ -205,7 +205,6 @@ public:
 		, m_maincpu(*this, "maincpu")
 		, m_nand(*this, "nand")
 		, m_wx(*this, "wx")
-		, m_ba(*this, "ba")
 		, m_usb(*this, "usb")
 		, m_spd(*this, "spd")
 		, m_ram(*this, RAM_TAG)
@@ -243,7 +242,6 @@ private:
 	void main_map(address_map &map) ATTR_COLD;
 	void io_map(address_map &map) ATTR_COLD;
 	void wx_wave_map(address_map &map) ATTR_COLD;
-	u16 sample_r(offs_t offset);
 
 	u8 nand_r();
 	void nand_w(u8 data);
@@ -268,7 +266,6 @@ private:
 	required_device<sh7709_device> m_maincpu;
 	required_device<toshiba_tc58dvm82a1_device> m_nand;
 	required_device<roland_wx_device> m_wx;
-	required_device<tc200e1005_device> m_ba;
 	required_device<m66291_device> m_usb;
 	required_device<fantomx_spd_device> m_spd;
 	required_device<ram_device> m_ram;
@@ -333,7 +330,7 @@ void fantomx_state::machine_start()
 	const u32 total = m_ram->size();
 	const u32 module = total >= 0x4000'0000 ? total : total - 0x100'0000;
 	m_spd->set_module(module >> 20);
-	m_ba->set_module(m_ram->pointer<u32>(), module);
+	m_wx->set_module(m_ram->pointer<u32>(), module);
 	m_spd_sda = 1;
 	m_cpu_sda = 1;
 	save_item(NAME(m_spd_sda));
@@ -513,9 +510,7 @@ void fantomx_state::main_map(address_map &map)
 	map(0x01000000, 0x01000003).rw(FUNC(fantomx_state::nand_r), FUNC(fantomx_state::nand_w));
 	map(0x03000000, 0x03000000).select(0xc000).r(FUNC(fantomx_state::panel_r));
 	map(0x03800000, 0x03800000).select(0xc000).w(FUNC(fantomx_state::led_w));
-	map(0x08000000, 0x0800000f).mirror(0x0ff0).m(m_ba, FUNC(tc200e1005_device::map));
-	map(0x08001800, 0x08001817).rw(m_wx, FUNC(roland_wx_device::record_control_r), FUNC(roland_wx_device::record_control_w));
-	map(0x08003000, 0x080030ff).r(m_wx, FUNC(roland_wx_device::record_r));
+	map(0x08000000, 0x08003fff).m(m_wx, FUNC(roland_wx_device::cs32_map));
 	map(0x0c000000, 0x0cffffff).ram().share("sdram");
 	map(0x10000000, 0x100003ff).rw(m_wx, FUNC(roland_wx_device::read), FUNC(roland_wx_device::write));
 	map(0x10404000, 0x1040407f).rw(m_usb, FUNC(m66291_device::read), FUNC(m66291_device::write));
@@ -531,18 +526,11 @@ void fantomx_state::io_map(address_map &map)
 	map(SH3_PORT_SC, SH3_PORT_SC + 7).r(FUNC(fantomx_state::portsc_r));
 }
 
-u16 fantomx_state::sample_r(offs_t offset)
-{
-	const u32 cells = m_ba->read_long(0x4000'0000 + 2 * offset);
-	return BIT(offset, 0) ? cells >> 16 : cells;
-}
-
 void fantomx_state::wx_wave_map(address_map &map)
 {
 	map.unmap_value_high();
 	map(0x0000000, 0x0ffffff).rom().region("wavea", 0);
 	map(0x3000000, 0x3ffffff).rom().region("waveb", 0);
-	map(0x2000'0000, 0x3fff'ffff).r(FUNC(fantomx_state::sample_r));
 }
 
 void fantomx_state::fantomxr(machine_config &config)
@@ -579,10 +567,6 @@ void fantomx_state::fantomxr(machine_config &config)
 	SPEAKER(config, "digital", 2).front();
 
 	ROLAND_WX(config, m_wx, 16.9344_MHz_XTAL);
-	// the WX's own BA, behind its CS32 pin
-	TC200E1005(config, m_ba).set_sdram(0x5f00'0000, 0x100'0000);
-	m_ba->set_read_latency(1);
-	m_ba->set_module_window(0x4000'0000, 0x4000'0000);
 
 	// the sample memory in all
 	RAM(config, m_ram).set_default_size("16M").set_extra_options("80M,144M,272M,528M,1G");
