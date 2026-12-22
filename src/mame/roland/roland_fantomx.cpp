@@ -31,22 +31,26 @@
 
     IRQ0 WX.  SCI: MIDI.  Port J: NAND and card ready.
 
-    WX serial pins: SD0, SD1, SD2 to the codec's DAC inputs 1-3, which feed
-    DIRECT OUT 2 (no jack on the XR), OUTPUT B and OUTPUT A (MIX) with the
-    headphones; SD3 to the digital output; SD4 from the codec's A/D.
+    WX serial pins, by the XR's jack board:
+    - SD0: DAC 1, OUTPUT A (MIX) and PHONES; the record port takes it
+    - SD1: DAC 2, OUTPUT B
+    - SD2: DAC 3, the jack board's DIRECT OUT 2, not fitted on the XR
+    - SD3: TC9271FS, DIGITAL OUT
+    - SD4: the codec's A/D, from INPUT L/R or DIGITAL IN (UDA1351TS)
+    The record port (CS32 + 3000) is read by DMAC 0 on DREQ0.
 
     Panel: 18 switches in three active-low rows (the fourth reads open),
     18 LEDs in three latches (bit set = lit), the VALUE dial a quadrature
     pair on SCPDR bits 1 and 3.  The LEDs are outputs led_<name>.
 
     WX wave space (16-bit cells): 0000000-0ffffff WROM-A (IC28, IC33),
-    3000000-3ffffff WROM-B (IC103, IC104); the program probes the SRX slots
-    at 4000000, 7000000, 8000000, b000000, c000000 and f000000.
+    3000000-3ffffff WROM-B (IC103, IC104), f800000-fffffff the sample RAM;
+    the program probes the SRX slots at 4000000, 7000000, 8000000, b000000,
+    c000000 and f000000.
 
     TODO:
     - the LCD controller's part number, the SRX slots and the DIMM, the
-      cards, which of mix cells 2cc-2cf the I/O table puts on which serial
-      pin, the sample RAM's size classes beyond 16 MB
+      cards, the sample RAM's size classes beyond 16 MB
 
 ****************************************************************************/
 
@@ -152,6 +156,7 @@ private:
 	void main_map(address_map &map) ATTR_COLD;
 	void io_map(address_map &map) ATTR_COLD;
 	void wx_wave_map(address_map &map) ATTR_COLD;
+	u16 sample_r(offs_t offset);
 
 	u8 nand_r();
 	void nand_w(u8 data);
@@ -385,7 +390,8 @@ void fantomx_state::main_map(address_map &map)
 	map(0x01000000, 0x01000003).rw(FUNC(fantomx_state::nand_r), FUNC(fantomx_state::nand_w));
 	map(0x03000000, 0x03000000).select(0xc000).r(FUNC(fantomx_state::panel_r));
 	map(0x03800000, 0x03800000).select(0xc000).w(FUNC(fantomx_state::led_w));
-	map(0x08000000, 0x0800000f).mirror(0x3ff0).m(m_ba, FUNC(tc200e1005_device::map));
+	map(0x08000000, 0x0800000f).mirror(0x0ff0).m(m_ba, FUNC(tc200e1005_device::map));
+	map(0x08003000, 0x080030ff).r(m_wx, FUNC(roland_wx_device::record_r));
 	map(0x0c000000, 0x0cffffff).ram().share("sdram");
 	map(0x10000000, 0x100003ff).rw(m_wx, FUNC(roland_wx_device::read), FUNC(roland_wx_device::write));
 	map(0x10404000, 0x1040407f).rw(m_usb, FUNC(m66291_device::read), FUNC(m66291_device::write));
@@ -399,11 +405,18 @@ void fantomx_state::io_map(address_map &map)
 	map(SH3_PORT_SC, SH3_PORT_SC + 7).r(FUNC(fantomx_state::portsc_r));
 }
 
+u16 fantomx_state::sample_r(offs_t offset)
+{
+	const u32 cells = m_ba->sdram()[offset >> 1];
+	return BIT(offset, 0) ? cells >> 16 : cells;
+}
+
 void fantomx_state::wx_wave_map(address_map &map)
 {
 	map.unmap_value_high();
 	map(0x0000000, 0x0ffffff).rom().region("wavea", 0);
 	map(0x3000000, 0x3ffffff).rom().region("waveb", 0);
+	map(0xf800000, 0xfffffff).r(FUNC(fantomx_state::sample_r));
 }
 
 void fantomx_state::fantomxr(machine_config &config)
@@ -435,10 +448,9 @@ void fantomx_state::fantomxr(machine_config &config)
 	m_lcdc->set_panel(160, 48, 159, -1);
 	m_lcdc->set_first_common(8);
 
-	SPEAKER(config, "out2cc", 2).front();
-	SPEAKER(config, "out2cd", 2).front();
-	SPEAKER(config, "out2ce", 2).front();
-	SPEAKER(config, "out2cf", 2).front();
+	SPEAKER(config, "outa", 2).front();
+	SPEAKER(config, "outb", 2).front();
+	SPEAKER(config, "digital", 2).front();
 
 	ROLAND_WX(config, m_wx, 16.9344_MHz_XTAL);
 	// the WX's own BA, behind its CS32 pin
@@ -446,8 +458,18 @@ void fantomx_state::fantomxr(machine_config &config)
 	m_ba->set_read_latency(1);
 	m_wx->set_addrmap(roland_wx_device::AS_WAVE, &fantomx_state::wx_wave_map);
 	m_wx->int_callback().set_inputline(m_maincpu, 0);
-	for (int n = 0; n < 8; n++)
-		m_wx->add_route(n, std::array<const char *, 4>{ "out2cc", "out2cd", "out2ce", "out2cf" }[n >> 1], 1.0, n & 1);
+	m_wx->dreq_callback().set(m_maincpu, FUNC(sh7709_device::dreq_w<0>));
+	m_wx->add_route(0, "outa", 1.0, 0);
+	m_wx->add_route(1, "outa", 1.0, 1);
+	m_wx->add_route(2, "outb", 1.0, 0);
+	m_wx->add_route(3, "outb", 1.0, 1);
+	m_wx->add_route(6, "digital", 1.0, 0);
+	m_wx->add_route(7, "digital", 1.0, 1);
+
+	auto &input(MICROPHONE(config, "input", 2));
+	input.front();
+	input.add_route(0, "wx:core0", 1.0, 0);
+	input.add_route(1, "wx:core0", 1.0, 1);
 }
 
 INPUT_PORTS_START(fantomxr)
