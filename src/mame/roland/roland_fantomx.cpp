@@ -24,6 +24,9 @@
     03000000-0300c000  panel switch rows, four bytes 16 KiB apart
     03800000-03808000  panel LED latches
     08000000-0800000b  sample RAM interface, 32 bits (area 2): index, data, port
+    08001800-08001817  WX record port control, six longs; bit 29 of the
+                       first enables its DMA requests
+    08003000-080030ff  WX record port, read by DMAC 0 on DREQ0
     0c000000-0cffffff  SDRAM (area 3)
     10000000-100003ff  WX host windows (area 4)
     10404000-1040407f  M66291 USB controller (area 4), INT0 on IRQ2
@@ -32,12 +35,13 @@
     IRQ0 WX.  SCI: MIDI.  Port J: NAND and card ready.
 
     WX serial pins, by the XR's jack board:
-    - SD0: DAC 1, OUTPUT A (MIX) and PHONES; the record port takes it
+    - SD0: DAC 1, OUTPUT A (MIX) and PHONES
     - SD1: DAC 2, OUTPUT B
     - SD2: DAC 3, the jack board's DIRECT OUT 2, not fitted on the XR
     - SD3: TC9271FS, DIGITAL OUT
     - SD4: the codec's A/D, from INPUT L/R or DIGITAL IN (UDA1351TS)
-    The record port (CS32 + 3000) is read by DMAC 0 on DREQ0.
+    The record port takes cells 3e0/3e1, where the program puts the mix
+    the Sampling mode picks (OUTPUT A's, or the input alone for Solo).
 
     Panel: 18 switches in three active-low rows (the fourth reads open),
     18 LEDs in three latches (bit set = lit), the VALUE dial a quadrature
@@ -391,6 +395,7 @@ void fantomx_state::main_map(address_map &map)
 	map(0x03000000, 0x03000000).select(0xc000).r(FUNC(fantomx_state::panel_r));
 	map(0x03800000, 0x03800000).select(0xc000).w(FUNC(fantomx_state::led_w));
 	map(0x08000000, 0x0800000f).mirror(0x0ff0).m(m_ba, FUNC(tc200e1005_device::map));
+	map(0x08001800, 0x08001817).rw(m_wx, FUNC(roland_wx_device::record_control_r), FUNC(roland_wx_device::record_control_w));
 	map(0x08003000, 0x080030ff).r(m_wx, FUNC(roland_wx_device::record_r));
 	map(0x0c000000, 0x0cffffff).ram().share("sdram");
 	map(0x10000000, 0x100003ff).rw(m_wx, FUNC(roland_wx_device::read), FUNC(roland_wx_device::write));
