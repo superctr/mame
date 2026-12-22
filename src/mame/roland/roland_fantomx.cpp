@@ -282,8 +282,8 @@ void fantomx_state::usb_int_w(int state)
 
 void fantomx_state::lcd_palette(palette_device &palette) const
 {
-	palette.set_pen_color(0, rgb_t(0xc8, 0xd8, 0x70));
-	palette.set_pen_color(1, rgb_t(0x20, 0x28, 0x10));
+	palette.set_pen_color(0, rgb_t(0x24, 0x93, 0xde));
+	palette.set_pen_color(1, rgb_t(0x1f, 0x3f, 0x9c));
 }
 
 u8 fantomx_state::lcd_r(offs_t offset)
