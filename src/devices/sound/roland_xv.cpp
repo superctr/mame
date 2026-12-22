@@ -2453,6 +2453,17 @@ u32 roland_wx_core_device::record_word(offs_t offset, bool side_effects)
 	return m_record_fifo[m_record_head][word];
 }
 
+// a fresh enable takes no block queued before it; the one being filled goes on
+void roland_wx_core_device::record_control_w(int reg, u32 data)
+{
+	if (!reg && (data & ~m_record_control[0] & RECORD_ENABLE))
+	{
+		m_record_blocks = 0;
+		m_record_units = 0;
+	}
+	m_record_control[reg] = data;
+}
+
 void roland_wx_core_device::serial_out()
 {
 	std::fill(std::begin(m_out), std::end(m_out), 0);

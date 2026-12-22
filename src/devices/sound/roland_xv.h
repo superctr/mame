@@ -545,7 +545,7 @@ public:
 	void set_shared(s32 *eram, roland_wx_core_device *peer, bool front) { m_eram_cells = eram; m_peer = peer; m_front = front; m_host_tag = front ? 0 : 0x400; }
 	u32 record_word(offs_t offset, bool side_effects);
 	u32 record_control_r(int reg) const { return m_record_control[reg]; }
-	void record_control_w(int reg, u32 data) { m_record_control[reg] = data; }
+	void record_control_w(int reg, u32 data);
 
 protected:
 	virtual void device_start() override ATTR_COLD;
