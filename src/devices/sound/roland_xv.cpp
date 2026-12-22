@@ -1401,11 +1401,12 @@ void roland_xv_device::fill(int n, int consumer)
 	const int mode = (control >> 10) & 3;
 	u16 &flags = object_ref(n, VOICE_CONTROL2);
 	int producer = (flags >> 8) & 31;
-	if (((producer - consumer - 1) & 31) >= CACHE_AHEAD)
+	const auto behind = [&]() { return ((producer - consumer - 1) & 31) < CACHE_AHEAD || producer == consumer; };
+	if (!behind())
 		return;
 	u32 acc = ((flags & 0xe000) << 3) | object_word(n, ACCUMULATOR);
 	address_step s{ object_long(n, START) & m_address_mask, v.backward, false };
-	while (((producer - consumer - 1) & 31) < CACHE_AHEAD)
+	while (behind())
 	{
 		for (int count = 4 - (s.address & 3); count; count--)
 		{
