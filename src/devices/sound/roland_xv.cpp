@@ -23,6 +23,9 @@
     - one 2^21-cell effect RAM, 22-bit records; the cores trade the
       cells 200-27f a sample apart; one voice mix for both DSPs
     - three DAC pairs from 2cd-2cf/2dd-2df
+    - the BA (TC200E1005) on its CS32 port; wave cells with bit 29 set
+      are the sample RAM, a cell for every 16 bits of the BA's addresses
+      40000000-7fffffff
 
     TODO:
     - which of the filter's integrators moves first; types 0-6 and the
@@ -2535,6 +2538,7 @@ roland_wx_device::roland_wx_device(const machine_config &mconfig, const char *ta
 	, device_memory_interface(mconfig, *this)
 	, device_mixer_interface(mconfig, *this)
 	, m_core(*this, "core%u", 0U)
+	, m_ba(*this, "ba")
 	, m_wave_config("wave", ENDIANNESS_LITTLE, 16, roland_wx_core_device::WX_ADDRESS_BITS, -1)
 	, m_int_cb(*this)
 	, m_dreq_cb(*this)
@@ -2549,6 +2553,14 @@ device_memory_interface::space_config_vector roland_wx_device::memory_space_conf
 void roland_wx_device::core_wave_map(address_map &map)
 {
 	map(0x0000'0000, roland_wx_core_device::WX_ADDRESS_MASK).rw(FUNC(roland_wx_device::wave_r), FUNC(roland_wx_device::wave_w));
+	map(SAMPLE_CELLS, roland_wx_core_device::WX_ADDRESS_MASK).r(FUNC(roland_wx_device::sample_r));
+}
+
+void roland_wx_device::cs32_map(address_map &map)
+{
+	map(0x0000, 0x000f).mirror(0x0ff0).m(m_ba, FUNC(tc200e1005_device::map));
+	map(0x1800, 0x1817).rw(FUNC(roland_wx_device::record_control_r), FUNC(roland_wx_device::record_control_w));
+	map(0x3000, 0x30ff).r(FUNC(roland_wx_device::record_r));
 }
 
 void roland_wx_device::device_add_mconfig(machine_config &config)
@@ -2560,6 +2572,10 @@ void roland_wx_device::device_add_mconfig(machine_config &config)
 		m_core[c]->int_callback().set([this, c] (int state) { core_int(c, state); });
 	}
 	m_core[0]->set_link(m_core[1]);
+	TC200E1005(config, m_ba);
+	m_ba->set_sdram(0x5f00'0000, 0x100'0000);
+	m_ba->set_read_latency(1);
+	m_ba->set_module_window(SAMPLE_BYTES, SAMPLE_BYTES);
 	m_core[0]->record_callback().set([this] (int state) { m_dreq_cb(state); });
 	for (int n = 0; n < 2 * roland_wx_core_device::DAC_PAIRS; n++)
 		m_core[0]->add_route(n, *this, 1.0, n);
@@ -2650,6 +2666,12 @@ void roland_wx_device::acknowledge(u16 reasons)
 	for (int c = 0; c < CORES; c++)
 		if (mask[c])
 			core_w(c, roland_xv_device::IRQ_ACK, mask[c]);
+}
+
+u16 roland_wx_device::sample_r(offs_t offset)
+{
+	const u32 cells = m_ba->read_long(SAMPLE_BYTES + 2 * offset);
+	return BIT(offset, 0) ? cells >> 16 : cells;
 }
 
 u32 roland_wx_device::record_r(offs_t offset)

@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include "machine/tc200e1005.h"
+
 #include <algorithm>
 #include <memory>
 #include <utility>
@@ -598,11 +600,14 @@ public:
 	auto int_callback() { return m_int_cb.bind(); }
 	auto dreq_callback() { return m_dreq_cb.bind(); }
 
+	// the DIMM's storage, which the BA's registers 1 and 4 size and place
+	void set_module(u32 *storage, u32 bytes) { m_ba->set_module(storage, bytes); }
+
 	u8 read(offs_t offset);
 	void write(offs_t offset, u8 data);
-	u32 record_r(offs_t offset);
-	u32 record_control_r(offs_t offset);
-	void record_control_w(offs_t offset, u32 data, u32 mem_mask = ~0);
+
+	// the 32-bit port on CS32: the BA's registers, the record port's control and the record port
+	void cs32_map(address_map &map) ATTR_COLD;
 
 protected:
 	virtual void device_add_mconfig(machine_config &config) override ATTR_COLD;
@@ -612,11 +617,18 @@ protected:
 	virtual space_config_vector memory_space_config() const override ATTR_COLD;
 
 private:
+	static constexpr u32 SAMPLE_CELLS = 0x2000'0000;
+	static constexpr u32 SAMPLE_BYTES = 0x4000'0000;
+
 	static bool shared_word(int word);
 	static bool arbitrated_word(int word);
 	void core_wave_map(address_map &map) ATTR_COLD;
 	u16 wave_r(offs_t offset) { return m_wave.read_word(offset); }
 	void wave_w(offs_t offset, u16 data) { m_wave.write_word(offset, data); }
+	u16 sample_r(offs_t offset);
+	u32 record_r(offs_t offset);
+	u32 record_control_r(offs_t offset);
+	void record_control_w(offs_t offset, u32 data, u32 mem_mask = ~0);
 	void core_int(int c, int state);
 	u16 core_r(int c, int word);
 	void core_w(int c, int word, u16 data);
@@ -624,6 +636,7 @@ private:
 	void acknowledge(u16 reasons);
 
 	required_device_array<roland_wx_core_device, CORES> m_core;
+	required_device<tc200e1005_device> m_ba;
 	address_space_config m_wave_config;
 	memory_access<32, 1, -1, ENDIANNESS_LITTLE>::specific m_wave;
 	devcb_write_line m_int_cb;
