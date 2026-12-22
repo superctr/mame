@@ -26,10 +26,19 @@ public:
 	// reads through the port that return nothing after each block is loaded (the WX's port: one)
 	void set_read_latency(unsigned words) { m_latency = words; }
 
+	// the DIMM's window: a module follows the SDRAM, or fills the window from its start with the SDRAM off
+	void set_module_window(u32 base, u32 bytes) { m_window_base = base; m_window_bytes = bytes; }
+
+	// the module's storage, which register 1 sizes and register 4 maps
+	void set_module(u32 *storage, u32 bytes) { m_module = storage; m_module_bytes = bytes; }
+
 	// host interface: index, indexed register, block port; 32 bits each
 	void map(address_map &map) ATTR_COLD;
 
 	u32 *sdram() { return m_sdram.get(); }
+
+	// the long at a byte address as the memory holds it, all ones where nothing answers
+	u32 read_long(u32 address) const;
 
 protected:
 	virtual void device_start() override ATTR_COLD;
@@ -37,7 +46,7 @@ protected:
 
 private:
 	static constexpr unsigned BLOCK_WORDS = 128;
-	enum { REG_ADDRESS = 8, REG_COMMAND = 10 };
+	enum { REG_GEOMETRY = 1, REG_SELECT = 4, REG_ADDRESS = 8, REG_COMMAND = 10 };
 
 	u32 index_r();
 	void index_w(u32 data);
@@ -50,10 +59,16 @@ private:
 	void load();
 	void store();
 	void advance();
+	u32 module_bytes() const;
+	u32 *long_at(u32 address) const;
 
 	u32 m_base;
 	u32 m_bytes;
 	unsigned m_latency;
+	u32 m_window_base;
+	u32 m_window_bytes;
+	u32 *m_module;
+	u32 m_module_bytes;
 	std::unique_ptr<u32[]> m_sdram;
 	u32 m_index;
 	u32 m_reg[16];

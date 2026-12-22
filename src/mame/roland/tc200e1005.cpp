@@ -5,6 +5,11 @@
     Toshiba TC200E1005 (Roland BA gate array)
 
     Registers, through an index at +0 and the selected register at +4:
+    - 1: the module's geometry: bit 31 valid, bit 28 two ranks, 27:24
+      banks, 23:20 a bank's size (8 MB << n), then column and timing
+      fields
+    - 4: 0 no module; F000 the module after the SDRAM; FF00 the module
+      across the whole window and the SDRAM off
     - 8: a byte address; writing it starts the command in register 10
     - 10: the command (1 read a block, 2 write blocks through the port,
       3 write the buffer); read, bits 5:4 are busy
@@ -14,7 +19,8 @@
     the way in.  On the WX's port each block's first read returns nothing.
 
     TODO:
-    - registers 0, 1, 4 and 5 (timing, geometry, chip selects), the DIMM
+    - registers 0 and 5, register 1's timing fields, register 4's other
+      values (the MC-909 writes 11011111)
     - the wave bus side, which the XV's voices read the SDRAM through
 
 ***************************************************************************/
@@ -32,6 +38,10 @@ tc200e1005_device::tc200e1005_device(const machine_config &mconfig, const char *
 	, m_base(0)
 	, m_bytes(0x100'0000)
 	, m_latency(0)
+	, m_window_base(0)
+	, m_window_bytes(0)
+	, m_module(nullptr)
+	, m_module_bytes(0)
 {
 }
 
@@ -133,22 +143,55 @@ void tc200e1005_device::start(u32 command)
 	}
 }
 
+u32 tc200e1005_device::module_bytes() const
+{
+	const u32 geometry = m_reg[REG_GEOMETRY];
+	if (!m_module || !BIT(geometry, 31))
+		return 0;
+	const u64 bytes = (u64(0x80'0000) << BIT(geometry, 20, 4)) * BIT(geometry, 24, 4) * (BIT(geometry, 28) ? 2 : 1);
+	return u32(std::min<u64>({ bytes, m_module_bytes, m_window_bytes }));
+}
+
+u32 *tc200e1005_device::long_at(u32 address) const
+{
+	const u32 select = m_reg[REG_SELECT];
+	const bool whole = m_module && BIT(select, 8, 4) == 15;
+	const u32 offset = address - m_base;
+	if (!whole && offset < m_bytes)
+		return &m_sdram[offset / 4];
+	if (m_module && BIT(select, 12, 4) == 15)
+	{
+		const u32 at = address - (whole ? m_window_base : m_base + m_bytes);
+		if (at < module_bytes())
+			return &m_module[at / 4];
+	}
+	return nullptr;
+}
+
+u32 tc200e1005_device::read_long(u32 address) const
+{
+	const u32 *const at = long_at(address);
+	return at ? *at : 0xffff'ffff;
+}
+
 void tc200e1005_device::load()
 {
-	const u32 offset = m_reg[REG_ADDRESS] - m_base;
+	const u32 address = m_reg[REG_ADDRESS] & ~3U;
 	for (unsigned n = 0; n < BLOCK_WORDS; n++)
-		m_buf[n] = offset < m_bytes ? m_sdram[((offset & ~3U) / 4 + n) & (m_bytes / 4 - 1)] : 0xffff'ffff;
+		m_buf[n] = read_long(address + 4 * n);
 	m_ptr = 0;
 	m_wait = m_latency;
 }
 
 void tc200e1005_device::store()
 {
-	const u32 offset = m_reg[REG_ADDRESS] - m_base;
-	if (offset >= m_bytes)
-		return;
+	const u32 address = m_reg[REG_ADDRESS] & ~3U;
 	for (unsigned n = 0; n < BLOCK_WORDS; n++)
-		m_sdram[((offset & ~3U) / 4 + n) & (m_bytes / 4 - 1)] = m_buf[n];
+	{
+		u32 *const at = long_at(address + 4 * n);
+		if (at)
+			*at = m_buf[n];
+	}
 }
 
 void tc200e1005_device::advance()
