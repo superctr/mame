@@ -110,6 +110,8 @@ roland_xv_device::roland_xv_device(const machine_config &mconfig, device_type ty
 	, m_high_cells(nullptr)
 	, m_host_fired(nullptr)
 	, m_host_any(nullptr)
+	, m_host_row(0)
+	, m_host_tag(0)
 	, m_static_link(nullptr)
 	, m_link(*this, finder_base::DUMMY_TAG)
 	, m_wave_config("wave", ENDIANNESS_LITTLE, 16, 28, -1)
@@ -1057,13 +1059,13 @@ void roland_xv_device::present_host()
 		{
 			const int b = std::countr_zero(m_host_waiting[w]);
 			m_host_waiting[w] &= ~(u32(1) << b);
-			m_host_row = 32 * w + b;
+			m_host_row = (32 * w + b) | m_host_tag;
 			m_irq_pending |= 1 << IRQ_HOST;
 			return;
 		}
 }
 
-// a mode-5 row whose condition held, for interrupt reason 10 when the sample ends
+// a mode-5 row of argument 2 or 6 whose condition held, or is 0, for interrupt reason 10 when the sample ends
 void roland_xv_device::host_fired(int row)
 {
 	m_host_fired[row >> 5] |= u32(1) << (row & 31);
@@ -2033,7 +2035,7 @@ void roland_xv_device::interpret(int pc, int pending)
 		case ROW_PREDICATED:
 			commit = condition(row.condition);
 			predicate = commit || !row.condition;
-			if (row.predicate == PREDICATE_HOST && commit)
+			if (row.predicate == PREDICATE_HOST && host_argument(row.w1) && (commit || !row.condition))
 				host_fired(pc);
 			break;
 		case ROW_BRANCH:
@@ -2571,7 +2573,7 @@ u16 roland_wx_device::front_r(int word)
 		{
 			if (!machine().side_effects_disabled())
 				m_presented[reason] = c;
-			return core_r(c, word) + (reason == roland_xv_device::IRQ_HOST ? c << 10 : c * roland_xv_device::OBJECTS);
+			return core_r(c, word) + (reason == roland_xv_device::IRQ_HOST ? 0 : c * roland_xv_device::OBJECTS);
 		}
 	}
 	return core_r(0, word);

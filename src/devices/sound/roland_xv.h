@@ -347,10 +347,13 @@ protected:
 	// the mode-5 rows whose condition held in the sample, a bit a row, and those waiting for reason 10; the row
 	// presented, which word 0x1a reads
 	static constexpr int HOST_WORDS = MAX_ROWS / 32;
+	// whether a mode-5 predicated row's argument (W1 bits 7:4) raises interrupt reason 10: 2 and 6 do
+	static bool host_argument(u16 w1) { const int argument = (w1 >> 4) & 0xf; return argument == 2 || argument == 6; }
 	u32 *m_host_fired;
 	u32 m_host_waiting[HOST_WORDS];
 	u32 *m_host_any;
 	u16 m_host_row;
+	u16 m_host_tag; // bit 10 of word 0x1a: set on the WX's second core
 	s32 *m_static_link;
 
 	optional_device<roland_xv_device> m_link;
@@ -539,7 +542,7 @@ public:
 
 	auto record_callback() { return m_record_cb.bind(); }
 
-	void set_shared(s32 *eram, roland_wx_core_device *peer, bool front) { m_eram_cells = eram; m_peer = peer; m_front = front; }
+	void set_shared(s32 *eram, roland_wx_core_device *peer, bool front) { m_eram_cells = eram; m_peer = peer; m_front = front; m_host_tag = front ? 0 : 0x400; }
 	u32 record_word(offs_t offset, bool side_effects);
 	u32 record_control_r(int reg) const { return m_record_control[reg]; }
 	void record_control_w(int reg, u32 data) { m_record_control[reg] = data; }

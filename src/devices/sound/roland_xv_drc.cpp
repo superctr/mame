@@ -344,7 +344,7 @@ void roland_xv_device::dsp_recompiler_impl::run_row()
 	roland_xv_device &d = m_device;
 	const dsp_row &row = d.m_rows[m_near->row];
 	const bool commit = d.condition(row.condition);
-	if (row.predicate == dev::PREDICATE_HOST && commit)
+	if (row.predicate == dev::PREDICATE_HOST && dev::host_argument(row.w1) && (commit || !row.condition))
 		d.host_fired(m_near->row);
 	d.execute(row, commit, commit || !row.condition);
 	d.m_dsp->steps++;
