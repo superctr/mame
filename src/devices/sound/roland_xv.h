@@ -44,6 +44,7 @@ public:
 	static constexpr int HIGH_QUARTER = 0x15, HIGH_HALF = 0x16;
 	static constexpr int SERIAL_OUTS = 5;
 	static constexpr int OUTPUTS = 2 * SERIAL_OUTS;
+	static constexpr int SERIAL_INS = 2;
 	static constexpr u32 ADDRESS_MASK = 0x0fff'ffff;
 	static constexpr u32 PAGE_MASK = 0x000f'ffff;
 	static constexpr u32 INDEX_MASK = 0x01ff'ffff;
@@ -340,6 +341,7 @@ protected:
 	u16 m_mix_base;
 	u16 m_stage_base;
 	u16 m_tap_base;
+	int m_inputs;
 	s32 *m_eram_cells;
 	s32 *m_high_cells;
 	s32 *m_static_link;
@@ -351,6 +353,7 @@ protected:
 	s32 *m_bus;
 	s32 *m_bus_other;
 	s32 m_out[OUTPUTS];
+	s32 m_in[SERIAL_INS];
 	dsp_state *m_dsp;
 	u8 m_ramp_phase;
 
@@ -512,21 +515,41 @@ public:
 	static constexpr int ERAM_BITS = 21;
 	static constexpr int STATIC_LINKS = (IBUS_MIX - IBUS_STATIC) / 2;
 	static constexpr int DAC_PAIRS = 4;
+	static constexpr int PINS = 5;
+	static constexpr int INPUT_PIN = 4;
+	static constexpr int RECORD_FRAMES = 32;
+	static constexpr int RECORD_WORDS = 2 * RECORD_FRAMES;
+	static constexpr int RECORD_UNITS = RECORD_WORDS / 4;
+	static constexpr int RECORD_BLOCKS = 4;
 
 	roland_wx_core_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
 
+	auto record_callback() { return m_record_cb.bind(); }
+
 	void set_shared(s32 *eram, roland_wx_core_device *peer, bool front) { m_eram_cells = eram; m_peer = peer; m_front = front; }
+	u32 record_word(offs_t offset, bool side_effects);
 
 protected:
+	virtual void device_start() override ATTR_COLD;
 	virtual void frame() override;
 	virtual void serial_out() override;
 	virtual void before_frames() override;
 
 private:
 	void snapshot();
+	void decode_pins();
+	void record();
 
 	roland_wx_core_device *m_peer;
 	bool m_front;
+	s16 m_pin_cell[PINS][2];
+	u32 m_record_fill[RECORD_WORDS];
+	u32 m_record_fifo[RECORD_BLOCKS][RECORD_WORDS];
+	int m_record_count;
+	int m_record_head;
+	int m_record_blocks;
+	int m_record_units;
+	devcb_write_line m_record_cb;
 };
 
 class roland_wx_device : public device_t, public device_memory_interface, public device_mixer_interface
@@ -542,9 +565,11 @@ public:
 	roland_wx_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
 
 	auto int_callback() { return m_int_cb.bind(); }
+	auto dreq_callback() { return m_dreq_cb.bind(); }
 
 	u8 read(offs_t offset);
 	void write(offs_t offset, u8 data);
+	u32 record_r(offs_t offset);
 
 protected:
 	virtual void device_add_mconfig(machine_config &config) override ATTR_COLD;
@@ -569,6 +594,7 @@ private:
 	address_space_config m_wave_config;
 	memory_access<32, 1, -1, ENDIANNESS_LITTLE>::specific m_wave;
 	devcb_write_line m_int_cb;
+	devcb_write_line m_dreq_cb;
 	std::unique_ptr<s32[]> m_eram;
 	bool m_int[CORES];
 	s8 m_presented[roland_xv_device::IRQ_REASONS];

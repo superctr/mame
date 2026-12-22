@@ -105,6 +105,7 @@ roland_xv_device::roland_xv_device(const machine_config &mconfig, device_type ty
 	, m_mix_base(IBUS_MIX)
 	, m_stage_base(IBUS_STAGING)
 	, m_tap_base(0)
+	, m_inputs(0)
 	, m_eram_cells(nullptr)
 	, m_high_cells(nullptr)
 	, m_static_link(nullptr)
@@ -144,7 +145,9 @@ void roland_xv_device::device_start()
 	roland_pcm_interp::gp_weights(m_interp_weights);
 
 	space(AS_WAVE).specific(m_wave);
-	m_stream = stream_alloc(0, OUTPUTS, sample_rate());
+	m_stream = stream_alloc(m_inputs, OUTPUTS, sample_rate());
+	std::fill(std::begin(m_in), std::end(m_in), 0);
+	save_item(NAME(m_in));
 	m_space = std::make_unique<u32[]>(0x1'0000);
 	if (!m_eram_cells)
 	{
@@ -361,6 +364,8 @@ void roland_xv_device::sound_stream_update(sound_stream &stream)
 {
 	for (int i = 0; i < stream.samples(); i++)
 	{
+		for (int n = 0; n < m_inputs; n++)
+			m_in[n] = s32(std::clamp(stream.get(n, i), -1.0f, 1.0f) * float((1 << (CELL_BITS - 1)) - 1));
 		if (!m_master)
 		{
 			before_frames();
@@ -2249,8 +2254,8 @@ void roland_xv_device::execute(const dsp_row &row, bool commit, bool predicate)
 
 namespace {
 
-constexpr int WX_DAC_LEFT = 0x2cc;
-constexpr int WX_DAC_RIGHT = 0x2dc;
+constexpr int WX_STROBE_FIRST = 0x8;
+constexpr int WX_RECORD_PIN = 0;
 
 } // anonymous namespace
 
@@ -2261,11 +2266,32 @@ roland_wx_core_device::roland_wx_core_device(const machine_config &mconfig, cons
 	: roland_xv_device(mconfig, ROLAND_WX_CORE, tag, owner, clock)
 	, m_peer(nullptr)
 	, m_front(false)
+	, m_record_count(0)
+	, m_record_head(0)
+	, m_record_blocks(0)
+	, m_record_units(0)
+	, m_record_cb(*this)
 {
+	m_inputs = SERIAL_INS;
 	m_eram_mask = (1 << ERAM_BITS) - 1;
 	m_wide_records = true;
 	m_narrow_bank = false;
 	m_static_linked = true;
+}
+
+void roland_wx_core_device::device_start()
+{
+	roland_xv_device::device_start();
+	std::fill_n(&m_pin_cell[0][0], PINS * 2, -1);
+	std::fill(std::begin(m_record_fill), std::end(m_record_fill), 0);
+	std::fill_n(&m_record_fifo[0][0], RECORD_BLOCKS * RECORD_WORDS, 0);
+	save_item(NAME(m_pin_cell));
+	save_item(NAME(m_record_fill));
+	save_item(NAME(m_record_fifo));
+	save_item(NAME(m_record_count));
+	save_item(NAME(m_record_head));
+	save_item(NAME(m_record_blocks));
+	save_item(NAME(m_record_units));
 }
 
 void roland_wx_core_device::frame()
@@ -2294,16 +2320,101 @@ void roland_wx_core_device::before_frames()
 	m_peer->snapshot();
 }
 
+// the I/O table's strobes: each nibble 8-c of a 00xy word names pin SD0-SD4, the outputs from the
+// transmit pointer and SD4 into the receive pointer, the first strobe of a pin left and the second right
+void roland_wx_core_device::decode_pins()
+{
+	std::fill_n(&m_pin_cell[0][0], PINS * 2, -1);
+	int transmit = 0, receive = 0;
+	int count[PINS] = { 0 };
+	for (int n = 0; n < IORAM_WORDS; n++)
+	{
+		const u16 word = m_space[SPACE_IORAM + n];
+		if (word == IO_END)
+			break;
+		if ((word & IO_FAMILY) == IO_SET_TRANSMIT)
+			transmit = word & (IBUS_SERIAL_CELLS - 1);
+		else if ((word & IO_FAMILY) == IO_SET_RECEIVE)
+			receive = word & (IBUS_SERIAL_CELLS - 1);
+		else if (!(word & IO_FAMILY))
+		{
+			for (int shift = 4; shift >= 0; shift -= 4)
+			{
+				const int pin = ((word >> shift) & 0xf) - WX_STROBE_FIRST;
+				if (pin < 0 || pin >= PINS)
+					continue;
+				int &cursor = pin == INPUT_PIN ? receive : transmit;
+				if (count[pin] < 2)
+					m_pin_cell[pin][count[pin]++] = IBUS_TRANSPORT + cursor;
+				cursor = (cursor + 1) & (IBUS_SERIAL_CELLS - 1);
+			}
+		}
+	}
+}
+
+// SD0's words, 32 frames to a block of left then right words, the sample in bits 31:8; the port asks for a
+// transfer each frame while a block holds words not yet read, and a full queue drops its oldest block
+void roland_wx_core_device::record()
+{
+	if (m_record_blocks > 1 || (m_record_blocks && m_record_units < RECORD_UNITS))
+	{
+		m_record_cb(1);
+		m_record_cb(0);
+	}
+	for (int c = 0; c < 2; c++)
+	{
+		const int cell = m_pin_cell[WX_RECORD_PIN][c];
+		m_record_fill[c * RECORD_FRAMES + m_record_count] = cell < 0 ? 0 : u32(m_bus[cell - IBUS_MIX]) << 8;
+	}
+	if (++m_record_count < RECORD_FRAMES)
+		return;
+	m_record_count = 0;
+	if (m_record_blocks == RECORD_BLOCKS)
+	{
+		m_record_head = (m_record_head + 1) % RECORD_BLOCKS;
+		m_record_blocks--;
+		m_record_units = 0;
+	}
+	std::copy(std::begin(m_record_fill), std::end(m_record_fill), m_record_fifo[(m_record_head + m_record_blocks) % RECORD_BLOCKS]);
+	m_record_blocks++;
+}
+
+// a transfer reads the head block from its first word; one that starts after the head was read whole moves on
+u32 roland_wx_core_device::record_word(offs_t offset, bool side_effects)
+{
+	const int word = offset & (RECORD_WORDS - 1);
+	const int unit = word / 4;
+	if (side_effects && !unit && m_record_units == RECORD_UNITS && m_record_blocks > 1)
+	{
+		m_record_head = (m_record_head + 1) % RECORD_BLOCKS;
+		m_record_blocks--;
+		m_record_units = 0;
+	}
+	if (!m_record_blocks)
+		return 0;
+	if (side_effects)
+		m_record_units = std::max(m_record_units, unit + 1);
+	return m_record_fifo[m_record_head][word];
+}
+
 void roland_wx_core_device::serial_out()
 {
 	std::fill(std::begin(m_out), std::end(m_out), 0);
 	if (!m_front)
 		return;
-	for (int k = 0; k < DAC_PAIRS; k++)
+	if (m_io_stale)
 	{
-		m_out[2 * k] = m_bus[WX_DAC_LEFT + k - IBUS_MIX];
-		m_out[2 * k + 1] = m_bus[WX_DAC_RIGHT + k - IBUS_MIX];
+		decode_io();
+		decode_pins();
 	}
+	for (int k = 0; k < DAC_PAIRS; k++)
+		for (int c = 0; c < 2; c++)
+			if (m_pin_cell[k][c] >= 0)
+				m_out[2 * k + c] = m_bus[m_pin_cell[k][c] - IBUS_MIX];
+	record();
+	for (int c = 0; c < 2; c++)
+		if (m_pin_cell[INPUT_PIN][c] >= 0)
+			m_bus[m_pin_cell[INPUT_PIN][c] - IBUS_MIX] = m_in[c];
 }
 
 
@@ -2314,6 +2425,7 @@ roland_wx_device::roland_wx_device(const machine_config &mconfig, const char *ta
 	, m_core(*this, "core%u", 0U)
 	, m_wave_config("wave", ENDIANNESS_LITTLE, 16, 28, -1)
 	, m_int_cb(*this)
+	, m_dreq_cb(*this)
 {
 }
 
@@ -2336,6 +2448,7 @@ void roland_wx_device::device_add_mconfig(machine_config &config)
 		m_core[c]->int_callback().set([this, c] (int state) { core_int(c, state); });
 	}
 	m_core[0]->set_link(m_core[1]);
+	m_core[0]->record_callback().set([this] (int state) { m_dreq_cb(state); });
 	for (int n = 0; n < 2 * roland_wx_core_device::DAC_PAIRS; n++)
 		m_core[0]->add_route(n, *this, 1.0, n);
 }
@@ -2425,6 +2538,11 @@ void roland_wx_device::acknowledge(u16 reasons)
 	for (int c = 0; c < CORES; c++)
 		if (mask[c])
 			core_w(c, roland_xv_device::IRQ_ACK, mask[c]);
+}
+
+u32 roland_wx_device::record_r(offs_t offset)
+{
+	return m_core[0]->record_word(offset, !machine().side_effects_disabled());
 }
 
 u8 roland_wx_device::read(offs_t offset)
