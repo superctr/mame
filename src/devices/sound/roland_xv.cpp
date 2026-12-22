@@ -98,6 +98,7 @@ roland_xv_device::roland_xv_device(const machine_config &mconfig, device_type ty
 	, m_static_linked(false)
 	, m_cell_records(false)
 	, m_far_jumps(false)
+	, m_wx_lineage(false)
 	, m_high_stores(0)
 	, m_records(RECORDS)
 	, m_objects(OBJECTS)
@@ -176,9 +177,7 @@ void roland_xv_device::device_start()
 	m_host_fired = static_cast<u32 *>(alloc_near(sizeof(u32) * (HOST_WORDS + 1), alignof(u32)));
 	m_host_any = m_host_fired + HOST_WORDS;
 	std::fill_n(m_host_fired, HOST_WORDS + 1, 0);
-	std::fill_n(m_high_cells, HIGH_CELLS, 0);
-	m_high_cells[HIGH_QUARTER] = 0x20'0000;
-	m_high_cells[HIGH_HALF] = 0x40'0000;
+	fill_constants();
 	if (m_static_linked)
 	{
 		m_static_link = static_cast<s32 *>(alloc_near(sizeof(s32) * (IBUS_MIX - IBUS_STATIC) / 2, alignof(s32)));
@@ -242,6 +241,7 @@ void roland_xv_device::device_start()
 	save_item(NAME(m_bank_live));
 	save_item(NAME(m_ramp_phase));
 	save_item(NAME(m_dsp->cursor));
+	save_item(NAME(m_dsp->cancel));
 	save_item(NAME(m_dsp->work_phase));
 	save_item(NAME(m_dsp->acc));
 	save_item(NAME(m_dsp->product));
@@ -296,6 +296,7 @@ void roland_xv_device::device_reset()
 	std::fill_n(m_host_fired, HOST_WORDS + 1, 0);
 	std::fill(std::begin(m_host_waiting), std::end(m_host_waiting), 0);
 	m_host_row = 0;
+	fill_constants();
 	m_int_state = false;
 	m_int_callback(0);
 	m_scan_select = -1;
@@ -1871,6 +1872,24 @@ void roland_xv_device::decode_transfers()
 	sort_transfers(m_transfers, m_transfer_count);
 }
 
+void roland_xv_device::fill_constants()
+{
+	std::fill_n(m_high_cells, HIGH_CELLS, 0);
+	if (m_wx_lineage)
+	{
+		for (int n = 0; n < HIGH_POWERS; n++)
+			m_high_cells[n] = util::sext(1 << n, 24);
+		m_high_cells[HIGH_PI] = PI_CELL;
+		m_high_cells[HIGH_E] = E_CELL;
+		m_high_cells[HIGH_ONES] = -1;
+	}
+	else
+	{
+		m_high_cells[HIGH_QUARTER] = 0x20'0000;
+		m_high_cells[HIGH_HALF] = 0x40'0000;
+	}
+}
+
 s32 roland_xv_device::cell_r(u16 address) const
 {
 	if (address < IBUS_STATIC)
@@ -1997,6 +2016,9 @@ void roland_xv_device::run_dsp(const s64 *mix, u64 claimed)
 		m_bus[m_late_cell[n] - IBUS_MIX] = 0;
 	s.late_count = 0;
 	service_parameters();
+	if (m_wx_lineage)
+		m_high_cells[HIGH_CURSOR] = util::sext(s.cursor, 24);
+	s.cancel = 0;
 
 	if (m_recompiler)
 		m_recompiler->run();
@@ -2062,12 +2084,18 @@ void roland_xv_device::interpret(int pc, int pending)
 		}
 		if (!row.inert)
 			execute(row, commit, predicate);
-		else if (!s.last_hold)
+		else
 		{
-			s.flag = s.last;
-			s.flag_carry = s.last_carry;
-			s.last_hold = 1;
+			s.cancel = 0;
+			if (!s.last_hold)
+			{
+				s.flag = s.last;
+				s.flag_carry = s.last_carry;
+				s.last_hold = 1;
+			}
 		}
+		if (predicate && cancels(row))
+			s.cancel = 1;
 		s.steps++;
 		if (pc + 1 == m_rows_mapped)
 			break;
@@ -2120,9 +2148,13 @@ void roland_xv_device::execute(const dsp_row &row, bool commit, bool predicate)
 	const u8 shift_entered = s.product_shift;
 	const s32 p = s32(product_entered >> 4);
 	const s32 r = s.latch[0], sl = s.latch[1], m = s.latch[2], c = s.latch[3];
+	const bool cancelled = s.cancel;
+	s.cancel = 0;
 
 	const auto access = [&](int mode, u16 address)
 	{
+		if (cancelled && mode >= MEM_STORE_P && mode <= MEM_STORE_B)
+			return;
 		switch (mode)
 		{
 		case MEM_NONE:
@@ -2156,11 +2188,11 @@ void roland_xv_device::execute(const dsp_row &row, bool commit, bool predicate)
 		access(row.mode, row.address);
 	if (row.second)
 	{
-		if (predicate || row.predicate < PREDICATE_PARAMETER)
+		if (predicate || !parameter_alternative(row))
 			access(row.mode2, row.address2);
 		else if (row.mode2 >= MEM_READ_R)
 			s.latch[row.mode2 - MEM_READ_R] = bank_r(row.argument);
-		else if (row.predicate == PREDICATE_PARAMETER_STORE)
+		else if (parameter_store(row))
 			access(row.mode2, row.address2);
 	}
 
@@ -2228,14 +2260,16 @@ void roland_xv_device::execute(const dsp_row &row, bool commit, bool predicate)
 	s64 result;
 	bool carry = false;
 	bool overflow = false;
-	if (!row.special)
+	const auto add = [&]()
 	{
 		result = (f.negate_left ? -left : left) + (f.negate_right ? -right : right);
 		constexpr u64 mask = 0x1fff'ffff;
 		const u64 carry_left = (u64(left) ^ (f.negate_left ? mask : 0)) & mask;
 		const u64 carry_right = (u64(right) ^ (f.negate_right ? mask : 0)) & mask;
 		carry = carry_left + carry_right + (f.negate_left ? 1 : 0) + (f.negate_right ? 1 : 0) > mask;
-	}
+	};
+	if (!row.special)
+		add();
 	else
 	{
 		s64 special = left;
@@ -2286,7 +2320,12 @@ void roland_xv_device::execute(const dsp_row &row, bool commit, bool predicate)
 			case SPECIAL_XOR: v = l ^ rs; break;
 			case SPECIAL_COPY: break;
 			}
-			result = bypass ? right : s64(v) * 16;
+			if ((row.argument & 7) != SPECIAL_COPY || !m_wx_lineage)
+				result = bypass ? right : s64(v) * 16;
+			else if (special < 0)
+				result = (((f.negate_left ? -left : left) >> 4) + 1) * 16;
+			else
+				add();
 		}
 	}
 	result = util::sext(result, 29);
@@ -2335,6 +2374,7 @@ roland_wx_core_device::roland_wx_core_device(const machine_config &mconfig, cons
 	m_narrow_bank = false;
 	m_static_linked = true;
 	m_high_stores = u64(3) << (RECORD_CELL - IBUS_BANK_END);
+	wx_lineage();
 }
 
 void roland_wx_core_device::device_start()
@@ -2681,6 +2721,7 @@ roland_ssc_device::roland_ssc_device(const machine_config &mconfig, const char *
 	m_tap_base = SSC_STAGING;
 	m_far_jumps = true;
 	m_high_stores = SSC_HIGH_STORES;
+	wx_lineage();
 }
 
 void roland_ssc_device::device_start()
@@ -2699,7 +2740,6 @@ void roland_ssc_device::device_start()
 	save_item(NAME(m_mask_pending));
 	save_item(NAME(m_frames));
 	save_pointer(NAME(m_high_cells), HIGH_CELLS);
-	fill_constants();
 }
 
 void roland_ssc_device::device_reset()
@@ -2711,21 +2751,12 @@ void roland_ssc_device::device_reset()
 	std::fill(std::begin(m_mask_long), std::end(m_mask_long), 0);
 	m_mask_pending = false;
 	m_frames = 0;
-	fill_constants();
 }
 
 void roland_ssc_device::frame()
 {
 	roland_xv_device::frame();
 	m_frames++;
-}
-
-void roland_ssc_device::fill_constants()
-{
-	std::fill_n(m_high_cells, HIGH_CELLS, 0);
-	for (int n = 0; n < SSC_POWER_CELLS; n++)
-		m_high_cells[n] = util::sext(1 << n, 24);
-	m_high_cells[SSC_ONES_CELL] = SSC_ONES;
 }
 
 void roland_ssc_device::serial_out()

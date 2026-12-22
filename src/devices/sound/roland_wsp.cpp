@@ -48,6 +48,7 @@ roland_wsp_core_device::roland_wsp_core_device(const machine_config &mconfig, co
 	m_wide_records = true;
 	m_voice_from_mix = true;
 	m_static_linked = true;
+	wx_lineage();
 }
 
 void roland_wsp_core_device::snapshot()

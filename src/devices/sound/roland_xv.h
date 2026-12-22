@@ -42,6 +42,8 @@ public:
 	static constexpr int IORAM_WORDS = 0x100;
 	static constexpr int HIGH_CELLS = 0x40;
 	static constexpr int HIGH_QUARTER = 0x15, HIGH_HALF = 0x16;
+	static constexpr int HIGH_POWERS = 24, HIGH_CURSOR = 0x18, HIGH_PI = 0x1c, HIGH_E = 0x1d, HIGH_ONES = 0x1f;
+	static constexpr s32 PI_CELL = 0x6487ed, E_CELL = 0x56fc2a;
 	static constexpr int SERIAL_OUTS = 5;
 	static constexpr int OUTPUTS = 2 * SERIAL_OUTS;
 	static constexpr int SERIAL_INS = 2;
@@ -145,6 +147,7 @@ public:
 	};
 
 	static constexpr int FAR_JUMP_ARGUMENT = 3;
+	static constexpr int CANCEL_ARGUMENT = 4;
 
 	enum special_op { SPECIAL_MAX = 0, SPECIAL_MIN = 1, SPECIAL_FEEDBACK = 2, SPECIAL_NORMALIZE = 3, SPECIAL_AND = 4, SPECIAL_OR = 5, SPECIAL_XOR = 6, SPECIAL_COPY = 7 };
 
@@ -164,6 +167,7 @@ public:
 		u32 late_count;
 		u32 cursor;
 		u32 work_phase;
+		u32 cancel;
 	};
 
 	class dsp_recompiler
@@ -334,6 +338,7 @@ protected:
 	bool m_static_linked;
 	bool m_cell_records;
 	bool m_far_jumps;
+	bool m_wx_lineage;
 	u64 m_high_stores;
 	int m_records;
 	int m_objects;
@@ -348,6 +353,11 @@ protected:
 	static constexpr int HOST_WORDS = MAX_ROWS / 32;
 	// whether a mode-5 predicated row's argument (W1 bits 7:4) raises interrupt reason 10: 2 and 6 do
 	static bool host_argument(u16 w1) { const int argument = (w1 >> 4) & 0xf; return argument == 2 || argument == 6; }
+	bool cancels(const dsp_row &r) const { return m_wx_lineage && r.kind == ROW_PREDICATED && r.predicate == PREDICATE_HOST && ((r.w1 >> 4) & 0xf) == CANCEL_ARGUMENT; }
+	bool parameter_alternative(const dsp_row &r) const { return r.kind == ROW_PREDICATED && (m_wx_lineage ? r.predicate <= PREDICATE_SHIFT : r.predicate >= PREDICATE_PARAMETER); }
+	bool parameter_store(const dsp_row &r) const { return !m_wx_lineage && r.predicate == PREDICATE_PARAMETER_STORE; }
+	void wx_lineage() { m_wx_lineage = true; }
+	void fill_constants();
 	u32 *m_host_fired;
 	u32 m_host_waiting[HOST_WORDS];
 	u32 *m_host_any;
@@ -633,9 +643,6 @@ public:
 	static constexpr u16 SSC_STAGING = 0x280;
 	static constexpr u16 SSC_OUT = 0x340;
 	static constexpr int SSC_OUT_CELLS = 6;
-	static constexpr int SSC_POWER_CELLS = 24;
-	static constexpr int SSC_ONES_CELL = 0x1f;
-	static constexpr s32 SSC_ONES = -1;
 	static constexpr u64 SSC_HIGH_STORES = (u64(1) << 0x1a) | (u64(1) << 0x1b);
 
 	roland_ssc_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
@@ -651,7 +658,6 @@ protected:
 
 private:
 	static int cell_word(int cell, bool &pair);
-	void fill_constants();
 	u32 control_r(u32 off);
 	void control_w(u32 off, u32 data);
 	u32 port_r();

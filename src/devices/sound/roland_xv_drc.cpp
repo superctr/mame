@@ -133,6 +133,7 @@ private:
 	void emit_charge(sink &b);
 	void emit_goto(sink &b, int target, int mode, int start, int end);
 	void emit_handback(sink &b, const context &c, int n);
+	bool after_cancel(int n) const { return n && m_device.cancels(m_device.m_rows[n - 1]); }
 	static bool flow(const dsp_row &r) { return r.kind == dev::ROW_BRANCH || r.kind == dev::ROW_JUMP || (r.kind == dev::ROW_FAR_JUMP && r.condition); }
 	bool high_store(u16 address) const { return address >= dev::IBUS_BANK_END && BIT(m_device.m_high_stores, address - dev::IBUS_BANK_END); }
 	void open_segment(sink &b, const context &c, int n);
@@ -165,6 +166,7 @@ private:
 	near_state *m_near;
 	instruction m_dummy;
 	bool m_dirty;
+	bool m_guard_stores = false;
 	bool m_verify;
 	bool m_dry;
 	u32 m_label;
@@ -344,9 +346,12 @@ void roland_xv_device::dsp_recompiler_impl::run_row()
 	roland_xv_device &d = m_device;
 	const dsp_row &row = d.m_rows[m_near->row];
 	const bool commit = d.condition(row.condition);
-	if (row.predicate == dev::PREDICATE_HOST && dev::host_argument(row.w1) && (commit || !row.condition))
+	const bool predicate = commit || !row.condition;
+	if (row.predicate == dev::PREDICATE_HOST && dev::host_argument(row.w1) && predicate)
 		d.host_fired(m_near->row);
-	d.execute(row, commit, commit || !row.condition);
+	d.execute(row, commit, predicate);
+	if (predicate && d.cancels(row))
+		d.m_dsp->cancel = 1;
 	d.m_dsp->steps++;
 }
 
@@ -491,7 +496,7 @@ void roland_xv_device::dsp_recompiler_impl::touched(int n)
 u64 roland_xv_device::dsp_recompiler_impl::signature(int page) const
 {
 	u64 hash = 0xcbf2'9ce4'8422'2325ULL;
-	for (int n = page * PAGE; n <= page * PAGE + PAGE && n < ROWS; n++)
+	for (int n = std::max(page * PAGE - 1, 0); n <= page * PAGE + PAGE && n < ROWS; n++)
 	{
 		const u64 key = m_code[n] | (u64(n <= m_rows_end) << 46) | (u64(m_entry[n]) << 47);
 		for (int byte = 0; byte < 8; byte++)
@@ -817,7 +822,7 @@ void roland_xv_device::dsp_recompiler_impl::emit_any_row(sink &b, context &c, in
 		c.narrow[0] = c.narrow[0] && taken.narrow[0];
 		c.narrow[1] = c.narrow[1] && taken.narrow[1];
 	}
-	else if (r.gated || (r.second && r.predicate >= dev::PREDICATE_PARAMETER))
+	else if (r.gated || (r.second && m_device.parameter_alternative(r)))
 		emit_row(b, c, n, mode, DYNAMIC, DYNAMIC);
 	else
 		emit_row(b, c, n, mode, 1, 1);
@@ -861,9 +866,12 @@ void roland_xv_device::dsp_recompiler_impl::emit_row(sink &b, context &c, int n,
 	const dsp_row &r = d.m_rows[n];
 	const int field = predicate == 0 ? 1 : 0;
 	const dsp_fields &f = r.fields[field];
+	m_guard_stores = after_cancel(n);
 
 	if (r.inert)
 	{
+		if (m_guard_stores)
+			UML_MOV(b, mem(&s.cancel), 0);
 		emit_merge(b, c);
 		c.last_hold = HOLD_SET;
 		return;
@@ -881,11 +889,11 @@ void roland_xv_device::dsp_recompiler_impl::emit_row(sink &b, context &c, int n,
 		emit_access(b, c, r.mode, r.address, mode, consumed, deferred);
 	if (r.second)
 	{
-		if (predicate == 1 || r.predicate < dev::PREDICATE_PARAMETER)
+		if (predicate == 1 || !d.parameter_alternative(r))
 			emit_access(b, c, r.mode2, r.address2, mode, consumed, deferred);
 		else if (predicate == 0)
 			emit_alternative(b, c, r, mode, consumed, deferred);
-		else if (r.mode2 < dev::MEM_READ_R && r.predicate == dev::PREDICATE_PARAMETER_STORE)
+		else if (r.mode2 < dev::MEM_READ_R && d.parameter_store(r))
 			emit_access(b, c, r.mode2, r.address2, mode, consumed, deferred);
 		else
 		{
@@ -1142,6 +1150,11 @@ void roland_xv_device::dsp_recompiler_impl::emit_row(sink &b, context &c, int n,
 		if (BIT(deferred, latch))
 			UML_MOV(b, mem(&s.latch[latch]), mem(&m_near->scratch[latch]));
 	}
+	if (m_guard_stores)
+	{
+		UML_MOV(b, mem(&s.cancel), 0);
+		m_guard_stores = false;
+	}
 
 	emit_merge(b, c);
 	if (r.hold)
@@ -1167,6 +1180,14 @@ void roland_xv_device::dsp_recompiler_impl::emit_access(sink &b, const context &
 {
 	roland_xv_device &d = m_device;
 	dsp_state &s = *d.m_dsp;
+	const bool guarded = m_guard_stores && mode >= dev::MEM_STORE_P && mode <= dev::MEM_STORE_B;
+	code_label guard_skip(0);
+	if (guarded)
+	{
+		guard_skip = m_label++;
+		UML_TEST(b, mem(&s.cancel), 1);
+		UML_JMPc(b, COND_NZ, guard_skip);
+	}
 	switch (mode)
 	{
 	case dev::MEM_NONE:
@@ -1219,13 +1240,15 @@ void roland_xv_device::dsp_recompiler_impl::emit_access(sink &b, const context &
 		break;
 	}
 	}
+	if (guarded)
+		UML_LABEL(b, guard_skip);
 }
 
 void roland_xv_device::dsp_recompiler_impl::emit_alternative(sink &b, const context &c, const dsp_row &r, int bus_mode, u8 consumed, u8 &deferred)
 {
 	if (r.mode2 >= dev::MEM_READ_R)
 		emit_access(b, c, r.mode2, dev::IBUS_BANK + r.argument, bus_mode, consumed, deferred);
-	else if (r.predicate == dev::PREDICATE_PARAMETER_STORE)
+	else if (m_device.parameter_store(r))
 		emit_access(b, c, r.mode2, r.address2, bus_mode, consumed, deferred);
 }
 
