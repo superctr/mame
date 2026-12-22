@@ -659,7 +659,7 @@ void roland_xv_device::word_taken(int word, u16 data)
 		LOGMASKED(LOG_SPACE, "%s: read %04x = %08x\n", machine().describe_context(), m_address, space_r(m_address));
 		if (in_pram(m_address))
 			pram_step(false);
-		else if (word == DATA_LOW || sixteen_bit(m_address))
+		else if ((word == DATA_LOW || sixteen_bit(m_address)) && !(m_address >= IBUS_BANK && m_address < IBUS_BANK_END))
 			m_address++;
 		break;
 
