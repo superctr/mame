@@ -2158,26 +2158,27 @@ void roland_xv_device::interpret(int pc, int pending)
 
 bool roland_xv_device::condition(int code) const
 {
-	const s32 f = m_dsp->flag;
+	const s32 f = m_dsp->flag ^ (zero_tagged(m_dsp->flag) ? FLAG_ZERO : 0);
+	const bool zero = f == 0 || zero_tagged(m_dsp->flag);
 	const bool carry = m_dsp->flag_carry;
 	switch (code)
 	{
 	case 0x0: return false;
 	case 0x1: return true;
-	case 0x2: return f == 0;
-	case 0x3: return f != 0;
+	case 0x2: return zero;
+	case 0x3: return !zero;
 	case 0x4: return carry;
 	case 0x5: return !carry;
 	case 0x6: return f >= 0x800'0000 || f < -0x800'0000;
 	case 0x7: return f < 0x800'0000 && f >= -0x800'0000;
 	case 0x8: return f >= 0;
 	case 0x9: return f < 0;
-	case 0xa: return f > 0;
-	case 0xb: return f <= 0;
-	case 0xc: return carry || f == 0;
-	case 0xd: return !carry && f != 0;
-	case 0xe: return carry && f != 0;
-	default: return !carry || f == 0;
+	case 0xa: return !zero && f > 0;
+	case 0xb: return zero || f <= 0;
+	case 0xc: return carry || zero;
+	case 0xd: return !carry && !zero;
+	case 0xe: return carry && !zero;
+	default: return !carry || zero;
 	}
 }
 
@@ -2279,16 +2280,17 @@ void roland_xv_device::execute(const dsp_row &row, bool commit, bool predicate)
 		return;
 	}
 
+	const s64 whole = m_wx_lineage && row.special && row.predicate != PREDICATE_SHIFT && (row.argument & 7) == SPECIAL_COPY ? ~s64(15) : ~s64(0);
 	s64 left = 0;
 	switch (f.left)
 	{
 	case LEFT_R: left = s64(r) * 16; break;
 	case LEFT_S: left = s64(sl) * 16; break;
 	case LEFT_M: left = s64(m) * 16; break;
-	case LEFT_A: left = clamp28(aq); break;
-	case LEFT_B: left = clamp28(bq); break;
-	case LEFT_MAG_A: left = std::abs(clamp28(aq)); break;
-	case LEFT_MAG_B: left = std::abs(clamp28(bq)); break;
+	case LEFT_A: left = clamp28(aq) & whole; break;
+	case LEFT_B: left = clamp28(bq) & whole; break;
+	case LEFT_MAG_A: left = std::abs(clamp28(aq) & whole); break;
+	case LEFT_MAG_B: left = std::abs(clamp28(bq) & whole); break;
 	}
 	s64 right = 0;
 	switch (f.right)
@@ -2303,6 +2305,7 @@ void roland_xv_device::execute(const dsp_row &row, bool commit, bool predicate)
 	s64 result;
 	bool carry = false;
 	bool overflow = false;
+	bool shifted_zero = false;
 	const auto add = [&]()
 	{
 		result = (f.negate_left ? -left : left) + (f.negate_right ? -right : right);
@@ -2325,6 +2328,7 @@ void roland_xv_device::execute(const dsp_row &row, bool commit, bool predicate)
 			const u32 count = (row.argument & 0xf) ? (row.argument & 0xf) : u32((f.negate_right ? ~right : right) >> 4) & 0xf;
 			result = special * (s64(1) << count);
 			overflow = result != clamp28(result);
+			shifted_zero = m_wx_lineage && !(result & 0xfff'ffff);
 			carry = ((u64(special) & 0xfff'ffff) << count) > 0xfff'ffff;
 			result = row.wrap ? util::sext(result, 28) : clamp28(result);
 		}
@@ -2372,7 +2376,7 @@ void roland_xv_device::execute(const dsp_row &row, bool commit, bool predicate)
 		}
 	}
 	result = util::sext(result, 29);
-	const s32 raw = s32(overflow ? util::sext(result ^ (s64(1) << 28), 29) : result);
+	const s32 raw = s32(overflow ? util::sext(result ^ (s64(1) << 28), 29) ^ (shifted_zero ? FLAG_ZERO : 0) : result);
 	if (f.clamp && !row.wrap)
 		result = clamp28(result);
 	if (commit || !row.gated)

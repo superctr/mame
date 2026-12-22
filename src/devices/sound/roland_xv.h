@@ -362,6 +362,8 @@ protected:
 	bool parameter_alternative(const dsp_row &r) const { return r.kind == ROW_PREDICATED && (m_wx_lineage ? r.predicate <= PREDICATE_SHIFT : r.predicate >= PREDICATE_PARAMETER); }
 	bool parameter_store(const dsp_row &r) const { return !m_wx_lineage && r.predicate == PREDICATE_PARAMETER_STORE; }
 	void wx_lineage() { m_wx_lineage = true; }
+	static constexpr s32 FLAG_ZERO = 1 << 30;
+	static bool zero_tagged(s32 flag) { return BIT(flag, 30) != BIT(flag, 29); }
 	void fill_constants();
 	u32 *m_host_fired;
 	u32 m_host_waiting[HOST_WORDS];

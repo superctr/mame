@@ -1333,7 +1333,7 @@ condition_t roland_xv_device::dsp_recompiler_impl::emit_condition(sink &b, const
 {
 	dsp_state &s = *m_device.m_dsp;
 	const chain_value &v = c.flag;
-	const uml::parameter value = v.kind == chain_value::ROW ? mem(&m_near->raw[v.row]) : v.kind == chain_value::IN_LAST ? mem(&s.last) : mem(&s.flag);
+	uml::parameter value = v.kind == chain_value::ROW ? mem(&m_near->raw[v.row]) : v.kind == chain_value::IN_LAST ? mem(&s.last) : mem(&s.flag);
 	const bool wants_value = code != 4 && code != 5;
 	const bool wants_carry = code == 4 || code == 5 || code >= 0xc;
 	if (wants_value)
@@ -1345,6 +1345,21 @@ condition_t roland_xv_device::dsp_recompiler_impl::emit_condition(sink &b, const
 			UML_MOV(b, REG_X, mem(&m_near->carry[v.row]));
 		else
 			UML_LOAD(b, REG_X, v.kind == chain_value::IN_LAST ? &s.last_carry : &s.flag_carry, 0, SIZE_BYTE, SCALE_x1);
+	}
+	if (m_device.m_wx_lineage && wants_value && v.kind != chain_value::ROW)
+	{
+		UML_MOV(b, REG_Y, value);
+		UML_SHL(b, REG_T, REG_Y, 1);
+		UML_XOR(b, REG_T, REG_T, REG_Y);
+		UML_AND(b, REG_T, REG_T, dev::FLAG_ZERO);
+		UML_XOR(b, REG_Y, REG_Y, REG_T);
+		if (code < 6 || code > 9)
+		{
+			UML_SHR(b, REG_T, REG_T, 30);
+			UML_SUB(b, REG_T, REG_T, 1);
+			UML_AND(b, REG_Y, REG_Y, REG_T);
+		}
+		value = REG_Y;
 	}
 	switch (code)
 	{
