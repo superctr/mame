@@ -111,7 +111,7 @@ public:
 
 	enum mode_bits : u16 { MODE_CLEAR = 0x0040, MODE_READ_STEP = 0x2000, MODE_WRITE_STEP = 0x4000, MODE_STEP_DOWN = 0x8000 };
 
-	enum loop_mode { LOOP_NONE = 0, LOOP_FORWARD = 1, LOOP_ALTERNATE = 2 };
+	enum loop_mode { LOOP_NONE = 0, LOOP_FORWARD = 1, LOOP_ALTERNATE = 2, LOOP_FORWARD_WX = 3 };
 
 	enum end_condition { END_NEVER = 0, END_INSIDE_LOOP = 2, END_AT_END = 3 };
 
@@ -362,6 +362,7 @@ protected:
 	bool parameter_alternative(const dsp_row &r) const { return r.kind == ROW_PREDICATED && (m_wx_lineage ? r.predicate <= PREDICATE_SHIFT : r.predicate >= PREDICATE_PARAMETER); }
 	bool parameter_store(const dsp_row &r) const { return !m_wx_lineage && r.predicate == PREDICATE_PARAMETER_STORE; }
 	void wx_lineage() { m_wx_lineage = true; }
+	int loop_mode(u16 control) const { const int mode = (control >> 10) & 3; return mode == LOOP_FORWARD_WX && m_wx_lineage ? LOOP_FORWARD : mode; }
 	static constexpr s32 FLAG_ZERO = 1 << 30;
 	static bool zero_tagged(s32 flag) { return BIT(flag, 30) != BIT(flag, 29); }
 	void fill_constants();

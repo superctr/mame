@@ -1344,7 +1344,7 @@ roland_xv_device::address_step roland_xv_device::advance(int n, address_step s) 
 	const u32 loop = object_long(n, LOOP_START) & INDEX_MASK;
 	const u32 end = object_long(n, END) & INDEX_MASK;
 	const u32 index = s.address & INDEX_MASK;
-	const int mode = (object_word(n, VOICE_CONTROL) >> 10) & 3;
+	const int mode = loop_mode(object_word(n, VOICE_CONTROL));
 
 	if (!s.backward)
 	{
