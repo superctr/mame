@@ -6,12 +6,12 @@
 
     The sample RAM's controller: the CPU reaches the SDRAM through it a
     512-byte block at a time.  The MC-909 and the Fantom-S carry it beside
-    the XV; the WX of the Fantom-X has the same block behind its CS32 pin.
+    the XV; the WX of the Fantom-X contains it, behind its CS32 pin.
 
 ***************************************************************************/
 
-#ifndef MAME_ROLAND_TC200E1005_H
-#define MAME_ROLAND_TC200E1005_H
+#ifndef MAME_MACHINE_TC200E1005_H
+#define MAME_MACHINE_TC200E1005_H
 
 #pragma once
 
@@ -80,4 +80,4 @@ private:
 
 DECLARE_DEVICE_TYPE(TC200E1005, tc200e1005_device)
 
-#endif // MAME_ROLAND_TC200E1005_H
+#endif // MAME_MACHINE_TC200E1005_H

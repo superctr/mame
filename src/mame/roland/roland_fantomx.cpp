@@ -64,8 +64,6 @@
 
 #include "emu.h"
 
-#include "tc200e1005.h"
-
 #include "bus/midi/midi.h"
 #include "cpu/sh/sh3comn.h"
 #include "cpu/sh/sh4.h"
@@ -73,6 +71,7 @@
 #include "machine/m66291.h"
 #include "machine/nandflash.h"
 #include "machine/ram.h"
+#include "machine/tc200e1005.h"
 #include "sound/roland_xv.h"
 #include "video/st7565.h"
 

@@ -3931,6 +3931,18 @@ end
 
 ---------------------------------------------------
 --
+--@src/devices/machine/tc200e1005.h,MACHINES["TC200E1005"] = true
+---------------------------------------------------
+
+if MACHINES["TC200E1005"] then
+	files {
+		MAME_DIR .. "src/devices/machine/tc200e1005.cpp",
+		MAME_DIR .. "src/devices/machine/tc200e1005.h",
+	}
+end
+
+---------------------------------------------------
+--
 --@src/devices/machine/tdc1008.h,MACHINES["TDC1008"] = true
 ---------------------------------------------------
 
