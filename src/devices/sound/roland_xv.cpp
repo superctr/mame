@@ -1384,7 +1384,7 @@ void roland_xv_device::cross(int n, u32 address)
 	const int condition = (object_word(n, VOICE_CONTROL) >> 8) & 3;
 	if (v.region == REGION_LOOP)
 		v.scaled = true;
-	if (arrived && ((v.region == REGION_END && condition == END_AT_END) || (v.region == REGION_LOOP && condition == END_INSIDE_LOOP)))
+	if (arrived && v.region == REGION_END && (condition & END_AT_END))
 		raise_irq(IRQ_FINISHED, n);
 }
 
@@ -1514,7 +1514,7 @@ s32 roland_xv_device::source(int n, int gain)
 	if (v.end_cell >= 0 && (next >> 16) - consumer >= ((v.end_cell - consumer) & 31))
 		next = s64(v.end_cell) << 16;
 	set_long(n, PHASE, (u32(next) & PHASE_MASK) | (phase & PHASE_LAP));
-	if (ended && ((next >> 16) & 31) != v.end_cell && ((control >> 8) & 3) == END_AT_END)
+	if (ended && ((next >> 16) & 31) != v.end_cell && (((control >> 8) & 3) & END_AT_END))
 		raise_irq(IRQ_FINISHED, n);
 	return sample;
 }

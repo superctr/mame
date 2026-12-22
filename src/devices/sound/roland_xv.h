@@ -113,7 +113,7 @@ public:
 
 	enum loop_mode { LOOP_NONE = 0, LOOP_FORWARD = 1, LOOP_ALTERNATE = 2, LOOP_FORWARD_WX = 3 };
 
-	enum end_condition { END_NEVER = 0, END_INSIDE_LOOP = 2, END_AT_END = 3 };
+	enum end_condition { END_NEVER = 0, END_AT_END = 2 };
 
 	enum region { REGION_END = 1, REGION_LOOP = 0, REGION_BEFORE = 2 };
 
