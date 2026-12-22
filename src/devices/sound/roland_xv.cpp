@@ -2054,7 +2054,13 @@ void roland_xv_device::run_dsp(const s64 *mix, u64 claimed)
 	s.late_count = 0;
 	service_parameters();
 	if (m_wx_lineage)
+	{
 		m_high_cells[HIGH_CURSOR] = util::sext(s.cursor, 24);
+		u32 reversed = 0;
+		for (int bit = 0; bit < 23; bit++)
+			reversed |= BIT(s.cursor, 22 - bit) << bit;
+		m_high_cells[HIGH_REVERSED] = reversed;
+	}
 	s.cancel = 0;
 
 	if (m_recompiler)

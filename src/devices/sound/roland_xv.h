@@ -45,7 +45,7 @@ public:
 	static constexpr int IORAM_WORDS = 0x100;
 	static constexpr int HIGH_CELLS = 0x40;
 	static constexpr int HIGH_QUARTER = 0x15, HIGH_HALF = 0x16;
-	static constexpr int HIGH_POWERS = 24, HIGH_CURSOR = 0x18, HIGH_PI = 0x1c, HIGH_E = 0x1d, HIGH_ONES = 0x1f;
+	static constexpr int HIGH_POWERS = 24, HIGH_CURSOR = 0x18, HIGH_REVERSED = 0x19, HIGH_PI = 0x1c, HIGH_E = 0x1d, HIGH_ONES = 0x1f;
 	static constexpr s32 PI_CELL = 0x6487ed, E_CELL = 0x56fc2a;
 	static constexpr int SERIAL_OUTS = 5;
 	static constexpr int OUTPUTS = 2 * SERIAL_OUTS;
