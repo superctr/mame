@@ -41,6 +41,7 @@ public:
 	static constexpr int MAX_RECORDS = 256;
 	static constexpr int ERAM_CELLS = 1 << 19;
 	static constexpr int TAPS = 2 * 768;
+	static constexpr int SHARED_RETURN_LAG = 2;
 	static constexpr int IORAM_WORDS = 0x100;
 	static constexpr int HIGH_CELLS = 0x40;
 	static constexpr int HIGH_QUARTER = 0x15, HIGH_HALF = 0x16;
@@ -284,6 +285,7 @@ protected:
 		u16 slot;
 		u8 kind;
 		u16 cell;
+		u16 shared;
 		u32 offset;
 	};
 
@@ -452,6 +454,8 @@ protected:
 	void swap_work();
 	void run_transfers();
 	void return_w(u16 cell, s32 value, int order, bool later);
+	void share_returns();
+	s32 forwarded(const transfer &t, s32 value) const;
 	void interpret();
 	void interpret(int pc, int pending);
 	void execute(const dsp_row &row, bool commit, bool predicate);

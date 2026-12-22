@@ -1824,15 +1824,16 @@ void roland_xv_device::decode_transfers()
 			const u32 offset = (word >> 8) & 0x1f'ffff;
 			const u16 cell = m_stage_base + (word & 0xff);
 			if (BIT(word, 29))
-				m_transfers[m_transfer_count++] = transfer{ slot, XFER_WRITE, cell, offset };
+				m_transfers[m_transfer_count++] = transfer{ slot, XFER_WRITE, cell, 0, offset };
 			else
 			{
-				m_transfers[m_transfer_count++] = transfer{ slot, XFER_READ, u16(n), offset };
-				m_transfers[m_transfer_count++] = transfer{ u16(slot + 4), XFER_RETURN, cell, u32(n) };
+				m_transfers[m_transfer_count++] = transfer{ slot, XFER_READ, u16(n), 0, offset };
+				m_transfers[m_transfer_count++] = transfer{ u16(slot + 4), XFER_RETURN, cell, 0, u32(n) };
 			}
 			fetch = ready = slot + 2;
 		}
 		sort_transfers(m_transfers, m_transfer_count);
+		share_returns();
 		return;
 	}
 
@@ -1857,13 +1858,13 @@ void roland_xv_device::decode_transfers()
 			const u32 offset = word & ((1 << (bits - 1)) - 1);
 			if (BIT(word, bits - 1))
 			{
-				m_transfers[m_transfer_count++] = transfer{ slot, XFER_WRITE, write, offset };
+				m_transfers[m_transfer_count++] = transfer{ slot, XFER_WRITE, write, 0, offset };
 				write = IBUS_STAGING | ((write + 1) & 0x7f);
 			}
 			else
 			{
-				m_transfers[m_transfer_count++] = transfer{ slot, XFER_READ, u16(n), offset };
-				m_transfers[m_transfer_count++] = transfer{ u16(slot + 4), XFER_RETURN, read, u32(n) };
+				m_transfers[m_transfer_count++] = transfer{ slot, XFER_READ, u16(n), 0, offset };
+				m_transfers[m_transfer_count++] = transfer{ u16(slot + 4), XFER_RETURN, read, 0, u32(n) };
 				read = IBUS_STAGING | ((read + 1) & 0x7f);
 			}
 			fetch = slot + 2;
@@ -1874,6 +1875,38 @@ void roland_xv_device::decode_transfers()
 			fetch++;
 	}
 	sort_transfers(m_transfers, m_transfer_count);
+	share_returns();
+}
+
+void roland_xv_device::share_returns()
+{
+	const int lag = m_wx_lineage ? 0 : SHARED_RETURN_LAG;
+	for (int w = 0; w < m_transfer_count; w++)
+	{
+		transfer &t = m_transfers[w];
+		if (t.kind != XFER_WRITE)
+			continue;
+		for (int r = 0; r < m_transfer_count; r++)
+		{
+			const transfer &e = m_transfers[r];
+			if (e.kind == XFER_RETURN && e.cell == t.cell && e.slot + lag > t.slot)
+			{
+				t.shared = e.slot;
+				break;
+			}
+		}
+	}
+}
+
+s32 roland_xv_device::forwarded(const transfer &t, s32 value) const
+{
+	for (u32 n = 0; n < m_dsp->tap_count; n++)
+	{
+		const int component = t.cell - m_tap_cell[n];
+		if (component >= 0 && component < 3 && m_tap_slot[n] < t.slot && m_tap_slot[n] + 4 < t.shared)
+			value = component == 2 ? (m_tap_delay[n] & 15) * 0x8'0000 : m_tap_fetched[n][component];
+	}
+	return value;
 }
 
 void roland_xv_device::fill_constants()
@@ -1958,11 +1991,11 @@ void roland_xv_device::run_transfers()
 	{
 		const u16 slot = m_tap_slot[n];
 		const s32 whole = m_tap_delay[n] >> 4;
-		m_tap_events[taps++] = transfer{ slot, XFER_TAP_FIRST, u16(n), u32(whole - (slot + 2) / m_row_budget) };
-		m_tap_events[taps++] = transfer{ slot, XFER_TAP_SECOND, u16(n), u32(whole + 1 - (slot + 5) / m_row_budget) };
-		m_tap_events[taps++] = transfer{ u16(slot + 4), XFER_TAP_FRACTION, u16(n), 0 };
-		m_tap_events[taps++] = transfer{ u16(slot + 5), XFER_TAP_FIRST_RETURN, u16(n), 0 };
-		m_tap_events[taps++] = transfer{ u16(slot + 7), XFER_TAP_SECOND_RETURN, u16(n), 0 };
+		m_tap_events[taps++] = transfer{ slot, XFER_TAP_FIRST, u16(n), 0, u32(whole - (slot + 2) / m_row_budget) };
+		m_tap_events[taps++] = transfer{ slot, XFER_TAP_SECOND, u16(n), 0, u32(whole + 1 - (slot + 5) / m_row_budget) };
+		m_tap_events[taps++] = transfer{ u16(slot + 4), XFER_TAP_FRACTION, u16(n), 0, 0 };
+		m_tap_events[taps++] = transfer{ u16(slot + 5), XFER_TAP_FIRST_RETURN, u16(n), 0, 0 };
+		m_tap_events[taps++] = transfer{ u16(slot + 7), XFER_TAP_SECOND_RETURN, u16(n), 0, 0 };
 	}
 	sort_transfers(m_tap_events, taps);
 
@@ -1974,7 +2007,7 @@ void roland_xv_device::run_transfers()
 		switch (t.kind)
 		{
 		case XFER_WRITE:
-			m_eram_cells[eram_index(t.offset)] = cell_r(t.cell);
+			m_eram_cells[eram_index(t.offset)] = t.shared && s.tap_count ? forwarded(t, cell_r(t.cell)) : cell_r(t.cell);
 			break;
 		case XFER_READ:
 			m_fetched[t.cell] = m_eram_cells[eram_index(t.offset)];
