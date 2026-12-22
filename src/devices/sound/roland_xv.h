@@ -333,7 +333,6 @@ protected:
 	bool m_voice_from_mix;
 	bool m_static_linked;
 	bool m_cell_records;
-	bool m_second_taps;
 	bool m_far_jumps;
 	u64 m_high_stores;
 	int m_records;
