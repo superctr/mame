@@ -1320,9 +1320,8 @@ void roland_xv_device::cross(int n, u32 address)
 	}
 	const bool arrived = region != v.region;
 	v.region = region;
-	const u16 control = object_word(n, VOICE_CONTROL);
-	const int condition = (control >> 8) & 3;
-	if (v.region == (BIT(control, 6) ? REGION_LOOP : REGION_END))
+	const int condition = (object_word(n, VOICE_CONTROL) >> 8) & 3;
+	if (v.region == REGION_LOOP)
 		v.scaled = true;
 	if (arrived && ((v.region == REGION_END && condition == END_AT_END) || (v.region == REGION_LOOP && condition == END_INSIDE_LOOP)))
 		raise_irq(IRQ_FINISHED, n);
