@@ -108,6 +108,8 @@ roland_xv_device::roland_xv_device(const machine_config &mconfig, device_type ty
 	, m_inputs(0)
 	, m_eram_cells(nullptr)
 	, m_high_cells(nullptr)
+	, m_host_fired(nullptr)
+	, m_host_any(nullptr)
 	, m_static_link(nullptr)
 	, m_link(*this, finder_base::DUMMY_TAG)
 	, m_wave_config("wave", ENDIANNESS_LITTLE, 16, 28, -1)
@@ -170,6 +172,9 @@ void roland_xv_device::device_start()
 	m_tap_slot = static_cast<u16 *>(alloc_near(sizeof(u16) * TAPS, alignof(u16)));
 	m_late_cell = static_cast<u16 *>(alloc_near(sizeof(u16) * 2, alignof(u16)));
 	m_high_cells = static_cast<s32 *>(alloc_near(sizeof(s32) * HIGH_CELLS, alignof(s32)));
+	m_host_fired = static_cast<u32 *>(alloc_near(sizeof(u32) * (HOST_WORDS + 1), alignof(u32)));
+	m_host_any = m_host_fired + HOST_WORDS;
+	std::fill_n(m_host_fired, HOST_WORDS + 1, 0);
 	std::fill_n(m_high_cells, HIGH_CELLS, 0);
 	m_high_cells[HIGH_QUARTER] = 0x20'0000;
 	m_high_cells[HIGH_HALF] = 0x40'0000;
@@ -200,6 +205,8 @@ void roland_xv_device::device_start()
 	save_item(NAME(m_irq_pending));
 	save_item(NAME(m_irq_voice));
 	save_item(NAME(m_irq_waiting));
+	save_item(NAME(m_host_waiting));
+	save_item(NAME(m_host_row));
 	save_item(NAME(m_scan_select));
 	save_item(NAME(m_scan_read));
 	save_item(NAME(m_scan_write));
@@ -285,6 +292,9 @@ void roland_xv_device::device_reset()
 	m_irq_pending = 0;
 	std::fill(std::begin(m_irq_voice), std::end(m_irq_voice), 0);
 	std::fill(&m_irq_waiting[0][0], &m_irq_waiting[0][0] + 2 * IRQ_REASONS, 0);
+	std::fill_n(m_host_fired, HOST_WORDS + 1, 0);
+	std::fill(std::begin(m_host_waiting), std::end(m_host_waiting), 0);
+	m_host_row = 0;
 	m_int_state = false;
 	m_int_callback(0);
 	m_scan_select = -1;
@@ -614,6 +624,8 @@ u16 roland_xv_device::word_peek(int word)
 				+ std::popcount(m_regs[RUN_MASK + 2]) + std::popcount(m_regs[RUN_MASK + 3]));
 
 	default:
+		if (word == IRQ_VOICE + IRQ_HOST)
+			return m_host_row;
 		if (word >= IRQ_VOICE && word < IRQ_VOICE + IRQ_REASONS)
 			return m_irq_voice[word - IRQ_VOICE];
 		if (word == PITCH_RAMP + 2 || word == PITCH_RAMP + 3)
@@ -774,6 +786,8 @@ void roland_xv_device::word_w(int word, u16 data)
 				m_irq_pending |= 1 << reason;
 			}
 		}
+		if (BIT(data, IRQ_HOST))
+			present_host();
 		present_switch();
 		update_irq();
 		break;
@@ -1031,6 +1045,42 @@ void roland_xv_device::update_irq()
 		m_int_state = state;
 		m_int_callback(state ? 1 : 0);
 	}
+}
+
+// the next mode-5 row waiting, as reason 10 with the row in word 0x1a
+void roland_xv_device::present_host()
+{
+	if (BIT(m_irq_pending, IRQ_HOST))
+		return;
+	for (int w = 0; w < HOST_WORDS; w++)
+		if (m_host_waiting[w])
+		{
+			const int b = std::countr_zero(m_host_waiting[w]);
+			m_host_waiting[w] &= ~(u32(1) << b);
+			m_host_row = 32 * w + b;
+			m_irq_pending |= 1 << IRQ_HOST;
+			return;
+		}
+}
+
+// a mode-5 row whose condition held, for interrupt reason 10 when the sample ends
+void roland_xv_device::host_fired(int row)
+{
+	m_host_fired[row >> 5] |= u32(1) << (row & 31);
+	*m_host_any = 1;
+}
+
+// the mode-5 rows that fired in the sample, in row order, waiting their turn on reason 10
+void roland_xv_device::host_events()
+{
+	for (int w = 0; w < HOST_WORDS; w++)
+	{
+		m_host_waiting[w] |= m_host_fired[w];
+		m_host_fired[w] = 0;
+	}
+	*m_host_any = 0;
+	present_host();
+	update_irq();
 }
 
 void roland_xv_device::raise_irq(int reason, int voice)
@@ -1948,6 +1998,8 @@ void roland_xv_device::run_dsp(const s64 *mix, u64 claimed)
 		m_recompiler->run();
 	else
 		interpret();
+	if (*m_host_any)
+		host_events();
 	s.cursor--;
 	m_ramp_phase++;
 }
@@ -1981,6 +2033,8 @@ void roland_xv_device::interpret(int pc, int pending)
 		case ROW_PREDICATED:
 			commit = condition(row.condition);
 			predicate = commit || !row.condition;
+			if (row.predicate == PREDICATE_HOST && commit)
+				host_fired(pc);
 			break;
 		case ROW_BRANCH:
 			taken = !row.condition || condition(row.condition);
@@ -2517,7 +2571,7 @@ u16 roland_wx_device::front_r(int word)
 		{
 			if (!machine().side_effects_disabled())
 				m_presented[reason] = c;
-			return core_r(c, word) + c * roland_xv_device::OBJECTS;
+			return core_r(c, word) + (reason == roland_xv_device::IRQ_HOST ? c << 10 : c * roland_xv_device::OBJECTS);
 		}
 	}
 	return core_r(0, word);

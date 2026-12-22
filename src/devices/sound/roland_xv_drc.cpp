@@ -344,6 +344,8 @@ void roland_xv_device::dsp_recompiler_impl::run_row()
 	roland_xv_device &d = m_device;
 	const dsp_row &row = d.m_rows[m_near->row];
 	const bool commit = d.condition(row.condition);
+	if (row.predicate == dev::PREDICATE_HOST && commit)
+		d.host_fired(m_near->row);
 	d.execute(row, commit, commit || !row.condition);
 	d.m_dsp->steps++;
 }
@@ -358,6 +360,7 @@ void roland_xv_device::dsp_recompiler_impl::verify()
 	const std::vector<s32> work_before(d.m_work, d.m_work + WORK);
 	const std::vector<u16> late_before(d.m_late_cell, d.m_late_cell + 2);
 	const std::vector<s32> high_before(d.m_high_cells, d.m_high_cells + dev::HIGH_CELLS);
+	const std::vector<u32> host_before(d.m_host_fired, d.m_host_fired + dev::HOST_WORDS);
 
 	d.interpret();
 	const dsp_state expected = s;
@@ -368,12 +371,14 @@ void roland_xv_device::dsp_recompiler_impl::verify()
 	const std::vector<u16> tap_slot_expected(d.m_tap_slot, d.m_tap_slot + dev::TAPS);
 	const std::vector<u16> late_expected(d.m_late_cell, d.m_late_cell + 2);
 	const std::vector<s32> high_expected(d.m_high_cells, d.m_high_cells + dev::HIGH_CELLS);
+	const std::vector<u32> host_expected(d.m_host_fired, d.m_host_fired + dev::HOST_WORDS);
 
 	s = before;
 	std::copy(iram_before.begin(), iram_before.end(), d.m_iram);
 	std::copy(work_before.begin(), work_before.end(), d.m_work);
 	std::copy(late_before.begin(), late_before.end(), d.m_late_cell);
 	std::copy(high_before.begin(), high_before.end(), d.m_high_cells);
+	std::copy(host_before.begin(), host_before.end(), d.m_host_fired);
 	execute();
 
 	auto fail = [&] (const char *what, int index, s64 got, s64 want)
@@ -396,6 +401,11 @@ void roland_xv_device::dsp_recompiler_impl::verify()
 	{
 		if (d.m_high_cells[n] != high_expected[n])
 			fail("high cell", n, d.m_high_cells[n], high_expected[n]);
+	}
+	for (int n = 0; n < int(host_expected.size()); n++)
+	{
+		if (d.m_host_fired[n] != host_expected[n])
+			fail("mode-5 row word", n, d.m_host_fired[n], host_expected[n]);
 	}
 	if (s.acc[0] != expected.acc[0])
 		fail("A", 0, s.acc[0], expected.acc[0]);
@@ -773,7 +783,7 @@ int roland_xv_device::dsp_recompiler_impl::emit_branch(sink &b, context &c, int 
 void roland_xv_device::dsp_recompiler_impl::emit_any_row(sink &b, context &c, int n, int mode)
 {
 	const dsp_row &r = m_device.m_rows[n];
-	if (r.kind == dev::ROW_PREDICATED && r.special)
+	if (r.kind == dev::ROW_PREDICATED && (r.special || r.predicate == dev::PREDICATE_HOST))
 	{
 		emit_charge(b);
 		emit_materialize(b, c);

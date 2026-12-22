@@ -77,7 +77,7 @@ public:
 	enum irq_reason
 	{
 		IRQ_FINISHED = 0, IRQ_PITCH_LANDED = 1, IRQ_CUTOFF_LANDED = 2, IRQ_RESONANCE_LANDED = 3,
-		IRQ_AMPLITUDE_LANDED = 4, IRQ_PARAMETER_LANDED = 5, IRQ_SEND_A_LANDED = 6, IRQ_SEND_B_LANDED = 7, IRQ_VOICE_MARKER = 8, IRQ_SWITCH = 14
+		IRQ_AMPLITUDE_LANDED = 4, IRQ_PARAMETER_LANDED = 5, IRQ_SEND_A_LANDED = 6, IRQ_SEND_B_LANDED = 7, IRQ_VOICE_MARKER = 8, IRQ_HOST = 10, IRQ_SWITCH = 14
 	};
 
 	enum ramp_control : u16
@@ -344,6 +344,13 @@ protected:
 	int m_inputs;
 	s32 *m_eram_cells;
 	s32 *m_high_cells;
+	// the mode-5 rows whose condition held in the sample, a bit a row, and those waiting for reason 10; the row
+	// presented, which word 0x1a reads
+	static constexpr int HOST_WORDS = MAX_ROWS / 32;
+	u32 *m_host_fired;
+	u32 m_host_waiting[HOST_WORDS];
+	u32 *m_host_any;
+	u16 m_host_row;
 	s32 *m_static_link;
 
 	optional_device<roland_xv_device> m_link;
@@ -370,6 +377,9 @@ protected:
 	void transfer_write();
 	void update_irq();
 	void raise_irq(int reason, int voice);
+	void host_fired(int row);
+	void host_events();
+	void present_host();
 	TIMER_CALLBACK_MEMBER(stream_tick);
 	void present_switch();
 	void run_mask_w(int word, u16 data);
