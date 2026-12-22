@@ -47,14 +47,18 @@
     18 LEDs in three latches (bit set = lit), the VALUE dial a quadrature
     pair on SCPDR bits 1 and 3.  The LEDs are outputs led_<name>.
 
-    WX wave space (16-bit cells): 0000000-0ffffff WROM-A (IC28, IC33),
-    3000000-3ffffff WROM-B (IC103, IC104), f800000-fffffff the sample RAM;
-    the program probes the SRX slots at 4000000, 7000000, 8000000, b000000,
-    c000000 and f000000.
+    WX wave space (16-bit cells, 30 bits): 0000000-0ffffff WROM-A (IC28,
+    IC33), 3000000-3ffffff WROM-B (IC103, IC104); the program probes the SRX
+    slots at 4000000, 7000000, 8000000, b000000, c000000 and f000000.
+    Bit 29 selects the sample RAM, a cell for every 16 bits of the BA's byte
+    addresses 40000000-7fffffff: the SDRAM at 2f800000, a DIMM at 30000000
+    (64-512 MB) or 20000000 (1 GB, the SDRAM then unused).
+
+    Sample memory, the RAM option: 16M (no DIMM), 80M, 144M, 272M, 528M,
+    1G.  The DIMM's SPD answers on PE6 (SCL) and PH4 (SDA).
 
     TODO:
-    - the LCD controller's part number, the SRX slots and the DIMM, the
-      cards, the sample RAM's size classes beyond 16 MB
+    - the LCD controller's part number, the SRX slots, the cards
 
 ****************************************************************************/
 
@@ -65,8 +69,10 @@
 #include "bus/midi/midi.h"
 #include "cpu/sh/sh3comn.h"
 #include "cpu/sh/sh4.h"
+#include "machine/i2chle.h"
 #include "machine/m66291.h"
 #include "machine/nandflash.h"
+#include "machine/ram.h"
 #include "sound/roland_xv.h"
 #include "video/st7565.h"
 
@@ -80,12 +86,88 @@
 #define LOG_USB     (1U << 5)
 #define LOG_LCD     (1U << 6)
 #define LOG_PANEL   (1U << 7)
+#define LOG_SPD     (1U << 8)
 
 #define VERBOSE (0)
 #include "logmacro.h"
 
 
 namespace {
+
+// the DIMM's serial presence detect: an SDR SDRAM module of four banks, PC133 CL3
+class fantomx_spd_device : public device_t, public i2c_hle_interface
+{
+public:
+	fantomx_spd_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock = 0);
+
+	void set_module(u32 megabytes);
+
+protected:
+	virtual void device_start() override ATTR_COLD;
+	virtual u8 read_data(u16 offset) override { return m_data[offset & 0xff]; }
+	virtual bool is_present() const override { return m_megabytes != 0; }
+	virtual const char *get_tag() override { return tag(); }
+
+private:
+	u8 m_data[256];
+	u32 m_megabytes;
+};
+
+} // anonymous namespace
+
+DEFINE_DEVICE_TYPE_PRIVATE(FANTOMX_SPD, fantomx_spd_device, fantomx_spd_device, "fantomx_spd", "Roland Fantom-X DIMM presence detect")
+
+namespace {
+
+fantomx_spd_device::fantomx_spd_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
+	: device_t(mconfig, FANTOMX_SPD, tag, owner, clock)
+	, i2c_hle_interface(mconfig, *this, 0x50)
+	, m_megabytes(0)
+{
+	std::fill(std::begin(m_data), std::end(m_data), 0);
+}
+
+void fantomx_spd_device::device_start()
+{
+	save_item(NAME(m_data));
+	save_item(NAME(m_megabytes));
+}
+
+void fantomx_spd_device::set_module(u32 megabytes)
+{
+	static const u8 s_base[36] = {
+		0x80, 0x08, 0x04, 0x0c, 0x09, 0x01, 0x40, 0x00, 0x01, 0x75, 0x54, 0x00, 0x80, 0x08, 0x00, 0x01,
+		0x8f, 0x04, 0x06, 0x01, 0x01, 0x00, 0x0e, 0xa0, 0x60, 0x00, 0x00, 0x14, 0x0f, 0x14, 0x2d, 0x10,
+		0x15, 0x08, 0x15, 0x08 };
+	// rows, columns, ranks, rank density
+	static const struct { u32 megabytes; u8 rows, columns, ranks, density; } s_modules[] = {
+		{   64, 12,  9, 1, 0x10 },
+		{  128, 12, 10, 1, 0x20 },
+		{  256, 13, 10, 1, 0x40 },
+		{  512, 13, 10, 2, 0x40 },
+		{ 1024, 13, 11, 2, 0x80 } };
+
+	m_megabytes = 0;
+	std::fill(std::begin(m_data), std::end(m_data), 0);
+	for (const auto &m : s_modules)
+	{
+		if (m.megabytes != megabytes)
+			continue;
+		std::copy(std::begin(s_base), std::end(s_base), std::begin(m_data));
+		m_data[3] = m.rows;
+		m_data[4] = m.columns;
+		m_data[5] = m.ranks;
+		m_data[31] = m.density;
+		m_data[62] = 0x12;
+		u8 sum = 0;
+		for (int i = 0; i < 63; i++)
+			sum += m_data[i];
+		m_data[63] = sum;
+		m_data[126] = 0x64;
+		m_data[127] = 0xaf;
+		m_megabytes = megabytes;
+	}
+}
 
 struct led_t
 {
@@ -126,6 +208,8 @@ public:
 		, m_wx(*this, "wx")
 		, m_ba(*this, "ba")
 		, m_usb(*this, "usb")
+		, m_spd(*this, "spd")
+		, m_ram(*this, RAM_TAG)
 		, m_lcdc(*this, "lcdc")
 		, m_panel(*this, "ROW%u", 0U)
 		, m_encoder(*this, "ENCODER")
@@ -177,6 +261,9 @@ private:
 	void led_w(offs_t offset, u8 data);
 	u64 portj_r();
 	u64 portsc_r();
+	void porte_w(offs_t offset, u64 data, u64 mem_mask);
+	u64 porth_r();
+	void porth_w(offs_t offset, u64 data, u64 mem_mask);
 	TIMER_CALLBACK_MEMBER(encoder_tick);
 
 	required_device<sh7709_device> m_maincpu;
@@ -184,6 +271,8 @@ private:
 	required_device<roland_wx_device> m_wx;
 	required_device<tc200e1005_device> m_ba;
 	required_device<m66291_device> m_usb;
+	required_device<fantomx_spd_device> m_spd;
+	required_device<ram_device> m_ram;
 	required_device<st7565_device> m_lcdc;
 	required_ioport_array<4> m_panel;
 	required_ioport m_encoder;
@@ -207,6 +296,8 @@ private:
 	output_finder<> m_led_tone_switch4;
 
 	u8 m_latch;
+	u8 m_spd_sda;
+	u8 m_cpu_sda;
 	u8 m_led[4];
 	output_finder<> *m_led_out[18];
 	u8 m_enc_phase;
@@ -238,6 +329,16 @@ void fantomx_state::machine_start()
 		&m_led_tone_switch4
 	};
 	std::copy(std::begin(outs), std::end(outs), std::begin(m_led_out));
+
+	// the RAM option is the sample memory in all: the SDRAM's 16 MB and a module, or a 1 GB module alone
+	const u32 total = m_ram->size();
+	const u32 module = total >= 0x4000'0000 ? total : total - 0x100'0000;
+	m_spd->set_module(module >> 20);
+	m_ba->set_module(m_ram->pointer<u32>(), module);
+	m_spd_sda = 1;
+	m_cpu_sda = 1;
+	save_item(NAME(m_spd_sda));
+	save_item(NAME(m_cpu_sda));
 	m_enc_timer = timer_alloc(FUNC(fantomx_state::encoder_tick), this);
 	m_enc_timer->adjust(attotime::from_msec(1), 0, attotime::from_msec(1));
 	save_item(NAME(m_enc_phase));
@@ -381,6 +482,25 @@ u64 fantomx_state::portsc_r()
 	return 0xf5 | (BIT(state, 0) << 1) | (BIT(state, 1) << 3);
 }
 
+void fantomx_state::porte_w(offs_t offset, u64 data, u64 mem_mask)
+{
+	const bool output = BIT(data, 16 + 2 * 6, 2) == 1;
+	m_spd->scl_write(output ? BIT(data, 6) : 1);
+}
+
+u64 fantomx_state::porth_r()
+{
+	return 0xef | ((m_spd_sda & m_cpu_sda) << 4);
+}
+
+void fantomx_state::porth_w(offs_t offset, u64 data, u64 mem_mask)
+{
+	const bool output = BIT(data, 16 + 2 * 4, 2) == 1;
+	m_cpu_sda = output ? BIT(data, 4) : 1;
+	LOGMASKED(LOG_SPD, "%s: sda %d\n", machine().describe_context(), m_cpu_sda);
+	m_spd->sda_write(m_cpu_sda);
+}
+
 u64 fantomx_state::portj_r()
 {
 	return 0xfe | (m_nand->is_busy() ? 0 : 1);
@@ -406,13 +526,15 @@ void fantomx_state::main_map(address_map &map)
 void fantomx_state::io_map(address_map &map)
 {
 	map(SH3_PORT_A, SH3_PORT_SC + 7).rw(FUNC(fantomx_state::port_r), FUNC(fantomx_state::port_w));
+	map(SH3_PORT_E, SH3_PORT_E + 7).w(FUNC(fantomx_state::porte_w));
+	map(SH3_PORT_H, SH3_PORT_H + 7).rw(FUNC(fantomx_state::porth_r), FUNC(fantomx_state::porth_w));
 	map(SH3_PORT_J, SH3_PORT_J + 7).r(FUNC(fantomx_state::portj_r));
 	map(SH3_PORT_SC, SH3_PORT_SC + 7).r(FUNC(fantomx_state::portsc_r));
 }
 
 u16 fantomx_state::sample_r(offs_t offset)
 {
-	const u32 cells = m_ba->sdram()[offset >> 1];
+	const u32 cells = m_ba->read_long(0x4000'0000 + 2 * offset);
 	return BIT(offset, 0) ? cells >> 16 : cells;
 }
 
@@ -421,7 +543,7 @@ void fantomx_state::wx_wave_map(address_map &map)
 	map.unmap_value_high();
 	map(0x0000000, 0x0ffffff).rom().region("wavea", 0);
 	map(0x3000000, 0x3ffffff).rom().region("waveb", 0);
-	map(0xf800000, 0xfffffff).r(FUNC(fantomx_state::sample_r));
+	map(0x2000'0000, 0x3fff'ffff).r(FUNC(fantomx_state::sample_r));
 }
 
 void fantomx_state::fantomxr(machine_config &config)
@@ -461,6 +583,14 @@ void fantomx_state::fantomxr(machine_config &config)
 	// the WX's own BA, behind its CS32 pin
 	TC200E1005(config, m_ba).set_sdram(0x5f00'0000, 0x100'0000);
 	m_ba->set_read_latency(1);
+	m_ba->set_module_window(0x4000'0000, 0x4000'0000);
+
+	// the sample memory in all
+	RAM(config, m_ram).set_default_size("16M").set_extra_options("80M,144M,272M,528M,1G");
+	m_ram->set_default_value(0);
+
+	FANTOMX_SPD(config, m_spd);
+	m_spd->sda_callback().set([this] (int state) { m_spd_sda = state; });
 	m_wx->set_addrmap(roland_wx_device::AS_WAVE, &fantomx_state::wx_wave_map);
 	m_wx->int_callback().set_inputline(m_maincpu, 0);
 	m_wx->dreq_callback().set(m_maincpu, FUNC(sh7709_device::dreq_w<0>));
