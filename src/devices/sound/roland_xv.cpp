@@ -1344,7 +1344,7 @@ roland_xv_device::address_step roland_xv_device::advance(int n, address_step s) 
 
 	if (!s.backward)
 	{
-		if (index < end)
+		if (index != end)
 			return { in_bank(s.address, index + 1), false, false };
 		switch (mode)
 		{
@@ -1483,6 +1483,7 @@ s32 roland_xv_device::source(int n, int gain)
 	}
 	s32 sample;
 	const u16 control = object_word(n, VOICE_CONTROL);
+	const bool ended = v.end_cell >= 0;
 	const int format = (control >> 12) & 3;
 	if (format == FORMAT_FULL)
 		sample = source_gain(0x7fff * 4, gain);
@@ -1506,6 +1507,8 @@ s32 roland_xv_device::source(int n, int gain)
 	if (v.end_cell >= 0 && (next >> 16) - consumer >= ((v.end_cell - consumer) & 31))
 		next = s64(v.end_cell) << 16;
 	set_long(n, PHASE, (u32(next) & PHASE_MASK) | (phase & PHASE_LAP));
+	if (ended && ((next >> 16) & 31) != v.end_cell && ((control >> 8) & 3) == END_AT_END)
+		raise_irq(IRQ_FINISHED, n);
 	return sample;
 }
 
