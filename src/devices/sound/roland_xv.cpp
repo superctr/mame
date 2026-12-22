@@ -2255,7 +2255,6 @@ void roland_xv_device::execute(const dsp_row &row, bool commit, bool predicate)
 namespace {
 
 constexpr int WX_STROBE_FIRST = 0x8;
-constexpr int WX_RECORD_PIN = 0;
 
 } // anonymous namespace
 
@@ -2277,6 +2276,7 @@ roland_wx_core_device::roland_wx_core_device(const machine_config &mconfig, cons
 	m_wide_records = true;
 	m_narrow_bank = false;
 	m_static_linked = true;
+	m_high_stores = u64(3) << (RECORD_CELL - IBUS_BANK_END);
 }
 
 void roland_wx_core_device::device_start()
@@ -2285,6 +2285,8 @@ void roland_wx_core_device::device_start()
 	std::fill_n(&m_pin_cell[0][0], PINS * 2, -1);
 	std::fill(std::begin(m_record_fill), std::end(m_record_fill), 0);
 	std::fill_n(&m_record_fifo[0][0], RECORD_BLOCKS * RECORD_WORDS, 0);
+	std::fill(std::begin(m_record_control), std::end(m_record_control), 0);
+	save_pointer(NAME(m_high_cells), HIGH_CELLS);
 	save_item(NAME(m_pin_cell));
 	save_item(NAME(m_record_fill));
 	save_item(NAME(m_record_fifo));
@@ -2292,6 +2294,7 @@ void roland_wx_core_device::device_start()
 	save_item(NAME(m_record_head));
 	save_item(NAME(m_record_blocks));
 	save_item(NAME(m_record_units));
+	save_item(NAME(m_record_control));
 }
 
 void roland_wx_core_device::frame()
@@ -2352,20 +2355,17 @@ void roland_wx_core_device::decode_pins()
 	}
 }
 
-// SD0's words, 32 frames to a block of left then right words, the sample in bits 31:8; the port asks for a
-// transfer each frame while a block holds words not yet read, and a full queue drops its oldest block
+// cells 3e0/3e1, 32 frames to a block of left then right words, the sample in bits 31:8; while enabled the
+// port asks for a transfer each frame a block holds words not yet read, and a full queue drops its oldest block
 void roland_wx_core_device::record()
 {
-	if (m_record_blocks > 1 || (m_record_blocks && m_record_units < RECORD_UNITS))
+	if ((m_record_control[0] & RECORD_ENABLE) && (m_record_blocks > 1 || (m_record_blocks && m_record_units < RECORD_UNITS)))
 	{
 		m_record_cb(1);
 		m_record_cb(0);
 	}
 	for (int c = 0; c < 2; c++)
-	{
-		const int cell = m_pin_cell[WX_RECORD_PIN][c];
-		m_record_fill[c * RECORD_FRAMES + m_record_count] = cell < 0 ? 0 : u32(m_bus[cell - IBUS_MIX]) << 8;
-	}
+		m_record_fill[c * RECORD_FRAMES + m_record_count] = u32(m_high_cells[RECORD_CELL - IBUS_BANK_END + c]) << 8;
 	if (++m_record_count < RECORD_FRAMES)
 		return;
 	m_record_count = 0;
@@ -2543,6 +2543,16 @@ void roland_wx_device::acknowledge(u16 reasons)
 u32 roland_wx_device::record_r(offs_t offset)
 {
 	return m_core[0]->record_word(offset, !machine().side_effects_disabled());
+}
+
+u32 roland_wx_device::record_control_r(offs_t offset)
+{
+	return m_core[0]->record_control_r(offset);
+}
+
+void roland_wx_device::record_control_w(offs_t offset, u32 data, u32 mem_mask)
+{
+	m_core[0]->record_control_w(offset, (m_core[0]->record_control_r(offset) & ~mem_mask) | (data & mem_mask));
 }
 
 u8 roland_wx_device::read(offs_t offset)

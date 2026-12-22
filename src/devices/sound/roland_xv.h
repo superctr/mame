@@ -521,6 +521,9 @@ public:
 	static constexpr int RECORD_WORDS = 2 * RECORD_FRAMES;
 	static constexpr int RECORD_UNITS = RECORD_WORDS / 4;
 	static constexpr int RECORD_BLOCKS = 4;
+	static constexpr int RECORD_CELL = 0x3e0;
+	static constexpr int RECORD_CONTROLS = 6;
+	static constexpr u32 RECORD_ENABLE = 1U << 29;
 
 	roland_wx_core_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
 
@@ -528,6 +531,8 @@ public:
 
 	void set_shared(s32 *eram, roland_wx_core_device *peer, bool front) { m_eram_cells = eram; m_peer = peer; m_front = front; }
 	u32 record_word(offs_t offset, bool side_effects);
+	u32 record_control_r(int reg) const { return m_record_control[reg]; }
+	void record_control_w(int reg, u32 data) { m_record_control[reg] = data; }
 
 protected:
 	virtual void device_start() override ATTR_COLD;
@@ -549,6 +554,7 @@ private:
 	int m_record_head;
 	int m_record_blocks;
 	int m_record_units;
+	u32 m_record_control[RECORD_CONTROLS];
 	devcb_write_line m_record_cb;
 };
 
@@ -570,6 +576,8 @@ public:
 	u8 read(offs_t offset);
 	void write(offs_t offset, u8 data);
 	u32 record_r(offs_t offset);
+	u32 record_control_r(offs_t offset);
+	void record_control_w(offs_t offset, u32 data, u32 mem_mask = ~0);
 
 protected:
 	virtual void device_add_mconfig(machine_config &config) override ATTR_COLD;
