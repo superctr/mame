@@ -100,6 +100,7 @@ roland_xv_device::roland_xv_device(const machine_config &mconfig, device_type ty
 	, m_recompile(true)
 	, m_voice_from_mix(false)
 	, m_static_linked(false)
+	, m_shared_link(false)
 	, m_cell_records(false)
 	, m_far_jumps(false)
 	, m_wx_lineage(false)
@@ -117,6 +118,8 @@ roland_xv_device::roland_xv_device(const machine_config &mconfig, device_type ty
 	, m_host_row(0)
 	, m_host_tag(0)
 	, m_static_link(nullptr)
+	, m_link_cells(nullptr)
+	, m_link_next(nullptr)
 	, m_link(*this, finder_base::DUMMY_TAG)
 	, m_wave_config("wave", ENDIANNESS_LITTLE, 16, 28, -1)
 	, m_int_callback(*this)
@@ -187,6 +190,14 @@ void roland_xv_device::device_start()
 		m_static_link = static_cast<s32 *>(alloc_near(sizeof(s32) * (IBUS_MIX - IBUS_STATIC) / 2, alignof(s32)));
 		std::fill_n(m_static_link, (IBUS_MIX - IBUS_STATIC) / 2, 0);
 		save_pointer(NAME(m_static_link), (IBUS_MIX - IBUS_STATIC) / 2);
+	}
+	if (m_wx_lineage && !m_static_linked)
+	{
+		m_link_cells = static_cast<u32 *>(alloc_near(sizeof(u32) * LINK_CELLS, alignof(u32)));
+		std::fill_n(m_link_cells, LINK_CELLS, 0);
+		if (!m_shared_link)
+			m_link_next = m_link_cells;
+		save_pointer(NAME(m_link_cells), LINK_CELLS);
 	}
 	m_bus = m_work;
 	m_bus_other = m_work + WORK_CELLS;
@@ -944,6 +955,8 @@ void roland_xv_device::pram_w(u16 data)
 
 u32 roland_xv_device::space_r(u16 address) const
 {
+	if (m_link_cells && address >= IBUS_STATIC && address < IBUS_MIX)
+		return m_link_cells[address - IBUS_STATIC] & 0xff'ffff;
 	if (address < IBUS_IRAM_END)
 		return m_iram[address] & 0xff'ffff;
 	if (address < IBUS_BANK)
@@ -970,7 +983,9 @@ u32 roland_xv_device::space_r(u16 address) const
 
 void roland_xv_device::space_w(u16 address, u32 data)
 {
-	if (address < IBUS_IRAM_END)
+	if (m_link_cells && address >= IBUS_STATIC && address < IBUS_MIX)
+		m_link_cells[address - IBUS_STATIC] = m_link_next[address - IBUS_STATIC] = data & 0xff'ffff;
+	else if (address < IBUS_IRAM_END)
 		m_iram[address] = data & 0xff'ffff;
 	else if (address < IBUS_BANK)
 		m_bus[address - IBUS_MIX] = util::sext(data, 24);
@@ -1936,6 +1951,8 @@ s32 roland_xv_device::cell_r(u16 address) const
 		return util::sext(m_iram[ring_index(address)], 24);
 	if (address < IBUS_MIX)
 	{
+		if (m_link_cells)
+			return util::sext(m_link_cells[link_index(address)], 24);
 		if (m_static_link && BIT(address, 0))
 			return m_static_link[(address - IBUS_STATIC) >> 1];
 		return util::sext(m_iram[address], 24);
@@ -1952,7 +1969,12 @@ void roland_xv_device::cell_w(u16 address, s32 value)
 	if (address < IBUS_STATIC)
 		m_iram[ring_index(address)] = u32(value);
 	else if (address < IBUS_MIX)
-		m_iram[address] = u32(value);
+	{
+		if (m_link_cells)
+			m_link_cells[link_index(address)] = m_link_next[link_index(address)] = u32(value);
+		else
+			m_iram[address] = u32(value);
+	}
 	else if (address < IBUS_BANK)
 		m_bus[address - IBUS_MIX] = value;
 	else if (address >= IBUS_BANK_END && BIT(m_high_stores, address - IBUS_BANK_END))
@@ -2424,7 +2446,7 @@ roland_wx_core_device::roland_wx_core_device(const machine_config &mconfig, cons
 	m_address_mask = WX_ADDRESS_MASK;
 	m_wave_config = address_space_config("wave", ENDIANNESS_LITTLE, 16, WX_ADDRESS_BITS, -1);
 	m_narrow_bank = false;
-	m_static_linked = true;
+	m_shared_link = true;
 	m_high_stores = u64(3) << (RECORD_CELL - IBUS_BANK_END);
 	wx_lineage();
 }
@@ -2457,20 +2479,8 @@ void roland_wx_core_device::frame()
 	voices(mix, claimed);
 	m_peer->run_dsp(mix, claimed);
 	run_dsp(mix, claimed);
-}
-
-void roland_wx_core_device::snapshot()
-{
-	for (int i = 0; i < STATIC_LINKS; i++)
-		m_peer->m_static_link[i] = util::sext(m_iram[IBUS_STATIC + 2 * i], 24);
-}
-
-void roland_wx_core_device::before_frames()
-{
-	if (!m_front)
-		return;
-	snapshot();
-	m_peer->snapshot();
+	std::copy_n(m_link_next, LINK_CELLS, m_link_cells);
+	std::copy_n(m_link_next, LINK_CELLS, m_peer->m_link_cells);
 }
 
 // the I/O table's strobes: each nibble 8-c of a 00xy word names pin SD0-SD4, the outputs from the
@@ -2632,9 +2642,12 @@ void roland_wx_device::device_start()
 	space(AS_WAVE).specific(m_wave);
 	m_eram = std::make_unique<s32[]>(1 << roland_wx_core_device::ERAM_BITS);
 	std::fill_n(m_eram.get(), 1 << roland_wx_core_device::ERAM_BITS, 0);
-	m_core[0]->set_shared(m_eram.get(), m_core[1], true);
-	m_core[1]->set_shared(m_eram.get(), m_core[0], false);
+	m_link_next = std::make_unique<u32[]>(roland_xv_device::LINK_CELLS);
+	std::fill_n(m_link_next.get(), roland_xv_device::LINK_CELLS, 0);
+	m_core[0]->set_shared(m_eram.get(), m_link_next.get(), m_core[1], true);
+	m_core[1]->set_shared(m_eram.get(), m_link_next.get(), m_core[0], false);
 	save_pointer(NAME(m_eram), 1 << roland_wx_core_device::ERAM_BITS);
+	save_pointer(NAME(m_link_next), roland_xv_device::LINK_CELLS);
 	save_item(NAME(m_int));
 	save_item(NAME(m_presented));
 	save_item(NAME(m_read_word));

@@ -36,6 +36,8 @@ public:
 	static constexpr int DSP_ROWS_MAPPED = 0x380;
 	static constexpr int DSP_ROW_BUDGET = 768;
 	static constexpr int RING_CELLS = 0x200;
+	static constexpr int LINK_RING = 0x40;
+	static constexpr int LINK_CELLS = 0x80;
 	static constexpr int WORK_CELLS = 0x100;
 	static constexpr int RECORDS = 192;
 	static constexpr int MAX_RECORDS = 256;
@@ -123,7 +125,7 @@ public:
 
 	enum ibus
 	{
-		IBUS_STATIC = 0x200, IBUS_IRAM_END = 0x280, IBUS_MIX = 0x280, IBUS_TRANSPORT = 0x2c0, IBUS_STAGING = 0x300,
+		IBUS_STATIC = 0x200, IBUS_LINK_STATIC = 0x240, IBUS_IRAM_END = 0x280, IBUS_MIX = 0x280, IBUS_TRANSPORT = 0x2c0, IBUS_STAGING = 0x300,
 		IBUS_BANK = 0x380, IBUS_BANK_END = 0x3c0, IBUS_SERIAL_CELLS = 0x40
 	};
 
@@ -341,6 +343,7 @@ protected:
 	bool m_recompile;
 	bool m_voice_from_mix;
 	bool m_static_linked;
+	bool m_shared_link;
 	bool m_cell_records;
 	bool m_far_jumps;
 	bool m_wx_lineage;
@@ -372,6 +375,8 @@ protected:
 	u16 m_host_row;
 	u16 m_host_tag; // bit 10 of word 0x1a: set on the WX's second core
 	s32 *m_static_link;
+	u32 *m_link_cells;
+	u32 *m_link_next;
 
 	optional_device<roland_xv_device> m_link;
 	std::unique_ptr<u32[]> m_space;
@@ -453,6 +458,7 @@ protected:
 	void decode_row(int n);
 	void decode_transfers();
 	u32 ring_index(u16 address) const { return (m_dsp->cursor + address) & (RING_CELLS - 1); }
+	u32 link_index(u16 address) const { return address < IBUS_LINK_STATIC ? (m_dsp->cursor + address) & (LINK_RING - 1) : address - IBUS_STATIC; }
 	u32 eram_index(s32 offset) const { return (m_dsp->cursor + offset) & m_eram_mask; }
 	void swap_work();
 	void run_transfers();
@@ -547,7 +553,6 @@ public:
 	static constexpr int ERAM_BITS = 21;
 	static constexpr int WX_ADDRESS_BITS = 30;
 	static constexpr u32 WX_ADDRESS_MASK = (u32(1) << WX_ADDRESS_BITS) - 1;
-	static constexpr int STATIC_LINKS = (IBUS_MIX - IBUS_STATIC) / 2;
 	static constexpr int DAC_PAIRS = 4;
 	static constexpr int PINS = 5;
 	static constexpr int INPUT_PIN = 4;
@@ -563,7 +568,7 @@ public:
 
 	auto record_callback() { return m_record_cb.bind(); }
 
-	void set_shared(s32 *eram, roland_wx_core_device *peer, bool front) { m_eram_cells = eram; m_peer = peer; m_front = front; m_host_tag = front ? 0 : 0x400; }
+	void set_shared(s32 *eram, u32 *link_next, roland_wx_core_device *peer, bool front) { m_eram_cells = eram; m_link_next = link_next; m_peer = peer; m_front = front; m_host_tag = front ? 0 : 0x400; }
 	u32 record_word(offs_t offset, bool side_effects);
 	u32 record_control_r(int reg) const { return m_record_control[reg]; }
 	void record_control_w(int reg, u32 data);
@@ -572,10 +577,8 @@ protected:
 	virtual void device_start() override ATTR_COLD;
 	virtual void frame() override;
 	virtual void serial_out() override;
-	virtual void before_frames() override;
 
 private:
-	void snapshot();
 	void decode_pins();
 	void record();
 
@@ -649,6 +652,7 @@ private:
 	devcb_write_line m_int_cb;
 	devcb_write_line m_dreq_cb;
 	std::unique_ptr<s32[]> m_eram;
+	std::unique_ptr<u32[]> m_link_next;
 	bool m_int[CORES];
 	s8 m_presented[roland_xv_device::IRQ_REASONS];
 	u16 m_read_word;

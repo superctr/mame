@@ -366,6 +366,9 @@ void roland_xv_device::dsp_recompiler_impl::verify()
 	const std::vector<u16> late_before(d.m_late_cell, d.m_late_cell + 2);
 	const std::vector<s32> high_before(d.m_high_cells, d.m_high_cells + dev::HIGH_CELLS);
 	const std::vector<u32> host_before(d.m_host_fired, d.m_host_fired + dev::HOST_WORDS);
+	const int links = d.m_link_cells ? dev::LINK_CELLS : 0;
+	const std::vector<u32> link_before(d.m_link_cells, d.m_link_cells + links);
+	const std::vector<u32> next_before(d.m_link_next, d.m_link_next + links);
 
 	d.interpret();
 	const dsp_state expected = s;
@@ -377,6 +380,8 @@ void roland_xv_device::dsp_recompiler_impl::verify()
 	const std::vector<u16> late_expected(d.m_late_cell, d.m_late_cell + 2);
 	const std::vector<s32> high_expected(d.m_high_cells, d.m_high_cells + dev::HIGH_CELLS);
 	const std::vector<u32> host_expected(d.m_host_fired, d.m_host_fired + dev::HOST_WORDS);
+	const std::vector<u32> link_expected(d.m_link_cells, d.m_link_cells + links);
+	const std::vector<u32> next_expected(d.m_link_next, d.m_link_next + links);
 
 	s = before;
 	std::copy(iram_before.begin(), iram_before.end(), d.m_iram);
@@ -384,6 +389,8 @@ void roland_xv_device::dsp_recompiler_impl::verify()
 	std::copy(late_before.begin(), late_before.end(), d.m_late_cell);
 	std::copy(high_before.begin(), high_before.end(), d.m_high_cells);
 	std::copy(host_before.begin(), host_before.end(), d.m_host_fired);
+	std::copy(link_before.begin(), link_before.end(), d.m_link_cells);
+	std::copy(next_before.begin(), next_before.end(), d.m_link_next);
 	execute();
 
 	auto fail = [&] (const char *what, int index, s64 got, s64 want)
@@ -396,6 +403,13 @@ void roland_xv_device::dsp_recompiler_impl::verify()
 	{
 		if (d.m_iram[n] != iram_expected[n])
 			fail("IRAM cell", n, d.m_iram[n], iram_expected[n]);
+	}
+	for (int n = 0; n < links; n++)
+	{
+		if (d.m_link_cells[n] != link_expected[n])
+			fail("link cell", n, d.m_link_cells[n], link_expected[n]);
+		if (d.m_link_next[n] != next_expected[n])
+			fail("next link cell", n, d.m_link_next[n], next_expected[n]);
 	}
 	for (int n = 0; n < WORK; n++)
 	{
@@ -1262,6 +1276,15 @@ void roland_xv_device::dsp_recompiler_impl::emit_cell_read(sink &b, u16 address,
 		UML_LOAD(b, REG_X, d.m_iram, REG_Y, SIZE_DWORD, SCALE_x4);
 		UML_BFXS(b, REG_X, REG_X, 0, 24);
 	}
+	else if (address < dev::IBUS_MIX && d.m_link_cells && address < dev::IBUS_LINK_STATIC)
+	{
+		UML_ADD(b, REG_Y, mem(&d.m_dsp->cursor), address);
+		UML_AND(b, REG_Y, REG_Y, dev::LINK_RING - 1);
+		UML_LOAD(b, REG_X, d.m_link_cells, REG_Y, SIZE_DWORD, SCALE_x4);
+		UML_BFXS(b, REG_X, REG_X, 0, 24);
+	}
+	else if (address < dev::IBUS_MIX && d.m_link_cells)
+		UML_BFXS(b, REG_X, mem(&d.m_link_cells[address - dev::IBUS_STATIC]), 0, 24);
 	else if (address < dev::IBUS_MIX)
 	{
 		if (d.m_static_link && BIT(address, 0))
@@ -1291,6 +1314,18 @@ void roland_xv_device::dsp_recompiler_impl::emit_cell_write(sink &b, u16 address
 		UML_ADD(b, REG_Y, mem(&d.m_dsp->cursor), address);
 		UML_AND(b, REG_Y, REG_Y, dev::RING_CELLS - 1);
 		UML_STORE(b, d.m_iram, REG_Y, REG_X, SIZE_DWORD, SCALE_x4);
+	}
+	else if (address < dev::IBUS_MIX && d.m_link_cells && address < dev::IBUS_LINK_STATIC)
+	{
+		UML_ADD(b, REG_Y, mem(&d.m_dsp->cursor), address);
+		UML_AND(b, REG_Y, REG_Y, dev::LINK_RING - 1);
+		UML_STORE(b, d.m_link_cells, REG_Y, REG_X, SIZE_DWORD, SCALE_x4);
+		UML_STORE(b, d.m_link_next, REG_Y, REG_X, SIZE_DWORD, SCALE_x4);
+	}
+	else if (address < dev::IBUS_MIX && d.m_link_cells)
+	{
+		UML_MOV(b, mem(&d.m_link_cells[address - dev::IBUS_STATIC]), REG_X);
+		UML_STORE(b, d.m_link_next, address - dev::IBUS_STATIC, REG_X, SIZE_DWORD, SCALE_x4);
 	}
 	else if (address < dev::IBUS_MIX)
 		UML_MOV(b, mem(&d.m_iram[address]), REG_X);
