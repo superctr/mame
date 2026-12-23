@@ -1333,12 +1333,12 @@ ROM_START( fantoms )
 	ROM_REGION( 0x2100000, "nand", 0 )
 	ROM_LOAD( "tc58256aft.ic53", 0x000000, 0x2100000, CRC(cf85828f) SHA1(f07064525ffe4f9aeb3ac524aa1cec6ab07e93d8) )
 
-	// the Fantom-X's group A, the same chips; stand-ins until they are dumped
+	// the Fantom-X's group A, the same chips, dumped from a Fantom-XR
 	ROM_REGION16_LE( 0x1000000, "waverom0", ROMREGION_ERASE00 )
-	ROM_LOAD( "upd23c128040algy536mjh.ic28", 0x000000, 0x1000000, BAD_DUMP CRC(5a51a90c) SHA1(b92355af5b23992bcc7c76705263ac422611b319) )
+	ROM_LOAD( "upd23c128040algy536mjh.ic28", 0x000000, 0x1000000, CRC(21e2c84a) SHA1(a2a901ef7dcde8bad5d85af4bff505fe0789e2d6) )
 
 	ROM_REGION16_LE( 0x1000000, "waverom1", ROMREGION_ERASE00 )
-	ROM_LOAD( "upd23c128040algy535mjh.ic33", 0x000000, 0x1000000, BAD_DUMP CRC(4bfecfd6) SHA1(2ad1f4682045e5be9abdae0185016c067dcbdf4f) )
+	ROM_LOAD( "upd23c128040algy535mjh.ic33", 0x000000, 0x1000000, CRC(7c2d3076) SHA1(82b37c81ac68c8540960dada33c2d36d6e1eac2a) )
 
 	ROM_REGION( 0x20000, "panelcpu", 0 )
 	ROM_LOAD( "hd6433061g45.ic2", 0x00000, 0x20000, NO_DUMP )
