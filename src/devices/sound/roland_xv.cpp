@@ -1318,7 +1318,7 @@ roland_xv_device::wave_cell roland_xv_device::cell_at(u32 address, bool wide)
 	const u8 byte = sample_byte(address);
 	const u8 shifts = sample_byte(in_page(address, (address & PAGE_MASK) >> 5));
 	const int exponent = BIT(address, 4) ? (shifts >> 4) : (shifts & 0x0f);
-	return wave_cell{ exponent > 10 ? 0 : s8(byte), exponent };
+	return wave_cell{ s8(byte), std::min(exponent, 11) };
 }
 
 s32 roland_xv_device::delta_of(wave_cell c)
