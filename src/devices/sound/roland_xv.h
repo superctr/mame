@@ -547,6 +547,8 @@ protected:
 class roland_wx_core_device : public roland_xv_device
 {
 public:
+	static constexpr feature_type imperfect_features() { return feature::NONE; }
+
 	static constexpr int ERAM_BITS = 21;
 	static constexpr int WX_ADDRESS_BITS = 30;
 	static constexpr u32 WX_ADDRESS_MASK = (u32(1) << WX_ADDRESS_BITS) - 1;
@@ -597,8 +599,6 @@ private:
 class roland_wx_device : public device_t, public device_memory_interface, public device_mixer_interface
 {
 public:
-	static constexpr feature_type imperfect_features() { return feature::SOUND; }
-
 	enum { AS_WAVE = 0 };
 
 	static constexpr int CORES = 2;
