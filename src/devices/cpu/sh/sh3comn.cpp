@@ -1179,6 +1179,7 @@ uint16_t sh3_base_device::cmstr_r(offs_t offset, uint16_t mem_mask)
 void sh3_base_device::cmstr_w(offs_t offset, uint16_t data, uint16_t mem_mask)
 {
 	COMBINE_DATA(&m_cmstr);
+	m_cmstr &= 0x0003;
 	sh3_cmt_update();
 }
 
@@ -1240,12 +1241,10 @@ void sh3_base_device::sh3_cmt_update()
 		m_cmt_timer->adjust(attotime::never);
 		return;
 	}
-	if (m_cmt_timer->expire().is_never())
-	{
-		static const int divider[4] = { 4, 8, 16, 64 };
-		const attotime period = attotime::from_hz(m_pm_clock) * (divider[m_cmscr & 3] * (m_cmcor + 1) * CMT_MATCHES_PER_TICK);
+	constexpr int divider[4] = { 4, 8, 16, 64 };
+	const attotime period = attotime::from_hz(m_pm_clock) * (divider[m_cmscr & 3] * (m_cmcor + 1) * CMT_MATCHES_PER_TICK);
+	if (m_cmt_timer->expire().is_never() || m_cmt_timer->period() != period)
 		m_cmt_timer->adjust(period, 0, period);
-	}
 }
 
 TIMER_CALLBACK_MEMBER(sh3_base_device::sh3_cmt_match)

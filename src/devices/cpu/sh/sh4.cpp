@@ -2736,6 +2736,7 @@ void sh3_base_device::device_reset()
 	m_cmscr = 0;
 	m_cmcnt = 0;
 	m_cmcor = 0xffff;
+	m_cmt_timer->adjust(attotime::never);
 
 	// AD 7709
 	std::fill(std::begin(m_addr), std::end(m_addr), 0);

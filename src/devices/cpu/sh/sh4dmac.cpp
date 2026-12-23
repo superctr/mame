@@ -285,7 +285,7 @@ void sh34_base_device::sh3_dma_unit(int channel)
 	uint32_t *const dars[4] = { &m_dar0, &m_dar1, &m_dar2, &m_dar3 };
 	uint32_t *const dmatcrs[4] = { &m_dmatcr0, &m_dmatcr1, &m_dmatcr2, &m_dmatcr3 };
 	uint32_t *const chcrs[4] = { &m_chcr0, &m_chcr1, &m_chcr2, &m_chcr3 };
-	static const int ends[4] = { SH4_INTC_DMTE0, SH4_INTC_DMTE1, SH4_INTC_DMTE2, SH4_INTC_DMTE3 };
+	constexpr int ends[4] = { SH4_INTC_DMTE0, SH4_INTC_DMTE1, SH4_INTC_DMTE2, SH4_INTC_DMTE3 };
 	uint32_t &dmatcr = *dmatcrs[channel];
 	uint32_t &chcr = *chcrs[channel];
 
