@@ -9,7 +9,10 @@
 #include "emu.h"
 #include "fantoms_panel.h"
 
+#include <bit>
+
 #define LOG_PANEL   (1U << 1)
+#define LOG_MESSAGE (1U << 2)
 
 #define VERBOSE (0)
 #include "logmacro.h"
@@ -34,6 +37,32 @@ constexpr u8 KEY_SPEED[4][2] =
 constexpr u8 KEY_RELEASE_SPEED = 203;
 
 constexpr u8 PAD_PRESSURE[4] = { 72, 128, 192, 255 };
+
+constexpr u64 LED_POSITIONS = 0x007efeff'fefefefd;
+
+const attotime LED_BLINK = attotime::from_msec(250);
+
+constexpr const char *const FANTOMS_LEDS[] =
+{
+	"led_skip_back", "led_sampling", "led_hold", "led_pad_1", "led_pad_2", "led_pad_3", "led_pad_4",
+	"led_mixer", "led_sample_list", "led_roll", "led_pad_5", "led_pad_6", "led_pad_7", "led_pad_8",
+	"led_layer_split", "led_sample_edit", "led_clip_board", "led_pad_9", "led_pad_10", "led_pad_11", "led_pad_12",
+	"led_patch_rhythm", "led_save_load", "led_pad_setting", "led_pad_13", "led_pad_14", "led_pad_15", "led_pad_16",
+	"led_v_link", "led_arp_select_edit", "led_chord_memory", "led_arp_hold", "led_arp_on_off", "led_play", "led_rec", "led_ctrl_filter_env",
+	"led_assign_1", "led_assign_2", "led_oct_down", "led_oct_up", "led_rps", "led_ctrl_assignable", "led_ctrl_arp_rhy",
+	"led_piano_mode", "led_d_beam_assignable", "led_d_beam_pad_trigger", "led_d_beam_solo_synth", "led_ext_source", "led_peak",
+};
+
+constexpr const char *const FANTOMX_LEDS[] =
+{
+	"led_skip_back", "led_sampling", "led_hold", "led_pad_1", "led_pad_2", "led_pad_3", "led_pad_4",
+	"led_mixer", "led_sample_list", "led_roll", "led_pad_5", "led_pad_6", "led_pad_7", "led_pad_8",
+	"led_layer_split", "led_sample_edit", "led_clip_board", "led_pad_9", "led_pad_10", "led_pad_11", "led_pad_12",
+	"led_patch_rhythm", "led_save_load", "led_pad_setting", "led_pad_13", "led_pad_14", "led_pad_15", "led_pad_16",
+	"led_v_link", "led_chord_memory", "led_rhythm", "led_arpeggio", "led_arp_hold", "led_play", "led_rec", "led_ctrl_filter_env",
+	"led_assign_1", "led_assign_2", "led_oct_down", "led_oct_up", "led_rps", "led_ctrl_assignable", "led_ctrl_arp_rhy",
+	"led_piano_mode", "led_d_beam_assignable", "led_d_beam_pad_trigger", "led_d_beam_solo_synth", "led_mix_in", "led_peak",
+};
 
 } // anonymous namespace
 
@@ -78,10 +107,12 @@ void panel_standin_device::rcv_complete()
 	if (m_rx_pos == 4)
 	{
 		m_rx_pos = 0;
+		LOGMASKED(LOG_MESSAGE, "%s message %02x %02x %02x %02x\n", machine().time().as_string(3), m_rx_msg[0], m_rx_msg[1], m_rx_msg[2], m_rx_msg[3]);
 		if (m_rx_msg[0] == 0xf0)
 			m_reports = m_rx_msg[2] != 0;
 		else if (m_rx_msg[0] == 0xfc && m_rx_msg[1] == 0x02)
 			set_rate(clock() * 32 / 5);
+		message(m_rx_msg);
 	}
 }
 
@@ -114,11 +145,11 @@ TIMER_CALLBACK_MEMBER(panel_standin_device::scan)
 }
 
 fantoms_panel_device::fantoms_panel_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
-	: fantoms_panel_device(mconfig, FANTOMS_PANEL, tag, owner, clock, 61, 36, 61, 36)
+	: fantoms_panel_device(mconfig, FANTOMS_PANEL, tag, owner, clock, 61, 36, 61, 36, FANTOMS_LEDS)
 {
 }
 
-fantoms_panel_device::fantoms_panel_device(const machine_config &mconfig, device_type type, const char *tag, device_t *owner, u32 clock, int keys, int lowest, int program_keys, int program_lowest)
+fantoms_panel_device::fantoms_panel_device(const machine_config &mconfig, device_type type, const char *tag, device_t *owner, u32 clock, int keys, int lowest, int program_keys, int program_lowest, const char *const (&led_names)[LEDS])
 	: panel_standin_device(mconfig, type, tag, owner, clock)
 	, m_key_count(keys)
 	, m_lowest(lowest)
@@ -130,6 +161,7 @@ fantoms_panel_device::fantoms_panel_device(const machine_config &mconfig, device
 	, m_analog(*this, "AN%u", 0U)
 	, m_dial(*this, "DIAL")
 	, m_config(*this, "CONFIG")
+	, m_leds(*this, led_names)
 {
 }
 
@@ -176,7 +208,7 @@ static INPUT_PORTS_START(fantoms_switches)
 
 	PORT_START("SW4")
 	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_UNUSED)
-	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("D Beam Solo Synth")
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("D Beam Assignable")
 	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Piano Mode")
 	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Arpeggio Select/Edit")
 	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Chord Memory")
@@ -185,8 +217,8 @@ static INPUT_PORTS_START(fantoms_switches)
 	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Control Select")
 
 	PORT_START("SW5")
-	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("D Beam Assignable")
-	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("D Beam Pad Trigger")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("D Beam Pad Trigger")
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("D Beam Solo Synth")
 	PORT_BIT(0x04, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Ext Source")
 	PORT_BIT(0x08, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Assign 1")
 	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Assign 2")
@@ -645,7 +677,7 @@ ioport_constructor fantoms_panel_device::device_input_ports() const
 }
 
 fantoms88_panel_device::fantoms88_panel_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
-	: fantoms_panel_device(mconfig, FANTOMS88_PANEL, tag, owner, clock, 88, 21, 61, 36)
+	: fantoms_panel_device(mconfig, FANTOMS88_PANEL, tag, owner, clock, 88, 21, 61, 36, FANTOMS_LEDS)
 {
 }
 
@@ -655,7 +687,7 @@ ioport_constructor fantoms88_panel_device::device_input_ports() const
 }
 
 fantomx_panel_device::fantomx_panel_device(const machine_config &mconfig, device_type type, const char *tag, device_t *owner, u32 clock, int keys, int lowest)
-	: fantoms_panel_device(mconfig, type, tag, owner, clock, keys, lowest, keys, lowest)
+	: fantoms_panel_device(mconfig, type, tag, owner, clock, keys, lowest, keys, lowest, FANTOMX_LEDS)
 {
 }
 
@@ -696,6 +728,10 @@ void fantoms_panel_device::device_start()
 	save_item(NAME(m_key_state));
 	save_item(NAME(m_analog_sent));
 	save_item(NAME(m_dial_last));
+	save_item(NAME(m_led_state));
+	save_item(NAME(m_blink_phase));
+	m_blink_timer = timer_alloc(FUNC(fantoms_panel_device::blink), this);
+	m_blink_timer->adjust(LED_BLINK, 0, LED_BLINK);
 }
 
 void fantoms_panel_device::device_reset()
@@ -705,6 +741,36 @@ void fantoms_panel_device::device_reset()
 	std::fill(std::begin(m_key_state), std::end(m_key_state), 0);
 	std::fill(std::begin(m_analog_sent), std::end(m_analog_sent), -1);
 	m_dial_last = m_dial->read();
+	std::fill(std::begin(m_led_state), std::end(m_led_state), 0);
+	m_blink_phase = false;
+	for (int position = 0; position < 64; position++)
+		led_update(position);
+}
+
+void fantoms_panel_device::message(const u8 *msg)
+{
+	if (msg[0] == 0x97)
+	{
+		const int position = (msg[1] & 7) * 8 + (msg[2] & 7);
+		m_led_state[position] = msg[3] & 3;
+		led_update(position);
+	}
+}
+
+void fantoms_panel_device::led_update(int position)
+{
+	if (!BIT(LED_POSITIONS, position))
+		return;
+	const u8 state = m_led_state[position];
+	m_leds[std::popcount(LED_POSITIONS & ((u64(1) << position) - 1))] = state == 2 ? m_blink_phase : state != 0;
+}
+
+TIMER_CALLBACK_MEMBER(fantoms_panel_device::blink)
+{
+	m_blink_phase = !m_blink_phase;
+	for (int position = 0; position < 64; position++)
+		if (m_led_state[position] == 2)
+			led_update(position);
 }
 
 u16 fantoms_panel_device::analog(int number) const

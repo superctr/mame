@@ -9,6 +9,8 @@
     The Fantom-S and Fantom-X panels send 64 switches in eight rows, the
     keys, 16 pads as levels (analog 0-15), the bender, modulation,
     aftertouch, pedals, four knobs and D Beam (16-25) and the VALUE dial.
+    They take 49 LEDs in seven rows (97 row bit state: off, on, blinking)
+    as outputs led_<name>.
 
 ****************************************************************************/
 
@@ -38,6 +40,7 @@ protected:
 	virtual void tra_complete() override;
 
 	virtual void scan_inputs() = 0;
+	virtual void message(const u8 *msg) { }
 	void send(u8 b0, u8 b1, u8 b2, u8 b3);
 	template <unsigned N> void send_switches(required_ioport_array<N> &ports, u8 *lines)
 	{
@@ -69,16 +72,22 @@ public:
 	fantoms_panel_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
 
 protected:
-	fantoms_panel_device(const machine_config &mconfig, device_type type, const char *tag, device_t *owner, u32 clock, int keys, int lowest, int program_keys, int program_lowest);
+	enum : int { LEDS = 49 };
+
+	fantoms_panel_device(const machine_config &mconfig, device_type type, const char *tag, device_t *owner, u32 clock, int keys, int lowest, int program_keys, int program_lowest, const char *const (&led_names)[LEDS]);
 
 	virtual void device_start() override ATTR_COLD;
 	virtual void device_reset() override ATTR_COLD;
 	virtual ioport_constructor device_input_ports() const override ATTR_COLD;
 
 	virtual void scan_inputs() override;
+	virtual void message(const u8 *msg) override;
 
 private:
 	enum : int { PADS = 16, ANALOGS = 26 };
+
+	TIMER_CALLBACK_MEMBER(blink);
+	void led_update(int position);
 
 	u16 analog(int number) const;
 
@@ -96,6 +105,10 @@ private:
 	u8 m_key_state[96];
 	s16 m_analog_sent[ANALOGS];
 	u8 m_dial_last;
+	output_finder<LEDS> m_leds;
+	emu_timer *m_blink_timer;
+	u8 m_led_state[64];
+	bool m_blink_phase;
 };
 
 class fantoms88_panel_device : public fantoms_panel_device
