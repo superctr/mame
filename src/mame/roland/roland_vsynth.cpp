@@ -119,6 +119,7 @@
 #include "sound/roland_esp.h"
 #include "video/hd44780.h"
 #include "video/m66273.h"
+#include "video/s1d13705.h"
 
 #include "emupal.h"
 #include "multibyte.h"
@@ -150,10 +151,6 @@
 namespace {
 
 constexpr u32 MAIN_CLOCK = 22'166'700;
-
-constexpr u32 LCD_VRAM_SIZE = 0x14000;
-constexpr u32 LCD_REGS = 0x1ffe0;
-constexpr u8 LCD_REVISION = 0x24;
 
 const attotime SUB_SCAN = attotime::from_msec(4);
 const attotime SUB_BLINK = attotime::from_msec(250);
@@ -632,6 +629,7 @@ public:
 	vsynthxt_state(const machine_config &mconfig, device_type type, const char *tag)
 		: vsynth_base_state(mconfig, type, tag)
 		, m_uart(*this, "uart")
+		, m_lcdc(*this, "lcdc")
 		, m_leds(*this, XT_LED_NAMES)
 	{
 		m_card_detect = 0x0200;
@@ -642,46 +640,19 @@ public:
 	void vsynthxt(machine_config &config) ATTR_COLD;
 
 protected:
-	virtual void machine_start() override ATTR_COLD;
-	virtual void machine_reset() override ATTR_COLD;
-
 	virtual u16 sub_analog(int number) const override;
 	virtual void sub_led_w(int position, int state) override { m_leds[position] = state; }
 
 private:
 	void main_map(address_map &map) ATTR_COLD;
 
-	u8 lcdc_r(offs_t offset);
-	void lcdc_w(offs_t offset, u8 data);
-	u32 screen_update(screen_device &screen, bitmap_rgb32 &bitmap, const rectangle &cliprect);
-
 	void uart_w(offs_t offset, u8 data);
 
 	required_device<ns16550_device> m_uart;
+	required_device<s1d13705_device> m_lcdc;
 	output_finder<std::size(XT_LED_NAMES)> m_leds;
-
-	std::unique_ptr<u8[]> m_lcd_vram;
-	u8 m_lcd_regs[0x20];
-	u8 m_lcd_lut[0x100][3];
-	u8 m_lcd_lut_index;
-	u8 m_lcd_lut_phase;
 };
 
-void vsynthxt_state::machine_start()
-{
-	vsynth_base_state::machine_start();
-	m_lcd_vram = std::make_unique<u8[]>(LCD_VRAM_SIZE);
-	std::fill_n(&m_lcd_vram[0], LCD_VRAM_SIZE, 0);
-	std::fill(std::begin(m_lcd_regs), std::end(m_lcd_regs), 0);
-	std::fill_n(&m_lcd_lut[0][0], 0x300, 0);
-	m_lcd_lut_index = 0;
-	m_lcd_lut_phase = 0;
-	save_pointer(NAME(m_lcd_vram), LCD_VRAM_SIZE);
-	save_item(NAME(m_lcd_regs));
-	save_item(NAME(m_lcd_lut));
-	save_item(NAME(m_lcd_lut_index));
-	save_item(NAME(m_lcd_lut_phase));
-}
 
 static constexpr s8 CARD_ATA_REG[16] = { 0, 1, 2, 3, 4, 5, 6, 7, 0, -1, -1, -1, -1, 1, 14, 15 };
 
@@ -746,63 +717,6 @@ void vsynth_base_state::card_w(offs_t offset, u16 data, u16 mem_mask)
 	}
 }
 
-void vsynthxt_state::machine_reset()
-{
-	vsynth_base_state::machine_reset();
-	std::fill(std::begin(m_lcd_regs), std::end(m_lcd_regs), 0);
-	m_lcd_lut_index = 0;
-	m_lcd_lut_phase = 0;
-}
-
-u8 vsynthxt_state::lcdc_r(offs_t offset)
-{
-	if (offset < LCD_VRAM_SIZE)
-		return m_lcd_vram[offset];
-	if (offset < LCD_REGS)
-		return 0xff;
-	const u8 reg = offset & 0x1f;
-	switch (reg)
-	{
-	case 0x00:
-		return LCD_REVISION;
-	case 0x15:
-		return m_lcd_lut_index;
-	case 0x17:
-		return m_lcd_lut[m_lcd_lut_index][m_lcd_lut_phase] << 4;
-	default:
-		return m_lcd_regs[reg];
-	}
-}
-
-void vsynthxt_state::lcdc_w(offs_t offset, u8 data)
-{
-	if (offset < LCD_VRAM_SIZE)
-	{
-		m_lcd_vram[offset] = data;
-		return;
-	}
-	if (offset < LCD_REGS)
-		return;
-	const u8 reg = offset & 0x1f;
-	LOGMASKED(LOG_LCD, "%s: lcd reg %02x = %02x\n", machine().describe_context(), reg, data);
-	m_lcd_regs[reg] = data;
-	switch (reg)
-	{
-	case 0x15:
-		m_lcd_lut_index = data;
-		m_lcd_lut_phase = 0;
-		break;
-	case 0x17:
-		m_lcd_lut[m_lcd_lut_index][m_lcd_lut_phase] = data >> 4;
-		if (++m_lcd_lut_phase == 3)
-		{
-			m_lcd_lut_phase = 0;
-			m_lcd_lut_index++;
-		}
-		break;
-	}
-}
-
 void vsynthxt_state::uart_w(offs_t offset, u8 data)
 {
 	// the XR16L580 raises THRE when IER's ETBEI is set, not again when the same IER is rewritten
@@ -811,34 +725,6 @@ void vsynthxt_state::uart_w(offs_t offset, u8 data)
 	if (offset == 0 && !BIT(m_uart->ins8250_r(3), 7))
 		LOGMASKED(LOG_TUSB, "%s: to the TUSB3200 %02x\n", machine().describe_context(), data);
 	m_uart->ins8250_w(offset, data);
-}
-
-u32 vsynthxt_state::screen_update(screen_device &screen, bitmap_rgb32 &bitmap, const rectangle &cliprect)
-{
-	if (BIT(m_lcd_regs[0x02], 3) || (m_lcd_regs[0x03] & 3) != 3)
-	{
-		bitmap.fill(rgb_t::black(), cliprect);
-		return 0;
-	}
-	const int bpp = 1 << (m_lcd_regs[0x02] >> 6);
-	const int width = (m_lcd_regs[0x04] + 1) * 8;
-	const u32 start = (m_lcd_regs[0x0c] | m_lcd_regs[0x0d] << 8 | BIT(m_lcd_regs[0x10], 0) << 16) * 2;
-	const u32 stride = width * bpp / 8 + m_lcd_regs[0x11] * 2;
-	rgb_t pens[0x100];
-	for (int i = 0; i < 0x100; i++)
-		pens[i] = rgb_t(pal4bit(m_lcd_lut[i][0]), pal4bit(m_lcd_lut[i][1]), pal4bit(m_lcd_lut[i][2]));
-	for (int y = cliprect.min_y; y <= cliprect.max_y; y++)
-	{
-		u32 *const dest = &bitmap.pix(y);
-		for (int x = cliprect.min_x; x <= cliprect.max_x; x++)
-		{
-			const u32 bit = x * bpp;
-			const u8 byte = m_lcd_vram[(start + y * stride + bit / 8) % LCD_VRAM_SIZE];
-			const u8 pixel = (byte >> (8 - bpp - bit % 8)) & ((1 << bpp) - 1);
-			dest[x] = pens[pixel];
-		}
-	}
-	return 0;
 }
 
 void vsynth_base_state::machine_start()
@@ -1389,7 +1275,7 @@ void vsynthxt_state::main_map(address_map &map)
 	map(0x08000000, 0x0fffffff).ram().share(m_sdram);
 	map(0x11000000, 0x11000007).r(m_uart, FUNC(ns16550_device::ins8250_r)).w(FUNC(vsynthxt_state::uart_w));
 	map(0x13800000, 0x13800000).lw8(NAME([this] (u8 data) { LOGMASKED(LOG_LATCH, "%s: latch 2 %02x\n", machine().describe_context(), data); }));
-	map(0x18000000, 0x1801ffff).mirror(0x03fe0000).rw(FUNC(vsynthxt_state::lcdc_r), FUNC(vsynthxt_state::lcdc_w));
+	map(0x18000000, 0x1801ffff).mirror(0x03fe0000).rw(m_lcdc, FUNC(s1d13705_device::read), FUNC(s1d13705_device::write));
 }
 
 void varios_state::main_map(address_map &map)
@@ -1934,11 +1820,13 @@ void vsynthxt_state::vsynthxt(machine_config &config)
 	NS16550(config, m_uart, 6_MHz_XTAL);
 	m_uart->out_int_callback().set_inputline(m_maincpu, SH4_IRL2);
 
+	S1D13705(config, m_lcdc);
+
 	screen_device &screen(SCREEN(config, "screen").set_lcd());
 	screen.set_refresh_hz(60);
 	screen.set_size(320, 240);
 	screen.set_visarea_full();
-	screen.set_screen_update(FUNC(vsynthxt_state::screen_update));
+	screen.set_screen_update(m_lcdc, FUNC(s1d13705_device::screen_update));
 
 	config.set_default_layout(layout_roland_vsynthxt);
 
