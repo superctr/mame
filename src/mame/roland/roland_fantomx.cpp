@@ -75,7 +75,8 @@
 
     TODO:
     - the XR's LCD controller's part number, the cards
-    - the keyboards' panel CPU messages 8e and 8f, their LEDs
+    - the keyboards' BEAT lamp, port SC bits 1 (green) and 3 (red): outputs
+      only once the boot (not dumped) sets SCPCR
 
 ****************************************************************************/
 
