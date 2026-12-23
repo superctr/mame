@@ -610,6 +610,9 @@ public:
 	auto int_callback() { return m_int_cb.bind(); }
 	auto dreq_callback() { return m_dreq_cb.bind(); }
 
+	// the sample SDRAM on the WX's bus, ending where a module begins
+	void set_sample_sdram(u32 bytes) { subdevice<tc200e1005_device>("ba")->set_sdram(0x6000'0000 - bytes, bytes); }
+
 	// the DIMM's storage, which the BA's registers 1 and 4 size and place
 	void set_module(u32 *storage, u32 bytes) { m_ba->set_module(storage, bytes); }
 
