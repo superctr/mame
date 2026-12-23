@@ -773,22 +773,26 @@ void sh3_base_device::dmac_7709_map(address_map& map)
 	map(0x04000020, 0x04000023).rw(FUNC(sh3_base_device::sar0_r), FUNC(sh3_base_device::sar0_w));
 	map(0x04000024, 0x04000027).rw(FUNC(sh3_base_device::dar0_r), FUNC(sh3_base_device::dar0_w));
 	map(0x04000028, 0x0400002b).rw(FUNC(sh3_base_device::dmatcr0_r), FUNC(sh3_base_device::dmatcr0_w));
-	map(0x0400002c, 0x0400002f).rw(FUNC(sh3_base_device::chcr0_r), FUNC(sh3_base_device::chcr0_w));
+	map(0x0400002c, 0x0400002f).r(FUNC(sh3_base_device::chcr0_r)).lw32(
+		NAME([this](offs_t offset, uint32_t data, uint32_t mem_mask) { chcr0_w(offset, data, mem_mask); sh3_cmt_update(); }));
 	map(0x04000030, 0x04000033).rw(FUNC(sh3_base_device::sar1_r), FUNC(sh3_base_device::sar1_w));
 	map(0x04000034, 0x04000037).rw(FUNC(sh3_base_device::dar1_r), FUNC(sh3_base_device::dar1_w));
 	map(0x04000038, 0x0400003b).rw(FUNC(sh3_base_device::dmatcr1_r), FUNC(sh3_base_device::dmatcr1_w));
-	map(0x0400003c, 0x0400003f).rw(FUNC(sh3_base_device::chcr1_r), FUNC(sh3_base_device::chcr1_w));
+	map(0x0400003c, 0x0400003f).r(FUNC(sh3_base_device::chcr1_r)).lw32(
+		NAME([this](offs_t offset, uint32_t data, uint32_t mem_mask) { chcr1_w(offset, data, mem_mask); sh3_cmt_update(); }));
 	map(0x04000040, 0x04000043).rw(FUNC(sh3_base_device::sar2_r), FUNC(sh3_base_device::sar2_w));
 	map(0x04000044, 0x04000047).rw(FUNC(sh3_base_device::dar2_r), FUNC(sh3_base_device::dar2_w));
 	map(0x04000048, 0x0400004b).rw(FUNC(sh3_base_device::dmatcr2_r), FUNC(sh3_base_device::dmatcr2_w));
-	map(0x0400004c, 0x0400004f).rw(FUNC(sh3_base_device::chcr2_r), FUNC(sh3_base_device::chcr2_w));
+	map(0x0400004c, 0x0400004f).r(FUNC(sh3_base_device::chcr2_r)).lw32(
+		NAME([this](offs_t offset, uint32_t data, uint32_t mem_mask) { chcr2_w(offset, data, mem_mask); sh3_cmt_update(); }));
 	map(0x04000050, 0x04000053).rw(FUNC(sh3_base_device::sar3_r), FUNC(sh3_base_device::sar3_w));
 	map(0x04000054, 0x04000057).rw(FUNC(sh3_base_device::dar3_r), FUNC(sh3_base_device::dar3_w));
 	map(0x04000058, 0x0400005b).rw(FUNC(sh3_base_device::dmatcr3_r), FUNC(sh3_base_device::dmatcr3_w));
-	map(0x0400005c, 0x0400005f).rw(FUNC(sh3_base_device::chcr3_r), FUNC(sh3_base_device::chcr3_w));
+	map(0x0400005c, 0x0400005f).r(FUNC(sh3_base_device::chcr3_r)).lw32(
+		NAME([this](offs_t offset, uint32_t data, uint32_t mem_mask) { chcr3_w(offset, data, mem_mask); sh3_cmt_update(); }));
 	map(0x04000060, 0x04000061).lrw16(
 		[this](offs_t offset, uint16_t mem_mask) { return dmaor_r(offset, mem_mask); }, "sh3_base_device::dmaor_r",
-		[this](offs_t offset, uint16_t data, uint16_t mem_mask) { dmaor_w(offset, data, mem_mask); }, "sh3_base_device::dmaor_w");
+		[this](offs_t offset, uint16_t data, uint16_t mem_mask) { dmaor_w(offset, data, mem_mask); sh3_cmt_update(); }, "sh3_base_device::dmaor_w");
 }
 
 void sh3_base_device::tmu_map(address_map& map)
@@ -3114,6 +3118,7 @@ void sh3_base_device::device_start()
 
 	m_wdt_timer = timer_alloc(FUNC(sh3_base_device::sh3_wdt_overflow), this);
 	m_adc_timer = timer_alloc(FUNC(sh3_base_device::sh3_adc_convert), this);
+	m_cmt_timer = timer_alloc(FUNC(sh3_base_device::sh3_cmt_match), this);
 
 	// UBC
 	m_bara = 0;

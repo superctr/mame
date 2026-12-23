@@ -914,6 +914,9 @@ protected:
 	void cmcnt_w(offs_t offset, uint16_t data, uint16_t mem_mask);
 	uint16_t cmcor_r(offs_t offset, uint16_t mem_mask);
 	void cmcor_w(offs_t offset, uint16_t data, uint16_t mem_mask);
+	bool sh3_cmt_channel(int channel) const;
+	void sh3_cmt_update();
+	TIMER_CALLBACK_MEMBER(sh3_cmt_match);
 
 	// AD 7709
 	uint8_t addr_r(offs_t offset);
@@ -1084,6 +1087,7 @@ protected:
 	uint16_t m_cmscr;
 	uint16_t m_cmcnt;
 	uint16_t m_cmcor;
+	emu_timer *m_cmt_timer;
 
 	// AD 7709
 	uint16_t m_addr[4];

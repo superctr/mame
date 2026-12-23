@@ -1170,53 +1170,91 @@ void sh3_base_device::scsptr_w(offs_t offset, uint8_t data, uint8_t mem_mask)
 	logerror("'%s' (%08x): SCI unmapped internal write %02x & %02x (SCSPTR)\n", tag(), m_sh2_state->pc, data, mem_mask);
 }
 
-// CMT 7709
+// CMT 7709: a compare match is a DMA request for the channels whose RS selects it
 uint16_t sh3_base_device::cmstr_r(offs_t offset, uint16_t mem_mask)
 {
-	logerror("'%s' (%08x): CMT unmapped internal read mask %04x (CMSTR) %04x\n", tag(), m_sh2_state->pc, mem_mask, m_cmstr);
 	return m_cmstr;
 }
 
 void sh3_base_device::cmstr_w(offs_t offset, uint16_t data, uint16_t mem_mask)
 {
 	COMBINE_DATA(&m_cmstr);
-	logerror("'%s' (%08x): CMT unmapped internal write %04x & %04x (CMSTR)\n", tag(), m_sh2_state->pc, data, mem_mask);
+	sh3_cmt_update();
 }
 
 uint16_t sh3_base_device::cmscr_r(offs_t offset, uint16_t mem_mask)
 {
-	logerror("'%s' (%08x): CMT unmapped internal read mask %04x (CMSCR) %04x\n", tag(), m_sh2_state->pc, mem_mask, m_cmscr);
 	return m_cmscr;
 }
 
 void sh3_base_device::cmscr_w(offs_t offset, uint16_t data, uint16_t mem_mask)
 {
-	COMBINE_DATA(&m_cmscr);
-	logerror("'%s' (%08x): CMT unmapped internal write %04x & %04x (CMSCR)\n", tag(), m_sh2_state->pc, data, mem_mask);
+	uint16_t value = m_cmscr;
+	COMBINE_DATA(&value);
+	m_cmscr = (value & 0x0043) | (m_cmscr & value & 0x0080);
+	sh3_cmt_update();
 }
 
 uint16_t sh3_base_device::cmcnt_r(offs_t offset, uint16_t mem_mask)
 {
-	logerror("'%s' (%08x): CMT unmapped internal read mask %04x (CMCNT) %04x\n", tag(), m_sh2_state->pc, mem_mask, m_cmcnt);
 	return m_cmcnt;
 }
 
 void sh3_base_device::cmcnt_w(offs_t offset, uint16_t data, uint16_t mem_mask)
 {
 	COMBINE_DATA(&m_cmcnt);
-	logerror("'%s' (%08x): CMT unmapped internal write %04x & %04x (CMCNT)\n", tag(), m_sh2_state->pc, data, mem_mask);
 }
 
 uint16_t sh3_base_device::cmcor_r(offs_t offset, uint16_t mem_mask)
 {
-	logerror("'%s' (%08x): CMT unmapped internal read mask %04x (CMCOR) %04x\n", tag(), m_sh2_state->pc, mem_mask, m_cmcor);
 	return m_cmcor;
 }
 
 void sh3_base_device::cmcor_w(offs_t offset, uint16_t data, uint16_t mem_mask)
 {
 	COMBINE_DATA(&m_cmcor);
-	logerror("'%s' (%08x): CMT unmapped internal write %04x & %04x (CMCOR)\n", tag(), m_sh2_state->pc, data, mem_mask);
+	sh3_cmt_update();
+}
+
+namespace {
+
+constexpr int CMT_MATCHES_PER_TICK = 32;
+constexpr uint32_t CMT_REQUEST = 0x0f00;
+
+} // anonymous namespace
+
+bool sh3_base_device::sh3_cmt_channel(int channel) const
+{
+	const uint32_t chcr = channel == 0 ? m_chcr0 : channel == 1 ? m_chcr1 : channel == 2 ? m_chcr2 : m_chcr3;
+	return (chcr & CHCR_RS) == CMT_REQUEST && (chcr & CHCR_DE) && !(chcr & CHCR_TE)
+		&& (m_dmaor & DMAOR_DME) && !(m_dmaor & (DMAOR_AE | DMAOR_NMIF));
+}
+
+void sh3_base_device::sh3_cmt_update()
+{
+	bool requested = false;
+	for (int channel = 0; channel < 4; channel++)
+		requested = requested || sh3_cmt_channel(channel);
+	if (!BIT(m_cmstr, 0) || !requested)
+	{
+		m_cmt_timer->adjust(attotime::never);
+		return;
+	}
+	if (m_cmt_timer->expire().is_never())
+	{
+		static const int divider[4] = { 4, 8, 16, 64 };
+		const attotime period = attotime::from_hz(m_pm_clock) * (divider[m_cmscr & 3] * (m_cmcor + 1) * CMT_MATCHES_PER_TICK);
+		m_cmt_timer->adjust(period, 0, period);
+	}
+}
+
+TIMER_CALLBACK_MEMBER(sh3_base_device::sh3_cmt_match)
+{
+	m_cmscr |= 0x0080;
+	for (int channel = 0; channel < 4; channel++)
+		for (int n = 0; n < CMT_MATCHES_PER_TICK && sh3_cmt_channel(channel); n++)
+			sh3_dma_unit(channel);
+	sh3_cmt_update();
 }
 
 void sh3_base_device::sh3_adc_irq_update()

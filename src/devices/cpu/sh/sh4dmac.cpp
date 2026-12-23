@@ -281,19 +281,22 @@ bool sh34_base_device::dreq_edge(uint32_t chcr) const
 
 void sh34_base_device::sh3_dma_unit(int channel)
 {
-	uint32_t &sar = channel ? m_sar1 : m_sar0;
-	uint32_t &dar = channel ? m_dar1 : m_dar0;
-	uint32_t &dmatcr = channel ? m_dmatcr1 : m_dmatcr0;
-	uint32_t &chcr = channel ? m_chcr1 : m_chcr0;
+	uint32_t *const sars[4] = { &m_sar0, &m_sar1, &m_sar2, &m_sar3 };
+	uint32_t *const dars[4] = { &m_dar0, &m_dar1, &m_dar2, &m_dar3 };
+	uint32_t *const dmatcrs[4] = { &m_dmatcr0, &m_dmatcr1, &m_dmatcr2, &m_dmatcr3 };
+	uint32_t *const chcrs[4] = { &m_chcr0, &m_chcr1, &m_chcr2, &m_chcr3 };
+	static const int ends[4] = { SH4_INTC_DMTE0, SH4_INTC_DMTE1, SH4_INTC_DMTE2, SH4_INTC_DMTE3 };
+	uint32_t &dmatcr = *dmatcrs[channel];
+	uint32_t &chcr = *chcrs[channel];
 
 	uint32_t one = 1;
-	sh4_dma_transfer(channel, 0, chcr, &sar, &dar, &one);
+	sh4_dma_transfer(channel, 0, chcr, sars[channel], dars[channel], &one);
 	dmatcr = (dmatcr - 1) & 0x00ffffff;
 	if (!dmatcr)
 	{
 		chcr |= CHCR_TE;
 		if (chcr & CHCR_IE)
-			sh4_exception_request(channel ? SH4_INTC_DMTE1 : SH4_INTC_DMTE0);
+			sh4_exception_request(ends[channel]);
 	}
 }
 
