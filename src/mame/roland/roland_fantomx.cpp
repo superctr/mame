@@ -892,7 +892,7 @@ ROM_END
 } // anonymous namespace
 
 
-SYST( 2004, fantomxr, 0,        0, fantomxr_state::fantomxr, fantomxr, fantomxr_state, empty_init, "Roland", "Fantom-XR Sound Module", MACHINE_IMPERFECT_SOUND )
-SYST( 2004, fantomx6, 0,        0, fantomx_state::fantomx6,  fantomx,  fantomx_state,  empty_init, "Roland", "Fantom-X6", MACHINE_IMPERFECT_SOUND )
-SYST( 2004, fantomx7, fantomx6, 0, fantomx_state::fantomx7,  fantomx,  fantomx_state,  empty_init, "Roland", "Fantom-X7", MACHINE_IMPERFECT_SOUND )
-SYST( 2004, fantomx8, fantomx6, 0, fantomx_state::fantomx8,  fantomx,  fantomx_state,  empty_init, "Roland", "Fantom-X8", MACHINE_IMPERFECT_SOUND )
+SYST( 2004, fantomxr, 0,        0, fantomxr_state::fantomxr, fantomxr, fantomxr_state, empty_init, "Roland", "Fantom-XR Sound Module", 0 )
+SYST( 2004, fantomx6, 0,        0, fantomx_state::fantomx6,  fantomx,  fantomx_state,  empty_init, "Roland", "Fantom-X6", 0 )
+SYST( 2004, fantomx7, fantomx6, 0, fantomx_state::fantomx7,  fantomx,  fantomx_state,  empty_init, "Roland", "Fantom-X7", 0 )
+SYST( 2004, fantomx8, fantomx6, 0, fantomx_state::fantomx8,  fantomx,  fantomx_state,  empty_init, "Roland", "Fantom-X8", 0 )
