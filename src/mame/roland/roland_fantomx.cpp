@@ -13,7 +13,7 @@
       inside; IC106 64 Mbit effect SDRAM
     - IC28/IC33 (WROM-A) and IC103/IC104 (WROM-B), 128 Mbit wave ROMs
     - IC20/IC24 SDRAM as sample RAM on the WX's own bus, a DIMM slot, six
-      SRX slots
+      SRX slots (EXP A-F)
     - IC56 M66291GP USB function controller
     - IC60 AK4527B codec, IC75 UDA1351TS DAC with receiver, IC62 TC9271FS
       transmitter
@@ -50,8 +50,8 @@
     pair on SCPDR bits 1 and 3.  The LEDs are outputs led_<name>.
 
     WX wave space (16-bit cells, 30 bits): 0000000-0ffffff WROM-A (IC28,
-    IC33), 3000000-3ffffff WROM-B (IC103, IC104); the program probes the SRX
-    slots at 4000000, 7000000, 8000000, b000000, c000000 and f000000.
+    IC33), 3000000-3ffffff WROM-B (IC103, IC104), SRX EXP A-F at 4000000,
+    7000000, 8000000, b000000, c000000 and f000000.
     Bit 29 selects the WX's sample RAM: the SDRAM at 2f800000, a DIMM at
     30000000 (64-512 MB) or 20000000 (1 GB, the SDRAM then unused).
 
@@ -59,11 +59,13 @@
     1G.  The DIMM's SPD answers on PE6 (SCL) and PH4 (SDA).
 
     TODO:
-    - the LCD controller's part number, the SRX slots, the cards
+    - the LCD controller's part number, the cards
 
 ****************************************************************************/
 
 #include "emu.h"
+
+#include "wavecard.h"
 
 #include "bus/midi/midi.h"
 #include "cpu/sh/sh3comn.h"
@@ -77,6 +79,7 @@
 
 #include "emupal.h"
 #include "screen.h"
+#include "softlist_dev.h"
 #include "speaker.h"
 
 #define LOG_UNKNOWN (1U << 1)
@@ -209,6 +212,7 @@ public:
 		, m_spd(*this, "spd")
 		, m_ram(*this, RAM_TAG)
 		, m_lcdc(*this, "lcdc")
+		, m_srx(*this, "exp%c", 'a')
 		, m_panel(*this, "ROW%u", 0U)
 		, m_encoder(*this, "ENCODER")
 		, m_led_midi(*this, "led_midi")
@@ -270,6 +274,7 @@ private:
 	required_device<fantomx_spd_device> m_spd;
 	required_device<ram_device> m_ram;
 	required_device<st7565_device> m_lcdc;
+	required_device_array<roland_srx_slot_device, 6> m_srx;
 	required_ioport_array<4> m_panel;
 	required_ioport m_encoder;
 	output_finder<> m_led_midi;
@@ -528,9 +533,13 @@ void fantomx_state::io_map(address_map &map)
 
 void fantomx_state::wx_wave_map(address_map &map)
 {
+	constexpr offs_t SRX_BASE[6] = { 0x4000000, 0x7000000, 0x8000000, 0xb000000, 0xc000000, 0xf000000 };
+
 	map.unmap_value_high();
 	map(0x0000000, 0x0ffffff).rom().region("wavea", 0);
 	map(0x3000000, 0x3ffffff).rom().region("waveb", 0);
+	for (int slot = 0; slot < 6; slot++)
+		map(SRX_BASE[slot], SRX_BASE[slot] + 0xffffff).r(m_srx[slot], FUNC(roland_srx_slot_device::read16));
 }
 
 void fantomx_state::fantomxr(machine_config &config)
@@ -571,6 +580,10 @@ void fantomx_state::fantomxr(machine_config &config)
 	// the sample memory in all
 	RAM(config, m_ram).set_default_size("16M").set_extra_options("80M,144M,272M,528M,1G");
 	m_ram->set_default_value(0);
+
+	for (int slot = 0; slot < 6; slot++)
+		ROLAND_SRX_SLOT(config, m_srx[slot], 0).set_image_names(util::string_format("xp-%c", 'a' + slot), util::string_format("xp-%c", 'a' + slot)).set_open(0xffff);
+	SOFTWARE_LIST(config, "srx_list").set_original("roland_srx");
 
 	FANTOMX_SPD(config, m_spd);
 	m_spd->sda_callback().set([this] (int state) { m_spd_sda = state; });
