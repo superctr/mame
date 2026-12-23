@@ -582,7 +582,7 @@ void fantom_state::xv_wave_map(address_map &map)
 	map(0x00000000, 0x00ffffff).mirror(0x01000000).rom().region("waverom", 0);
 	map(0x02000000, 0x027fffff).umask16(0x00ff).r(m_exp, FUNC(roland_srjv80_slot_device::read));
 	map(0x04000000, 0x04ffffff).r(m_srx[0], FUNC(roland_srx_slot_device::read16));
-	map(0x07000000, 0x07ffffff).r(m_srx[1], FUNC(roland_srx_slot_device::read16));
+	map(0x0c000000, 0x0cffffff).r(m_srx[1], FUNC(roland_srx_slot_device::read16));
 }
 
 void fantom_state::fantom(machine_config &config)
