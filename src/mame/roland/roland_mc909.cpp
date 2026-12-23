@@ -12,7 +12,9 @@
     not fitted: OUTPUT A (MIX) is SDO6, OUTPUT B (or INDIVIDUAL 1-4) SDO5.
     The Fantom-S88 is the same board and program with 88 keys (A0-C8) on
     the same panel CPU.  The program takes keys 0-60 as C2-C7 only, so the
-    S88's stand-in sends those and holds back the rest.
+    S88's stand-in sends those and holds back the rest.  The Fantom-S's
+    BEAT lamp (red/green) is on SCPDR bits 3 and 1: led_beat_red,
+    led_beat_green.
     The panel stand-in sends 64 switches in eight rows, the keys,
     16 pads as levels (analog 0-15), the bender, modulation, aftertouch,
     pedals, four knobs and D Beam (16-25) and the VALUE dial.
@@ -351,14 +353,11 @@ public:
 	}
 
 	void mc909(machine_config &config) ATTR_COLD;
-	void fantoms(machine_config &config) ATTR_COLD;
-	void fantoms88(machine_config &config) ATTR_COLD;
 
 protected:
 	virtual void machine_start() override ATTR_COLD;
 	virtual void machine_reset() override ATTR_COLD;
 
-private:
 	void common_map(address_map &map) ATTR_COLD;
 	void common(machine_config &config) ATTR_COLD;
 	void panel(machine_config &config) ATTR_COLD;
@@ -406,6 +405,28 @@ private:
 	u8 m_latch;
 	int m_lcdenb;
 	u64 m_frame;
+};
+
+class fantoms_state : public mc909_state
+{
+public:
+	fantoms_state(const machine_config &mconfig, device_type type, const char *tag)
+		: mc909_state(mconfig, type, tag)
+		, m_led_beat_green(*this, "led_beat_green")
+		, m_led_beat_red(*this, "led_beat_red")
+	{
+	}
+
+	void fantoms(machine_config &config) ATTR_COLD;
+	void fantoms88(machine_config &config) ATTR_COLD;
+
+private:
+	void fantoms_io_map(address_map &map) ATTR_COLD;
+	void fantoms_common(machine_config &config) ATTR_COLD;
+	void portsc_w(offs_t offset, u64 data, u64 mem_mask);
+
+	output_finder<> m_led_beat_green;
+	output_finder<> m_led_beat_red;
 };
 
 void mc909_state::machine_start()
@@ -574,6 +595,12 @@ void mc909_state::mc909_map(address_map &map)
 	map(0x0c000000, 0x0cffffff).ram();
 }
 
+void fantoms_state::portsc_w(offs_t offset, u64 data, u64 mem_mask)
+{
+	m_led_beat_green = BIT(data, 1);
+	m_led_beat_red = BIT(data, 3);
+}
+
 void mc909_state::fantoms_map(address_map &map)
 {
 	common_map(map);
@@ -584,6 +611,12 @@ void mc909_state::io_map(address_map &map)
 {
 	map(SH3_PORT_A, SH3_PORT_SC + 7).rw(FUNC(mc909_state::port_r), FUNC(mc909_state::port_w));
 	map(SH3_PORT_J, SH3_PORT_J + 7).r(FUNC(mc909_state::portj_r));
+}
+
+void fantoms_state::fantoms_io_map(address_map &map)
+{
+	io_map(map);
+	map(SH3_PORT_SC, SH3_PORT_SC + 7).w(FUNC(fantoms_state::portsc_w));
 }
 
 void mc909_state::xv_wave_map(address_map &map)
@@ -666,10 +699,16 @@ void mc909_state::mc909(machine_config &config)
 	m_xv->add_route(5, "mix", 1.0, 1);
 }
 
-void mc909_state::fantoms(machine_config &config)
+void fantoms_state::fantoms_common(machine_config &config)
 {
 	common(config);
-	m_maincpu->set_addrmap(AS_PROGRAM, &mc909_state::fantoms_map);
+	m_maincpu->set_addrmap(AS_PROGRAM, &fantoms_state::fantoms_map);
+	m_maincpu->set_addrmap(AS_IO, &fantoms_state::fantoms_io_map);
+}
+
+void fantoms_state::fantoms(machine_config &config)
+{
+	fantoms_common(config);
 	FANTOMS_PANEL(config, m_panel, 31250);
 	panel(config);
 
@@ -681,10 +720,9 @@ void mc909_state::fantoms(machine_config &config)
 	m_xv->add_route(5, "output_a", 1.0, 1);
 }
 
-void mc909_state::fantoms88(machine_config &config)
+void fantoms_state::fantoms88(machine_config &config)
 {
-	common(config);
-	m_maincpu->set_addrmap(AS_PROGRAM, &mc909_state::fantoms_map);
+	fantoms_common(config);
 	FANTOMS88_PANEL(config, m_panel, 31250);
 	panel(config);
 
@@ -733,7 +771,7 @@ ROM_END
 ROM_START( fantoms )
 	ROM_REGION64_BE( 0x200000, "boot", ROMREGION_ERASEFF )
 	// stand-in for the boot program, built from our own source by mc909/model/fantoms.py
-	ROM_LOAD( "boot_standin.ic19", 0x000000, 0x200000, CRC(51e3831e) SHA1(568e54ed3c9177154ef9b83eaa11b5bd749d2715) )
+	ROM_LOAD( "boot_standin.ic19", 0x000000, 0x200000, CRC(f65df0d6) SHA1(838e89f9d567831023b0caf80458f881dc9298ea) )
 
 	// the internal disk holding the 1.09 update's tree, built by mc909/model/fantoms.py
 	ROM_REGION( 0x2100000, "nand", 0 )
@@ -756,5 +794,5 @@ ROM_END
 
 
 SYST( 2002, mc909, 0, 0, mc909_state::mc909, mc909, mc909_state, empty_init, "Roland", "MC-909 Sampling Groovebox", MACHINE_NOT_WORKING )
-SYST( 2003, fantoms, 0, 0, mc909_state::fantoms, fantoms, mc909_state, empty_init, "Roland", "Fantom-S", MACHINE_NOT_WORKING )
-SYST( 2003, fantoms88, fantoms, 0, mc909_state::fantoms88, fantoms, mc909_state, empty_init, "Roland", "Fantom-S88", MACHINE_NOT_WORKING )
+SYST( 2003, fantoms, 0, 0, fantoms_state::fantoms, fantoms, fantoms_state, empty_init, "Roland", "Fantom-S", MACHINE_NOT_WORKING )
+SYST( 2003, fantoms88, fantoms, 0, fantoms_state::fantoms88, fantoms, fantoms_state, empty_init, "Roland", "Fantom-S88", MACHINE_NOT_WORKING )
