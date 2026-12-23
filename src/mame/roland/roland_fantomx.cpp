@@ -67,6 +67,8 @@
       SSC1080F0B key scan on the SCIF, as on the Fantom-S
     - four SRX slots, EXP A-D at cells 4000000, 7000000, 8000000, b000000
     - OUTPUT A from SD2, OUTPUT B from SD1
+    - the BEAT lamp (red/green) on SCPDR bits 3 and 1: led_beat_red,
+      led_beat_green
     - sample memory, the RAM option: 32M (no DIMM), 96M, 160M, 288M, 544M,
       1G
     The model (61, 76 or 88 keys) is B:\ROLAND\PJCODE.txt.  The keyboards'
@@ -75,8 +77,6 @@
 
     TODO:
     - the XR's LCD controller's part number, the cards
-    - the keyboards' BEAT lamp, port SC bits 1 (green) and 3 (red): outputs
-      only once the boot (not dumped) sets SCPCR
 
 ****************************************************************************/
 
@@ -352,6 +352,8 @@ public:
 		: fantomx_base_state(mconfig, type, tag, 0x200'0000)
 		, m_lcdc(*this, "lcdc")
 		, m_panel(*this, "panel")
+		, m_led_beat_green(*this, "led_beat_green")
+		, m_led_beat_red(*this, "led_beat_red")
 	{
 	}
 
@@ -362,10 +364,15 @@ public:
 private:
 	void keyboard(machine_config &config) ATTR_COLD;
 	void main_map(address_map &map) ATTR_COLD;
+	void keyboard_io_map(address_map &map) ATTR_COLD;
 	void wx_wave_map(address_map &map) ATTR_COLD;
+
+	void portsc_w(offs_t offset, u64 data, u64 mem_mask);
 
 	required_device<s1d13705_device> m_lcdc;
 	required_device<panel_standin_device> m_panel;
+	output_finder<> m_led_beat_green;
+	output_finder<> m_led_beat_red;
 };
 
 void fantomx_base_state::machine_start()
@@ -679,6 +686,12 @@ void fantomxr_state::fantomxr(machine_config &config)
 	input.add_route(1, "wx:core0", 1.0, 1);
 }
 
+void fantomx_state::portsc_w(offs_t offset, u64 data, u64 mem_mask)
+{
+	m_led_beat_green = BIT(data, 1);
+	m_led_beat_red = BIT(data, 3);
+}
+
 void fantomx_state::main_map(address_map &map)
 {
 	map(0x00000000, 0x1fffffff).rw(FUNC(fantomx_state::unknown_r), FUNC(fantomx_state::unknown_w));
@@ -690,6 +703,12 @@ void fantomx_state::main_map(address_map &map)
 	map(0x10000000, 0x100003ff).rw(m_wx, FUNC(roland_wx_device::read), FUNC(roland_wx_device::write));
 	map(0x10404000, 0x1040407f).rw(m_usb, FUNC(m66291_device::read), FUNC(m66291_device::write));
 	map(0x18000000, 0x1801ffff).rw(m_lcdc, FUNC(s1d13705_device::read), FUNC(s1d13705_device::write));
+}
+
+void fantomx_state::keyboard_io_map(address_map &map)
+{
+	io_map(map);
+	map(SH3_PORT_SC, SH3_PORT_SC + 7).w(FUNC(fantomx_state::portsc_w));
 }
 
 void fantomx_state::wx_wave_map(address_map &map)
@@ -707,7 +726,7 @@ void fantomx_state::keyboard(machine_config &config)
 {
 	SH7709(config, m_maincpu, 16_MHz_XTAL * 8, ENDIANNESS_BIG);
 	m_maincpu->set_addrmap(AS_PROGRAM, &fantomx_state::main_map);
-	m_maincpu->set_addrmap(AS_IO, &fantomx_state::io_map);
+	m_maincpu->set_addrmap(AS_IO, &fantomx_state::keyboard_io_map);
 
 	TOSHIBA_TC58DVM92A1(config, m_nand);
 
@@ -849,19 +868,19 @@ INPUT_PORTS_END
 	ROM_LOAD( "upd23c128040blgy819mjh.ic104", 0x1000000, 0x1000000, CRC(daa0b15f) SHA1(94fc671d33e7901d3d99f986825db53abe34f7f2) )
 
 // the boot program is not dumped: a stand-in, our own code, built by wx/model/fantomx.py, as are the NANDs, each
-// holding an update's tree with the model's PJCODE.txt
+// holding an update's tree with the model's PJCODE.txt and a user volume as the factory leaves it
 #define FANTOMX_BOOT \
 	ROM_REGION64_BE( 0x200000, "boot", ROMREGION_ERASEFF ) \
-	ROM_LOAD( "boot_standin.ic19", 0x000000, 0x200000, CRC(9536663d) SHA1(8947aa8342182560b329b501b7c729955bb47806) )
+	ROM_LOAD( "boot_standin.ic19", 0x000000, 0x200000, CRC(d44ec2f5) SHA1(ccc8b41bf760ea58fdb83b80ee472e84813a4a74) )
 
 ROM_START( fantomx6 )
 	FANTOMX_BOOT
 
 	ROM_REGION( 0x4200000, "nand", 0 )
 	ROM_SYSTEM_BIOS( 0, "v210", "Version 2.10" )
-	ROMX_LOAD( "tc58dvm92a1_x6_v210.ic53", 0x000000, 0x4200000, CRC(296f5f39) SHA1(722e482a14813ca839d48796f1ff7afb86c6e6f4), ROM_BIOS(0) )
+	ROMX_LOAD( "tc58dvm92a1_x6_v210.ic53", 0x000000, 0x4200000, CRC(846a4230) SHA1(89e5b5328f814a1188d7b4a91420be52fbf715e8), ROM_BIOS(0) )
 	ROM_SYSTEM_BIOS( 1, "v107", "Version 1.07" )
-	ROMX_LOAD( "tc58dvm92a1_x6_v107.ic53", 0x000000, 0x4200000, CRC(ba74c454) SHA1(511fad4ef4a390be26a4f3cb2ff5d21ed1513ece), ROM_BIOS(1) )
+	ROMX_LOAD( "tc58dvm92a1_x6_v107.ic53", 0x000000, 0x4200000, CRC(9a378c3e) SHA1(867084a453837e0da7ec1d426d2c64c05f68caae), ROM_BIOS(1) )
 
 	FANTOMX_WAVE_ROMS
 ROM_END
@@ -871,9 +890,9 @@ ROM_START( fantomx7 )
 
 	ROM_REGION( 0x4200000, "nand", 0 )
 	ROM_SYSTEM_BIOS( 0, "v210", "Version 2.10" )
-	ROMX_LOAD( "tc58dvm92a1_x7_v210.ic53", 0x000000, 0x4200000, CRC(c13616df) SHA1(6a11a34157224f90eb0d40340399af89fac6c5b9), ROM_BIOS(0) )
+	ROMX_LOAD( "tc58dvm92a1_x7_v210.ic53", 0x000000, 0x4200000, CRC(6c330bd6) SHA1(5a6a193eedfadb3e0da04e47a59315284e4b9f8c), ROM_BIOS(0) )
 	ROM_SYSTEM_BIOS( 1, "v107", "Version 1.07" )
-	ROMX_LOAD( "tc58dvm92a1_x7_v107.ic53", 0x000000, 0x4200000, CRC(6e758e0d) SHA1(fd5b1e590b3141fdeab7a98015d669766c47d611), ROM_BIOS(1) )
+	ROMX_LOAD( "tc58dvm92a1_x7_v107.ic53", 0x000000, 0x4200000, CRC(4e36c667) SHA1(d86a9165b047ddc0736d624310989874be949abb), ROM_BIOS(1) )
 
 	FANTOMX_WAVE_ROMS
 ROM_END
@@ -883,9 +902,9 @@ ROM_START( fantomx8 )
 
 	ROM_REGION( 0x4200000, "nand", 0 )
 	ROM_SYSTEM_BIOS( 0, "v210", "Version 2.10" )
-	ROMX_LOAD( "tc58dvm92a1_x8_v210.ic53", 0x000000, 0x4200000, CRC(c9429963) SHA1(799ef44d12956b48e9c532e80576dded564398af), ROM_BIOS(0) )
+	ROMX_LOAD( "tc58dvm92a1_x8_v210.ic53", 0x000000, 0x4200000, CRC(6447846a) SHA1(0ba2faaf979b107d966038a11219fa1ad472f27f), ROM_BIOS(0) )
 	ROM_SYSTEM_BIOS( 1, "v107", "Version 1.07" )
-	ROMX_LOAD( "tc58dvm92a1_x8_v107.ic53", 0x000000, 0x4200000, CRC(36775aa5) SHA1(3b6fc027884430dd31bb8e5ab2227aeb68190abe), ROM_BIOS(1) )
+	ROMX_LOAD( "tc58dvm92a1_x8_v107.ic53", 0x000000, 0x4200000, CRC(163412cf) SHA1(638d1ae012616be987bdbf601b0b585ce4f5308f), ROM_BIOS(1) )
 
 	FANTOMX_WAVE_ROMS
 ROM_END
