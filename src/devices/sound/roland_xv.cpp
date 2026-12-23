@@ -256,7 +256,6 @@ void roland_xv_device::device_start()
 	save_item(NAME(m_bank_live));
 	save_item(NAME(m_ramp_phase));
 	save_item(NAME(m_dsp->cursor));
-	save_item(NAME(m_dsp->cancel));
 	save_item(NAME(m_dsp->work_phase));
 	save_item(NAME(m_dsp->acc));
 	save_item(NAME(m_dsp->product));
@@ -1740,7 +1739,7 @@ void roland_xv_device::decode_row(int n)
 	if (conditional)
 	{
 		control &= 0x3fff;
-		if (BIT(r.w1, 12) && !BIT(r.w1, 15))
+		if (BIT(r.w1, 12) && (!BIT(r.w1, 15) || predicated))
 			control |= 0x4000;
 		bus &= 0xe000;
 	}
@@ -1751,7 +1750,7 @@ void roland_xv_device::decode_row(int n)
 	const bool immediate_memory = !conditional && BIT(control, 14) && BIT(bus, 15);
 	const bool second_tap = r.mode2 == MEM_NONE && BIT(r.address2, 9);
 	r.second = flow_memory || ((parameter || BIT(control, 14)) && (r.mode2 != MEM_NONE || second_tap));
-	const u16 literal = (flow_memory || immediate_memory || (r.second && parameter)) ? (r.operand & 0xe000) : (r.second || far_jump) ? 0 : r.operand;
+	const u16 literal = (flow_memory || immediate_memory || (r.second && (parameter || (predicated && BIT(r.w1, 15))))) ? (r.operand & 0xe000) : (r.second || far_jump) ? 0 : r.operand;
 	r.coefficient = s32(s16(literal)) * 256;
 	r.gated = predicated && (r.predicate == PREDICATE_WRITE || r.predicate == PREDICATE_SHIFT || r.predicate == PREDICATE_SPECIAL);
 	r.special = predicated && (r.predicate == PREDICATE_SHIFT || r.predicate == PREDICATE_SPECIAL);
@@ -2086,7 +2085,6 @@ void roland_xv_device::run_dsp(const s64 *mix, u64 claimed)
 			reversed |= BIT(s.cursor, 22 - bit) << bit;
 		m_high_cells[HIGH_REVERSED] = reversed;
 	}
-	s.cancel = 0;
 
 	if (m_recompiler)
 		m_recompiler->run();
@@ -2154,7 +2152,6 @@ void roland_xv_device::interpret(int pc, int pending)
 			execute(row, commit, predicate);
 		else
 		{
-			s.cancel = 0;
 			if (!s.last_hold)
 			{
 				s.flag = s.last;
@@ -2162,8 +2159,6 @@ void roland_xv_device::interpret(int pc, int pending)
 				s.last_hold = 1;
 			}
 		}
-		if (predicate && cancels(row))
-			s.cancel = 1;
 		s.steps++;
 		if (pc + 1 == m_rows_mapped)
 			break;
@@ -2217,13 +2212,9 @@ void roland_xv_device::execute(const dsp_row &row, bool commit, bool predicate)
 	const u8 shift_entered = s.product_shift;
 	const s32 p = s32(product_entered >> 4);
 	const s32 r = s.latch[0], sl = s.latch[1], m = s.latch[2], c = s.latch[3];
-	const bool cancelled = s.cancel;
-	s.cancel = 0;
 
 	const auto access = [&](int mode, u16 address)
 	{
-		if (cancelled && mode >= MEM_STORE_P && mode <= MEM_STORE_B)
-			return;
 		switch (mode)
 		{
 		case MEM_NONE:
@@ -2305,7 +2296,7 @@ void roland_xv_device::execute(const dsp_row &row, bool commit, bool predicate)
 		return;
 	}
 
-	const s64 whole = m_wx_lineage && row.special && row.predicate != PREDICATE_SHIFT && (row.argument & 7) == SPECIAL_COPY ? ~s64(15) : ~s64(0);
+	const s64 whole = m_wx_lineage && row.special && row.predicate != PREDICATE_SHIFT && (row.argument & 0xf) == SPECIAL_COPY ? ~s64(15) : ~s64(0);
 	s64 left = 0;
 	switch (f.left)
 	{
@@ -2394,7 +2385,7 @@ void roland_xv_device::execute(const dsp_row &row, bool commit, bool predicate)
 			}
 			if ((row.argument & 7) != SPECIAL_COPY || !m_wx_lineage)
 				result = bypass ? right : s64(v) * 16;
-			else if (special < 0)
+			else if (special < 0 && !BIT(row.argument, 3))
 				result = (((f.negate_left ? -left : left) >> 4) + 1) * 16;
 			else
 				add();

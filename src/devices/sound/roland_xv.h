@@ -152,7 +152,6 @@ public:
 	};
 
 	static constexpr int FAR_JUMP_ARGUMENT = 3;
-	static constexpr int CANCEL_ARGUMENT = 4;
 
 	enum special_op { SPECIAL_MAX = 0, SPECIAL_MIN = 1, SPECIAL_FEEDBACK = 2, SPECIAL_NORMALIZE = 3, SPECIAL_AND = 4, SPECIAL_OR = 5, SPECIAL_XOR = 6, SPECIAL_COPY = 7 };
 
@@ -172,7 +171,6 @@ public:
 		u32 late_count;
 		u32 cursor;
 		u32 work_phase;
-		u32 cancel;
 	};
 
 	class dsp_recompiler
@@ -361,7 +359,6 @@ protected:
 	static constexpr int HOST_WORDS = MAX_ROWS / 32;
 	// whether a mode-5 predicated row's argument (W1 bits 7:4) raises interrupt reason 10: 2 and 6 do
 	static bool host_argument(u16 w1) { const int argument = (w1 >> 4) & 0xf; return argument == 2 || argument == 6; }
-	bool cancels(const dsp_row &r) const { return m_wx_lineage && r.kind == ROW_PREDICATED && r.predicate == PREDICATE_HOST && ((r.w1 >> 4) & 0xf) == CANCEL_ARGUMENT; }
 	bool parameter_alternative(const dsp_row &r) const { return r.kind == ROW_PREDICATED && (m_wx_lineage ? r.predicate <= PREDICATE_SHIFT : r.predicate >= PREDICATE_PARAMETER); }
 	bool parameter_store(const dsp_row &r) const { return !m_wx_lineage && r.predicate == PREDICATE_PARAMETER_STORE; }
 	void wx_lineage() { m_wx_lineage = true; }
