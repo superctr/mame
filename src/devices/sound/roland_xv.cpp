@@ -28,8 +28,7 @@
       40000000-7fffffff
 
     TODO:
-    - which of the filter's integrators moves first; types 0-6 and the
-      saturation with moving integrators
+    - the filter's types 4-6 with moving integrators
     - format 0, loop mode 3, word 0x60 bits 9:8 and 6, words 0x72-0x7f,
       the DPCM history at a relaunch, the cache's twentieth bit, the seam
       probe's place in the sample
@@ -1456,11 +1455,19 @@ void roland_xv_device::fill(int n, int consumer)
 
 s32 roland_xv_device::interpolate(int n, u32 phase, int gain) const
 {
-	const bool wide = !BIT(object_word(n, VOICE_CONTROL), 12);
+	const u16 control = object_word(n, VOICE_CONTROL);
+	const bool wide = !BIT(control, 12);
 	const int consumer = phase >> 16;
 	const int fraction = (phase >> 9) & 0x7f;
-	const s32 c0 = m_interp_weights[0][fraction], c1 = m_interp_weights[1][fraction], c2 = m_interp_weights[2][fraction];
-	const s32 weight[4] = { 4096 - c0, c0 - c1, c1 - c2, c2 };
+	s32 weight[4] = { 0, 4096, 0, 0 };
+	if (!BIT(control, 4))
+	{
+		const s32 c0 = m_interp_weights[0][fraction], c1 = m_interp_weights[1][fraction], c2 = m_interp_weights[2][fraction];
+		weight[0] = 4096 - c0;
+		weight[1] = c0 - c1;
+		weight[2] = c1 - c2;
+		weight[3] = c2;
+	}
 	s32 sum = 0;
 	for (int i = 0; i < 4; i++)
 	{
@@ -1556,8 +1563,9 @@ s32 roland_xv_device::filter(int n, int type, s32 sample)
 	else if (type < FILTER_HIGH_POLE)
 	{
 		const s32 damping = type < FILTER_LOW_SHELF ? s32((s64(q) * band) >> 15) : band;
-		const s32 low = clamp24(v.filter_low + ((s64(f) * band) >> 15));
-		const s32 high = clamp24(s64(sample) - low - damping);
+		const s64 sum = v.filter_low + ((s64(f) * band) >> 15);
+		const s32 low = clamp24(sum);
+		const s32 high = clamp24(sample - sum - damping);
 		v.filter_low = low;
 		v.filter_band = clamp24(band + ((s64(f) * high) >> 15));
 
