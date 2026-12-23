@@ -2580,7 +2580,7 @@ void roland_wx_core_device::serial_out()
 	}
 	for (int k = 0; k < DAC_PAIRS; k++)
 		for (int c = 0; c < 2; c++)
-			if (m_pin_cell[k][c] >= 0)
+			if (m_pin_cell[k][c] >= 0 && BIT(reg(OUTPUT_ENABLE + k), 15))
 				m_out[2 * k + c] = m_bus[m_pin_cell[k][c] - IBUS_MIX];
 	record();
 	for (int c = 0; c < 2; c++)
@@ -2780,7 +2780,10 @@ void roland_wx_device::write(offs_t offset, u8 data)
 			m_core[k]->write(offset & (WINDOW_BYTES - 1), data);
 		return;
 	}
-	m_core[c]->write(offset & (WINDOW_BYTES - 1), data);
+	if (!c && word >= roland_wx_core_device::OUTPUT_ENABLE && word < roland_wx_core_device::OUTPUT_ENABLE + roland_wx_core_device::DAC_PAIRS)
+		m_core[c]->synced_write(offset & (WINDOW_BYTES - 1), data);
+	else
+		m_core[c]->write(offset & (WINDOW_BYTES - 1), data);
 }
 
 

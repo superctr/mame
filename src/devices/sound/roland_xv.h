@@ -563,6 +563,7 @@ public:
 	static constexpr int RECORD_CELL = 0x3e0;
 	static constexpr int RECORD_CONTROLS = 6;
 	static constexpr u32 RECORD_ENABLE = 1U << 29;
+	static constexpr int OUTPUT_ENABLE = 0x44;
 
 	roland_wx_core_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
 
@@ -572,6 +573,7 @@ public:
 	u32 record_word(offs_t offset, bool side_effects);
 	u32 record_control_r(int reg) const { return m_record_control[reg]; }
 	void record_control_w(int reg, u32 data);
+	void synced_write(offs_t offset, u8 data) { sync(); write(offset, data); }
 
 protected:
 	virtual void device_start() override ATTR_COLD;
