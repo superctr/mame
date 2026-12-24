@@ -22,14 +22,13 @@
     - one interrupt block, enable and memory configuration on +000
     - one 2^21-cell effect RAM, 22-bit records; the cores trade the
       cells 200-27f a sample apart; one voice mix for both DSPs
-    - three DAC pairs from 2cd-2cf/2dd-2df
+    - four DAC pairs from 2cc-2cf/2dc-2df
     - the BA (TC200E1005) on its CS32 port; wave cells with bit 29 set
       are the sample RAM, a cell for every 16 bits of the BA's addresses
       40000000-7fffffff
 
     TODO:
-    - the filter's types 4-6 with moving integrators
-    - format 0, loop mode 3, word 0x60 bits 9:8 and 6, words 0x72-0x7f,
+    - format 0, loop mode 3, word 0x60 bits 9:8, words 0x72-0x7f,
       the DPCM history at a relaunch, the cache's twentieth bit, the seam
       probe's place in the sample
     - predicate mode 5's other role; ERAM arbitration between a tap, a
@@ -38,8 +37,8 @@
     - the I/O sequencer's other control words and the pins' timing
     - configuration words 0x12-0x19 beyond bank 1's width
     - paired structures 4-6
-    - whether a one-shot's end raises reason 0; reason 8
-    - WX: its I/O sequencer's words, reason 10, words 0x1a-0x23,
+    - reason 8
+    - WX: its I/O sequencer's words, words 0x1a-0x23,
       0x3e-0x49, the mix shared between the cores
 
 ***************************************************************************/
@@ -1070,7 +1069,6 @@ void roland_xv_device::update_irq()
 	}
 }
 
-// the next mode-5 row waiting, as reason 10 with the row in word 0x1a
 void roland_xv_device::present_host()
 {
 	if (BIT(m_irq_pending, IRQ_HOST))
@@ -1086,14 +1084,12 @@ void roland_xv_device::present_host()
 		}
 }
 
-// a mode-5 row of argument 2 or 6 whose condition held, or is 0, for interrupt reason 10 when the sample ends
 void roland_xv_device::host_fired(int row)
 {
 	m_host_fired[row >> 5] |= u32(1) << (row & 31);
 	*m_host_any = 1;
 }
 
-// the mode-5 rows that fired in the sample, in row order, waiting their turn on reason 10
 void roland_xv_device::host_events()
 {
 	for (int w = 0; w < HOST_WORDS; w++)
@@ -2486,8 +2482,6 @@ void roland_wx_core_device::frame()
 	std::copy_n(m_link_next, LINK_CELLS, m_peer->m_link_cells);
 }
 
-// the I/O table's strobes: each nibble 8-c of a 00xy word names pin SD0-SD4, the outputs from the
-// transmit pointer and SD4 into the receive pointer, the first strobe of a pin left and the second right
 void roland_wx_core_device::decode_pins()
 {
 	std::fill_n(&m_pin_cell[0][0], PINS * 2, -1);
@@ -2518,8 +2512,6 @@ void roland_wx_core_device::decode_pins()
 	}
 }
 
-// cells 3e0/3e1, 32 frames to a block of left then right words, the sample in bits 31:8; while enabled the
-// port asks for a transfer each frame a block holds words not yet read, and a full queue drops its oldest block
 void roland_wx_core_device::record()
 {
 	if ((m_record_control[0] & RECORD_ENABLE) && (m_record_blocks > 1 || (m_record_blocks && m_record_units < RECORD_UNITS)))
@@ -2542,7 +2534,6 @@ void roland_wx_core_device::record()
 	m_record_blocks++;
 }
 
-// a transfer reads the head block from its first word; one that starts after the head was read whole moves on
 u32 roland_wx_core_device::record_word(offs_t offset, bool side_effects)
 {
 	const int word = offset & (RECORD_WORDS - 1);
@@ -2560,7 +2551,6 @@ u32 roland_wx_core_device::record_word(offs_t offset, bool side_effects)
 	return m_record_fifo[m_record_head][word];
 }
 
-// a fresh enable takes no block queued before it; the one being filled goes on
 void roland_wx_core_device::record_control_w(int reg, u32 data)
 {
 	if (!reg && (data & ~m_record_control[0] & RECORD_ENABLE))
@@ -2672,13 +2662,11 @@ void roland_wx_device::core_int(int c, int state)
 	m_int_cb((m_int[0] || m_int[1]) ? 1 : 0);
 }
 
-// written on window 0, taken by both cores: the interrupt enable and the memory configuration
 bool roland_wx_device::shared_word(int word)
 {
 	return word == roland_xv_device::IRQ_MASK || (word > roland_xv_device::IRQ_ACK && word <= 0x19);
 }
 
-// read on window 0 for both cores: the pending mask and the reasons' voice numbers
 bool roland_wx_device::arbitrated_word(int word)
 {
 	return word == roland_xv_device::IRQ_MASK || (word >= roland_xv_device::IRQ_VOICE && word < roland_xv_device::STATUS);

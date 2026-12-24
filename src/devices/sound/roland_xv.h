@@ -362,10 +362,7 @@ protected:
 	int m_inputs;
 	s32 *m_eram_cells;
 	s32 *m_high_cells;
-	// the mode-5 rows whose condition held in the sample, a bit a row, and those waiting for reason 10; the row
-	// presented, which word 0x1a reads
 	static constexpr int HOST_WORDS = MAX_ROWS / 32;
-	// whether a mode-5 predicated row's argument (W1 bits 7:4) raises interrupt reason 10: 2 and 6 do
 	static bool host_argument(u16 w1) { const int argument = (w1 >> 4) & 0xf; return argument == 2 || argument == 6; }
 	bool parameter_alternative(const dsp_row &r) const { return r.kind == ROW_PREDICATED && (m_wx_lineage ? r.predicate <= PREDICATE_SHIFT : r.predicate >= PREDICATE_PARAMETER); }
 	bool parameter_store(const dsp_row &r) const { return !m_wx_lineage && r.predicate == PREDICATE_PARAMETER_STORE; }
@@ -378,7 +375,7 @@ protected:
 	u32 m_host_waiting[HOST_WORDS];
 	u32 *m_host_any;
 	u16 m_host_row;
-	u16 m_host_tag; // bit 10 of word 0x1a: set on the WX's second core
+	u16 m_host_tag;
 	s32 *m_static_link;
 	u32 *m_link_cells;
 	u32 *m_link_next;
@@ -617,16 +614,13 @@ public:
 	auto int_callback() { return m_int_cb.bind(); }
 	auto dreq_callback() { return m_dreq_cb.bind(); }
 
-	// the sample SDRAM on the WX's bus, ending where a module begins
 	void set_sample_sdram(u32 bytes) { subdevice<tc200e1005_device>("ba")->set_sdram(0x6000'0000 - bytes, bytes); }
 
-	// the DIMM's storage, which the BA's registers 1 and 4 size and place
 	void set_module(u32 *storage, u32 bytes) { m_ba->set_module(storage, bytes); }
 
 	u8 read(offs_t offset);
 	void write(offs_t offset, u8 data);
 
-	// the 32-bit port on CS32: the BA's registers, the record port's control and the record port
 	void cs32_map(address_map &map) ATTR_COLD;
 
 protected:
