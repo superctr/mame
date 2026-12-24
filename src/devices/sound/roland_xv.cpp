@@ -242,6 +242,7 @@ void roland_xv_device::device_start()
 	save_item(STRUCT_MEMBER(m_voices, scale_cell));
 	save_item(STRUCT_MEMBER(m_voices, end_cell));
 	save_item(STRUCT_MEMBER(m_voices, parked));
+	save_item(STRUCT_MEMBER(m_voices, stops_at_scale));
 	save_item(STRUCT_MEMBER(m_voices, filter_low));
 	save_item(STRUCT_MEMBER(m_voices, filter_band));
 	save_item(STRUCT_MEMBER(m_voices, pair_smooth));
@@ -829,6 +830,8 @@ void roland_xv_device::object_w(int voice, int word, u16 data)
 				: word < FILTER_BAND ? 0xf : word < SEND_BASE ? 0xff : 0x3f;
 		m_object_regs[voice][word - 1 - OBJECT_BASE] = m_high_latch & width;
 	}
+	if (word == VOICE_CONTROL2 && running(voice))
+		data = (data & ~DECODER) | (object_word(voice, VOICE_CONTROL2) & DECODER);
 	m_object_regs[voice][word - OBJECT_BASE] = data;
 	switch (word)
 	{
@@ -1351,8 +1354,8 @@ void roland_xv_device::launch(int n)
 	v.scale_cell = -1;
 	v.end_cell = -1;
 	v.parked = false;
+	v.stops_at_scale = false;
 	v.lap = false;
-	set_long(n, PHASE, 0);
 	object_ref(n, VOICE_CONTROL2) &= 0x1fff;
 	object_ref(n, ACCUMULATOR) = 0;
 }
@@ -1438,7 +1441,10 @@ void roland_xv_device::fill(int n, int consumer)
 				{
 					v.scale_cell = (producer + LOOP_START_LAG) & 31;
 					if (mode == LOOP_NONE && v.end_cell < 0)
-						v.end_cell = v.scale_cell;
+					{
+						v.stops_at_scale = true;
+						flags |= ENDED_AT_LOOP;
+					}
 				}
 				if (mode == LOOP_NONE && v.region == REGION_END)
 				{
@@ -1463,7 +1469,7 @@ void roland_xv_device::fill(int n, int consumer)
 			producer = (producer + 1) & 31;
 		}
 	}
-	flags = (flags & 0x00df) | (s.backward ? 0x20 : 0) | (producer << 8) | ((acc >> 3) & 0xe000);
+	flags = (flags & 0x00df) | (s.backward ? 0x20 : 0) | (producer << 8) | (wide ? 0xe000 : (acc >> 3) & 0xe000);
 	object_ref(n, ACCUMULATOR) = acc & 0xffff;
 	set_long(n, START, s.address);
 	v.backward = s.backward;
@@ -1524,7 +1530,7 @@ s32 roland_xv_device::source(int n, int gain)
 		return 0;
 	s32 sample;
 	const u16 control = object_word(n, VOICE_CONTROL);
-	const bool ended = v.end_cell >= 0;
+	const bool ended = v.end_cell >= 0 || v.stops_at_scale;
 	const int format = (control >> 12) & 3;
 	if (format == FORMAT_FULL)
 		sample = source_gain(0x7fff * 4, gain);
@@ -1539,6 +1545,11 @@ s32 roland_xv_device::source(int n, int gain)
 			consumer = (phase >> 16) & 31;
 		}
 		sample = interpolate(n, phase, gain);
+	}
+	if (v.stops_at_scale && ((consumer - v.scale_cell) & 31) < 16)
+	{
+		v.parked = true;
+		return 0;
 	}
 
 	u32 step = object_long(n, PITCH_STEP) & 0x3f'ffff;

@@ -28,6 +28,8 @@ public:
 	static constexpr int CACHE_CELLS = 16;
 	static constexpr int CACHE_AHEAD = 12;
 	static constexpr u16 ENDED = 0x00c0;
+	static constexpr u16 ENDED_AT_LOOP = 0x0040;
+	static constexpr u16 DECODER = 0xff00;
 	static constexpr u32 PHASE_MASK = 0x1f'ffff;
 	static constexpr u32 PHASE_LAP = 1 << 21;
 	static constexpr u32 CLOCKS_PER_SAMPLE = 768;
@@ -263,6 +265,7 @@ protected:
 		s8 scale_cell = -1;
 		s8 end_cell = -1;
 		bool parked = false;
+		bool stops_at_scale = false;
 		s32 filter_low = 0;
 		s32 filter_band = 0;
 		s32 pair_smooth = 0;
