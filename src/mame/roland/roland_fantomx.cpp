@@ -15,6 +15,7 @@
     - IC20/IC24 SDRAM as sample RAM on the WX's own bus, a DIMM slot, six
       SRX slots (EXP A-F)
     - IC56 M66291GP USB function controller
+    - PC card slot: ATA cards, CompactFlash by adapter
     - IC60 AK4527B codec, IC75 UDA1351TS DAC with receiver, IC62 TC9271FS
       transmitter
     - 160 x 48 graphic LCD on the sub board
@@ -22,6 +23,7 @@
     00000000-001fffff  boot flash (area 0)
     00800000           NAND control latch: CE, ALE, CLE
     01000000           NAND data
+    02800000           PC card supply latch, bits 0-2
     03000000-0300c000  panel switch rows, four bytes 16 KiB apart
     03800000-03808000  panel LED latches
     08000000-08003fff  WX CS32 port, 32 bits (area 2):
@@ -32,9 +34,12 @@
     0c000000-0cffffff  SDRAM (area 3)
     10000000-100003ff  WX host windows (area 4)
     10404000-1040407f  M66291 USB controller (area 4), INT0 on IRQ2
+    14000000-14ffffff  PC card attribute memory (area 5)
+    16000000-16ffffff  PC card I/O space, the ATA registers
     18000000/18004000  LCD controller, command and data (area 6)
 
-    IRQ0 WX.  SCI: MIDI.  Port J: NAND and card ready.
+    IRQ0 WX.  SCI: MIDI.  Port E bit 5: PC card detect, low with a card in.
+    Port J: NAND ready.
 
     WX serial pins, by the XR's jack board:
     - SD0: DAC 1, OUTPUT A (MIX) and PHONES
@@ -76,7 +81,7 @@
     B:\ROLAND\FANX.PRG and serves TRAPA #35.
 
     TODO:
-    - the XR's LCD controller's part number, the cards
+    - the XR's LCD controller's part number
 
 ****************************************************************************/
 
@@ -86,6 +91,8 @@
 #include "wavecard.h"
 
 #include "bus/midi/midi.h"
+#include "bus/pccard/ataflash.h"
+#include "bus/pccard/pccard.h"
 #include "cpu/sh/sh3comn.h"
 #include "cpu/sh/sh4.h"
 #include "machine/i2chle.h"
@@ -108,6 +115,7 @@
 #define LOG_LCD     (1U << 6)
 #define LOG_PANEL   (1U << 7)
 #define LOG_SPD     (1U << 8)
+#define LOG_CARD    (1U << 9)
 
 #define VERBOSE (0)
 #include "logmacro.h"
@@ -231,14 +239,19 @@ protected:
 		, m_spd(*this, "spd")
 		, m_ram(*this, RAM_TAG)
 		, m_srx(*this, "exp%c", 'a')
+		, m_card(*this, "card")
 		, m_sdram_bytes(sdram_bytes)
+		, m_card_cd(1)
 	{
 	}
+
+	void card_slot(machine_config &config) ATTR_COLD;
 
 	virtual void machine_start() override ATTR_COLD;
 	virtual void machine_reset() override ATTR_COLD;
 
 	void io_map(address_map &map) ATTR_COLD;
+	void card_map(address_map &map) ATTR_COLD;
 
 	u8 nand_r();
 	void nand_w(u8 data);
@@ -252,6 +265,14 @@ protected:
 	void porte_w(offs_t offset, u64 data, u64 mem_mask);
 	u64 porth_r();
 	void porth_w(offs_t offset, u64 data, u64 mem_mask);
+	u64 porte_r();
+	void card_power_w(u8 data);
+	u16 card_attr_r(offs_t offset, u16 mem_mask);
+	void card_attr_w(offs_t offset, u16 data, u16 mem_mask);
+	u16 card_io_r(offs_t offset, u16 mem_mask);
+	void card_io_w(offs_t offset, u16 data, u16 mem_mask);
+	u8 card_reg_r(int reg);
+	void card_reg_w(int reg, u8 data);
 
 	required_device<sh7709_device> m_maincpu;
 	required_device<nand_device> m_nand;
@@ -260,11 +281,14 @@ protected:
 	required_device<fantomx_spd_device> m_spd;
 	required_device<ram_device> m_ram;
 	optional_device_array<roland_srx_slot_device, 6> m_srx;
+	required_device<pccard_slot_device> m_card;
 
 	const u32 m_sdram_bytes;
 	u8 m_latch;
 	u8 m_spd_sda;
 	u8 m_cpu_sda;
+	u8 m_card_power;
+	int m_card_cd;
 };
 
 class fantomxr_state : public fantomx_base_state
@@ -387,11 +411,14 @@ void fantomx_base_state::machine_start()
 	save_item(NAME(m_spd_sda));
 	save_item(NAME(m_cpu_sda));
 	save_item(NAME(m_latch));
+	save_item(NAME(m_card_power));
+	save_item(NAME(m_card_cd));
 }
 
 void fantomx_base_state::machine_reset()
 {
 	m_latch = 0;
+	m_card_power = 0;
 }
 
 void fantomxr_state::machine_start()
@@ -585,12 +612,89 @@ u64 fantomx_base_state::portj_r()
 	return 0xfe | (m_nand->is_busy() ? 0 : 1);
 }
 
+u64 fantomx_base_state::porte_r()
+{
+	return m_card_cd ? 0xff : 0xdf;
+}
+
+void fantomx_base_state::card_power_w(u8 data)
+{
+	if (data != m_card_power)
+		LOGMASKED(LOG_CARD, "%s: card supply %02x\n", machine().describe_context(), data);
+	if (BIT(data, 2) && !BIT(m_card_power, 2) && m_card->get_card_device())
+		m_card->get_card_device()->device().reset();
+	m_card_power = data;
+}
+
+u16 fantomx_base_state::card_attr_r(offs_t offset, u16 mem_mask)
+{
+	return m_card->read_reg_swap(offset, mem_mask);
+}
+
+void fantomx_base_state::card_attr_w(offs_t offset, u16 data, u16 mem_mask)
+{
+	LOGMASKED(LOG_CARD, "%s: card attribute %06x = %04x & %04x\n", machine().describe_context(), offset << 1, data, mem_mask);
+	m_card->write_reg_swap(offset, data, mem_mask);
+}
+
+// the I/O space's sixteen bytes as the card's register indices: the task file, the data register's two bytes, error,
+// alternate status and drive address
+static constexpr s8 s_card_regs[16] = { 0, 1, 2, 3, 4, 5, 6, 7, 0, 0, -1, -1, -1, 1, 14, 15 };
+
+u8 fantomx_base_state::card_reg_r(int reg)
+{
+	const int index = s_card_regs[reg];
+	return index < 0 ? 0xff : u8(m_card->read_memory(index, 0x00ff));
+}
+
+void fantomx_base_state::card_reg_w(int reg, u8 data)
+{
+	const int index = s_card_regs[reg];
+	if (index >= 0)
+		m_card->write_memory(index, data, 0x00ff);
+}
+
+u16 fantomx_base_state::card_io_r(offs_t offset, u16 mem_mask)
+{
+	const int reg = (offset << 1) & 15;
+	if (mem_mask == 0xffff && !(reg & 7))
+		return swapendian_int16(m_card->read_memory(0, 0xffff));
+	u16 data = 0xffff;
+	if (ACCESSING_BITS_8_15)
+		data = (data & 0x00ff) | card_reg_r(reg) << 8;
+	if (ACCESSING_BITS_0_7)
+		data = (data & 0xff00) | card_reg_r(reg | 1);
+	return data;
+}
+
+void fantomx_base_state::card_io_w(offs_t offset, u16 data, u16 mem_mask)
+{
+	const int reg = (offset << 1) & 15;
+	if (mem_mask == 0xffff && !(reg & 7))
+		m_card->write_memory(0, swapendian_int16(data), 0xffff);
+	else
+	{
+		if (ACCESSING_BITS_8_15)
+			card_reg_w(reg, data >> 8);
+		if (ACCESSING_BITS_0_7)
+			card_reg_w(reg | 1, data & 0xff);
+	}
+}
+
+void fantomx_base_state::card_map(address_map &map)
+{
+	map(0x02800000, 0x02800000).w(FUNC(fantomx_base_state::card_power_w));
+	map(0x14000000, 0x14ffffff).rw(FUNC(fantomx_base_state::card_attr_r), FUNC(fantomx_base_state::card_attr_w));
+	map(0x16000000, 0x1600000f).mirror(0xfffff0).rw(FUNC(fantomx_base_state::card_io_r), FUNC(fantomx_base_state::card_io_w));
+}
+
 void fantomxr_state::main_map(address_map &map)
 {
 	map(0x00000000, 0x1fffffff).rw(FUNC(fantomxr_state::unknown_r), FUNC(fantomxr_state::unknown_w));
 	map(0x00000000, 0x001fffff).rom().region("boot", 0);
 	map(0x00800000, 0x00800000).w(FUNC(fantomxr_state::latch_w));
 	map(0x01000000, 0x01000003).rw(FUNC(fantomxr_state::nand_r), FUNC(fantomxr_state::nand_w));
+	card_map(map);
 	map(0x03000000, 0x03000000).select(0xc000).r(FUNC(fantomxr_state::panel_r));
 	map(0x03800000, 0x03800000).select(0xc000).w(FUNC(fantomxr_state::led_w));
 	map(0x08000000, 0x08003fff).m(m_wx, FUNC(roland_wx_device::cs32_map));
@@ -603,7 +707,7 @@ void fantomxr_state::main_map(address_map &map)
 void fantomx_base_state::io_map(address_map &map)
 {
 	map(SH3_PORT_A, SH3_PORT_SC + 7).rw(FUNC(fantomx_base_state::port_r), FUNC(fantomx_base_state::port_w));
-	map(SH3_PORT_E, SH3_PORT_E + 7).w(FUNC(fantomx_base_state::porte_w));
+	map(SH3_PORT_E, SH3_PORT_E + 7).rw(FUNC(fantomx_base_state::porte_r), FUNC(fantomx_base_state::porte_w));
 	map(SH3_PORT_H, SH3_PORT_H + 7).rw(FUNC(fantomx_base_state::porth_r), FUNC(fantomx_base_state::porth_w));
 	map(SH3_PORT_J, SH3_PORT_J + 7).r(FUNC(fantomx_base_state::portj_r));
 }
@@ -623,6 +727,17 @@ void fantomxr_state::wx_wave_map(address_map &map)
 	map(0x3000000, 0x3ffffff).rom().region("waveb", 0);
 	for (int slot = 0; slot < 6; slot++)
 		map(SRX_BASE[slot], SRX_BASE[slot] + 0xffffff).r(m_srx[slot], FUNC(roland_srx_slot_device::read16));
+}
+
+static void fantomx_cards(device_slot_interface &device)
+{
+	device.option_add("cf", ATA_FLASH_PCCARD);
+}
+
+void fantomx_base_state::card_slot(machine_config &config)
+{
+	PCCARD_SLOT(config, m_card, fantomx_cards, nullptr);
+	m_card->cd1().set([this] (int state) { m_card_cd = state; });
 }
 
 void fantomxr_state::fantomxr(machine_config &config)
@@ -684,6 +799,8 @@ void fantomxr_state::fantomxr(machine_config &config)
 	input.front();
 	input.add_route(0, "wx:core0", 1.0, 0);
 	input.add_route(1, "wx:core0", 1.0, 1);
+
+	card_slot(config);
 }
 
 void fantomx_state::portsc_w(offs_t offset, u64 data, u64 mem_mask)
@@ -698,6 +815,7 @@ void fantomx_state::main_map(address_map &map)
 	map(0x00000000, 0x001fffff).rom().region("boot", 0);
 	map(0x00800000, 0x00800000).w(FUNC(fantomx_state::latch_w));
 	map(0x01000000, 0x01000003).rw(FUNC(fantomx_state::nand_r), FUNC(fantomx_state::nand_w));
+	card_map(map);
 	map(0x08000000, 0x08003fff).m(m_wx, FUNC(roland_wx_device::cs32_map));
 	map(0x0c000000, 0x0dffffff).ram().share("sdram");
 	map(0x10000000, 0x100003ff).rw(m_wx, FUNC(roland_wx_device::read), FUNC(roland_wx_device::write));
@@ -780,6 +898,8 @@ void fantomx_state::keyboard(machine_config &config)
 	input.front();
 	input.add_route(0, "wx:core0", 1.0, 0);
 	input.add_route(1, "wx:core0", 1.0, 1);
+
+	card_slot(config);
 }
 
 void fantomx_state::fantomx6(machine_config &config)
