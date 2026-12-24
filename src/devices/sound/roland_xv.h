@@ -27,6 +27,7 @@ public:
 	static constexpr int SENDS = 6;
 	static constexpr int CACHE_CELLS = 16;
 	static constexpr int CACHE_AHEAD = 12;
+	static constexpr u16 ENDED = 0x00c0;
 	static constexpr u32 PHASE_MASK = 0x1f'ffff;
 	static constexpr u32 PHASE_LAP = 1 << 21;
 	static constexpr u32 CLOCKS_PER_SAMPLE = 768;

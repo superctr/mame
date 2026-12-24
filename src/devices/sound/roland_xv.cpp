@@ -824,7 +824,7 @@ void roland_xv_device::object_w(int voice, int word, u16 data)
 	{
 		if (!BIT(word, 0) || (BIT(m_regs[MODE], 6) && (word == BLOCK_CONTROL + 1 || word == PARAMETER_SLOPE + 1)))
 			return;
-		const u16 width = word < START ? 0x3f : word == START + 1 ? u16(m_address_mask >> 16) : word < CUTOFF_RAMP ? 0xfff : word < CUTOFF_SLOPE ? 0x3ff
+		const u16 width = word < START ? 0x3f : word <= END + 1 ? u16(m_address_mask >> 16) : word < CUTOFF_RAMP ? 0xfff : word < CUTOFF_SLOPE ? 0x3ff
 				: word < FILTER_BAND ? 0xf : word < SEND_BASE ? 0xff : 0x3f;
 		m_object_regs[voice][word - 1 - OBJECT_BASE] = m_high_latch & width;
 	}
@@ -832,7 +832,8 @@ void roland_xv_device::object_w(int voice, int word, u16 data)
 	switch (word)
 	{
 	case START + 1:
-		launch(voice);
+		if (!(object_word(voice, VOICE_CONTROL2) & ENDED))
+			launch(voice);
 		break;
 
 	case FILTER_BAND + 1:
@@ -1363,7 +1364,7 @@ roland_xv_device::address_step roland_xv_device::advance(int n, address_step s) 
 
 	if (!s.backward)
 	{
-		if (index != end)
+		if ((s.address & m_address_mask) != (object_long(n, END) & m_address_mask))
 			return { in_bank(s.address, index + 1), false, false };
 		switch (mode)
 		{
@@ -1383,11 +1384,11 @@ roland_xv_device::address_step roland_xv_device::advance(int n, address_step s) 
 void roland_xv_device::cross(int n, u32 address)
 {
 	voice &v = m_voices[n];
-	const u32 index = address & INDEX_MASK;
+	const u32 at = address & m_address_mask;
 	u8 region;
-	if (index == (object_long(n, END) & INDEX_MASK))
+	if (at == (object_long(n, END) & m_address_mask))
 		region = REGION_END;
-	else if (index == (object_long(n, LOOP_START) & INDEX_MASK))
+	else if (at == (object_long(n, LOOP_START) & m_address_mask))
 		region = REGION_LOOP;
 	else
 	{
@@ -1442,6 +1443,7 @@ void roland_xv_device::fill(int n, int consumer)
 				{
 					v.fetching = false;
 					v.end_cell = producer;
+					flags |= ENDED;
 				}
 				else
 				{
