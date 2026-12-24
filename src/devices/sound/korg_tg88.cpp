@@ -217,9 +217,14 @@ s32 korg_tg88_device::update_voice(unsigned number)
 	v.fraction = position & 0x1fff;
 	if (s32(v.address) >= loop_end)
 	{
-		if (length > 0)
-			v.address = loop_start + (v.address - loop_start) % length;
-		v.looped = true;
+		if (BIT(m_register[number * REGISTERS + 1], 7))
+			v.active = false;
+		else
+		{
+			if (length > 0)
+				v.address = loop_start + (v.address - loop_start) % length;
+			v.looped = true;
+		}
 	}
 
 	return (std::clamp<s64>(sum >> 7, -0x80000, 0x7ffff) * v.level) >> 15;
