@@ -2142,12 +2142,7 @@ void roland_xv_device::interpret(int pc, int pending)
 	{
 		if (pc > m_rows_end && pending < 0)
 		{
-			if (!s.last_hold)
-			{
-				s.flag = s.last;
-				s.flag_carry = s.last_carry;
-				s.last_hold = 1;
-			}
+			s.settle();
 			s.steps = std::min<u32>(m_row_budget, s.steps + m_rows_mapped - pc);
 			break;
 		}
@@ -2184,14 +2179,7 @@ void roland_xv_device::interpret(int pc, int pending)
 		if (!row.inert)
 			execute(row, commit, predicate);
 		else
-		{
-			if (!s.last_hold)
-			{
-				s.flag = s.last;
-				s.flag_carry = s.last_carry;
-				s.last_hold = 1;
-			}
-		}
+			s.settle();
 		s.steps++;
 		if (pc + 1 == m_rows_mapped)
 			break;
@@ -2201,12 +2189,8 @@ void roland_xv_device::interpret(int pc, int pending)
 			pending = row.kind == ROW_JUMP || row.kind == ROW_FAR_JUMP ? row.target : (next + row.displacement) & m_pc_mask;
 		pc = next;
 	}
-	if (s.steps < u32(m_row_budget) && !s.last_hold)
-	{
-		s.flag = s.last;
-		s.flag_carry = s.last_carry;
-		s.last_hold = 1;
-	}
+	if (s.steps < u32(m_row_budget))
+		s.settle();
 }
 
 bool roland_xv_device::condition(int code) const
@@ -2320,12 +2304,7 @@ void roland_xv_device::execute(const dsp_row &row, bool commit, bool predicate)
 
 	if (row.hold)
 	{
-		if (!s.last_hold)
-		{
-			s.flag = s.last;
-			s.flag_carry = s.last_carry;
-			s.last_hold = 1;
-		}
+		s.settle();
 		return;
 	}
 

@@ -175,6 +175,8 @@ public:
 		u32 late_count;
 		u32 cursor;
 		u32 work_phase;
+
+		void settle() { if (!last_hold) { flag = last; flag_carry = last_carry; last_hold = 1; } }
 	};
 
 	class dsp_recompiler
