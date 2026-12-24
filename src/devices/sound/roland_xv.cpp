@@ -1671,13 +1671,12 @@ int roland_xv_device::structure(int n) const
 
 void roland_xv_device::run_pair(int n, int kind, s64 *mix, u64 &claimed)
 {
-	// FIXME: a pair's voices drop gain code bit 3, fitted to a plugin; unmeasured on silicon
-	const s32 w1 = source(n, object_word(n, VOICE_CONTROL) & 7);
+	const s32 w1 = source(n, object_word(n, VOICE_CONTROL) & 0xf);
 	service_ramps(n);
 	s32 w2 = 0;
 	if (running(n + 1))
 	{
-		w2 = source(n + 1, object_word(n + 1, VOICE_CONTROL) & 7);
+		w2 = source(n + 1, object_word(n + 1, VOICE_CONTROL) & 0xf);
 		service_ramps(n + 1);
 	}
 
@@ -1694,8 +1693,8 @@ void roland_xv_device::run_pair(int n, int kind, s64 *mix, u64 &claimed)
 		partner.pair_smooth = clamp24(partner.pair_smooth + (s64(d) * rate) / (1 << 15));
 		return d;
 	};
-	auto boost = [&](s32 x) { return s32(std::clamp<s64>((s64(x) * gain) / (1 << 8), -ceiling, ceiling)); };
-	auto ring = [](s32 a, s32 b) { return clamp24((s64(a) * b) / (1 << 15)); };
+	auto boost = [&](s32 x) { return s32(std::clamp<s64>((s64(x) * gain) >> 12, -ceiling, ceiling)); };
+	auto ring = [](s32 a, s32 b) { return clamp24((s64(a >> 4) * b) >> 15); };
 
 	s32 out;
 	switch (kind)
