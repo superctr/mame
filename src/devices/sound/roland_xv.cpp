@@ -1575,9 +1575,9 @@ s32 roland_xv_device::filter(int n, int type, s32 sample)
 		case FILTER_BPF: out = v.filter_band; break;
 		case FILTER_HPF: out = high; break;
 		case FILTER_PKG: out = clamp24(s64(low) - high); break;
-		case FILTER_NOTCH: out = clamp24(s64(sample) - damping); break;
+		case FILTER_NOTCH: out = clamp24(sum + high); break;
 		case FILTER_LOW_SHELF: out = clamp24(sample + ((s64(q) * low) >> 14)); break;
-		case FILTER_PEAK: out = clamp24(sample + ((s64(q) * v.filter_band) >> 14)); break;
+		case FILTER_PEAK: out = clamp24(sample + ((s64(q) * band) >> 14)); break;
 		default: out = clamp24(sample + ((q * (s64(sample) - low - band)) >> 14)); break;
 		}
 	}
