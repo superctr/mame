@@ -96,7 +96,6 @@ roland_xv_device::roland_xv_device(const machine_config &mconfig, device_type ty
 	, m_address_mask(ADDRESS_MASK)
 	, m_wide_records(false)
 	, m_narrow_bank(true)
-	, m_recompile(true)
 	, m_voice_from_mix(false)
 	, m_static_linked(false)
 	, m_shared_link(false)
@@ -168,8 +167,7 @@ void roland_xv_device::device_start()
 	if (m_link)
 		m_link->m_master = this;
 
-	if (m_recompile)
-		m_recompiler = dsp_recompiler::create(*this);
+	m_recompiler = dsp_recompiler::create(*this);
 	m_dsp = static_cast<dsp_state *>(alloc_near(sizeof(dsp_state), alignof(dsp_state)));
 	m_iram = static_cast<u32 *>(alloc_near(sizeof(u32) * IBUS_IRAM_END, alignof(u32)));
 	m_work = static_cast<s32 *>(alloc_near(sizeof(s32) * 2 * WORK_CELLS, alignof(s32)));

@@ -345,7 +345,6 @@ protected:
 	u32 m_address_mask;
 	bool m_wide_records;
 	bool m_narrow_bank;
-	bool m_recompile;
 	bool m_voice_from_mix;
 	bool m_static_linked;
 	bool m_shared_link;
