@@ -267,6 +267,8 @@ protected:
 		s8 scale_cell = -1;
 		s8 end_cell = -1;
 		bool parked = false;
+		bool held = false;
+		s32 pending = 0;
 		bool stops_at_scale = false;
 		s32 filter_low = 0;
 		s32 filter_band = 0;
@@ -435,6 +437,7 @@ protected:
 	s32 interpolate(int n, u32 phase, int gain) const;
 	static s32 source_gain(s32 quarters, int gain);
 	s32 source(int n, int gain);
+	s32 step_source(int n, int gain);
 	s32 filter(int n, int type, s32 sample);
 	void service_ramps(int n);
 	s32 amplitude(int n, s32 sample);

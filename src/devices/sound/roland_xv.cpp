@@ -239,6 +239,8 @@ void roland_xv_device::device_start()
 	save_item(STRUCT_MEMBER(m_voices, scale_cell));
 	save_item(STRUCT_MEMBER(m_voices, end_cell));
 	save_item(STRUCT_MEMBER(m_voices, parked));
+	save_item(STRUCT_MEMBER(m_voices, held));
+	save_item(STRUCT_MEMBER(m_voices, pending));
 	save_item(STRUCT_MEMBER(m_voices, stops_at_scale));
 	save_item(STRUCT_MEMBER(m_voices, filter_low));
 	save_item(STRUCT_MEMBER(m_voices, filter_band));
@@ -835,6 +837,10 @@ void roland_xv_device::object_w(int voice, int word, u16 data)
 	case START + 1:
 		if (!(object_word(voice, VOICE_CONTROL2) & ENDED))
 			launch(voice);
+		break;
+
+	case SAMPLE_COUNT + 1:
+		m_voices[voice].held = true;
 		break;
 
 	case FILTER_BAND + 1:
@@ -1516,8 +1522,25 @@ s32 roland_xv_device::source(int n, int gain)
 	if (m_voice_from_mix)
 		return m_bus[n & (BUSES - 1)];
 	voice &v = m_voices[n];
-	const u32 count = (object_long(n, SAMPLE_COUNT) + 1) & 0x3f'ffff;
-	set_long(n, SAMPLE_COUNT, count & 0x1f'ffff ? count : 0);
+	const u32 count = object_long(n, SAMPLE_COUNT);
+	const u32 next_count = (count + 1) & 0x3f'ffff;
+	set_long(n, SAMPLE_COUNT, next_count & 0x1f'ffff ? next_count : 0);
+	if (v.held && (count & 0x1f'ffff))
+	{
+		const int format = (object_word(n, VOICE_CONTROL) >> 12) & 3;
+		if (!v.parked && format != FORMAT_FULL && format != FORMAT_IDLE)
+			fill(n, object_word(n, PHASE) & 31);
+		return 0;
+	}
+	v.held = false;
+	const s32 out = v.pending;
+	v.pending = step_source(n, gain);
+	return out;
+}
+
+s32 roland_xv_device::step_source(int n, int gain)
+{
+	voice &v = m_voices[n];
 	u32 phase = object_long(n, PHASE) & (PHASE_MASK | PHASE_LAP);
 	int consumer = (phase >> 16) & 31;
 	if (v.parked)
