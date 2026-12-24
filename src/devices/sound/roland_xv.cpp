@@ -241,6 +241,7 @@ void roland_xv_device::device_start()
 	save_item(STRUCT_MEMBER(m_voices, scaled));
 	save_item(STRUCT_MEMBER(m_voices, scale_cell));
 	save_item(STRUCT_MEMBER(m_voices, end_cell));
+	save_item(STRUCT_MEMBER(m_voices, parked));
 	save_item(STRUCT_MEMBER(m_voices, filter_low));
 	save_item(STRUCT_MEMBER(m_voices, filter_band));
 	save_item(STRUCT_MEMBER(m_voices, pair_smooth));
@@ -1349,18 +1350,18 @@ void roland_xv_device::launch(int n)
 	v.scaled = false;
 	v.scale_cell = -1;
 	v.end_cell = -1;
+	v.parked = false;
 	v.lap = false;
 	set_long(n, PHASE, 0);
 	object_ref(n, VOICE_CONTROL2) &= 0x1fff;
 	object_ref(n, ACCUMULATOR) = 0;
 }
 
-roland_xv_device::address_step roland_xv_device::advance(int n, address_step s) const
+roland_xv_device::address_step roland_xv_device::advance(int n, address_step s, int mode) const
 {
 	const u32 loop = object_long(n, LOOP_START) & INDEX_MASK;
 	const u32 end = object_long(n, END) & INDEX_MASK;
 	const u32 index = s.address & INDEX_MASK;
-	const int mode = loop_mode(object_word(n, VOICE_CONTROL));
 
 	if (!s.backward)
 	{
@@ -1445,13 +1446,17 @@ void roland_xv_device::fill(int n, int consumer)
 					v.end_cell = producer;
 					flags |= ENDED;
 				}
-				else
-				{
-					s = advance(n, s);
-					v.lap ^= s.wrapped;
-					if (s.wrapped && BIT(control, 6) && v.scale_cell < 0)
-						v.scale_cell = producer;
-				}
+				s = advance(n, s, v.fetching ? loop_mode(control) : LOOP_FORWARD);
+				v.lap ^= s.wrapped;
+				if (s.wrapped && v.fetching && BIT(control, 6) && v.scale_cell < 0)
+					v.scale_cell = producer;
+			}
+			else
+			{
+				s = advance(n, s, LOOP_FORWARD);
+				v.lap ^= s.wrapped;
+				if (wide)
+					acc = (acc & 0x3'ffff) | (v.lap ? (1 << 18) : 0);
 			}
 			const int cell = producer & (CACHE_CELLS - 1);
 			m_cache[n][cell] = fetched ? acc : 0;
@@ -1515,11 +1520,8 @@ s32 roland_xv_device::source(int n, int gain)
 	set_long(n, SAMPLE_COUNT, count & 0x1f'ffff ? count : 0);
 	u32 phase = object_long(n, PHASE) & (PHASE_MASK | PHASE_LAP);
 	int consumer = (phase >> 16) & 31;
-	if (v.end_cell == consumer)
-	{
-		set_long(n, PHASE, (phase & PHASE_LAP) | (u32(consumer) << 16));
+	if (v.parked)
 		return 0;
-	}
 	s32 sample;
 	const u16 control = object_word(n, VOICE_CONTROL);
 	const bool ended = v.end_cell >= 0;
@@ -1546,9 +1548,10 @@ s32 roland_xv_device::source(int n, int gain)
 		step = (u64(step) * object_word(n, WAVE_SCALE + 1)) >> 15;
 	s64 next = s64(phase & PHASE_MASK) + step;
 	if (v.end_cell >= 0 && (next >> 16) - consumer >= ((v.end_cell - consumer) & 31))
-		next = s64(v.end_cell) << 16;
-	set_long(n, PHASE, (u32(next) & PHASE_MASK) | (phase & PHASE_LAP));
-	if (ended && ((next >> 16) & 31) != v.end_cell && (((control >> 8) & 3) & END_AT_END))
+		v.parked = true;
+	else
+		set_long(n, PHASE, (u32(next) & PHASE_MASK) | (phase & PHASE_LAP));
+	if (ended && !v.parked && (((control >> 8) & 3) & END_AT_END))
 		raise_irq(IRQ_FINISHED, n);
 	return sample;
 }

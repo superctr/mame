@@ -262,6 +262,7 @@ protected:
 		bool scaled = false;
 		s8 scale_cell = -1;
 		s8 end_cell = -1;
+		bool parked = false;
 		s32 filter_low = 0;
 		s32 filter_band = 0;
 		s32 pair_smooth = 0;
@@ -426,7 +427,7 @@ protected:
 	static s32 delta_of(wave_cell c);
 	u16 exponent_word(u32 address);
 	void launch(int n);
-	address_step advance(int n, address_step s) const;
+	address_step advance(int n, address_step s, int mode) const;
 	u32 seam(int n, u32 phase) const;
 	void cross(int n, u32 address);
 	void fill(int n, int consumer);
