@@ -830,8 +830,11 @@ void roland_xv_device::object_w(int voice, int word, u16 data)
 				: word < FILTER_BAND ? 0xf : word < SEND_BASE ? 0xff : 0x3f;
 		m_object_regs[voice][word - 1 - OBJECT_BASE] = m_high_latch & width;
 	}
-	if (word == VOICE_CONTROL2 && running(voice))
-		data = (data & ~DECODER) | (object_word(voice, VOICE_CONTROL2) & DECODER);
+	if (word == VOICE_CONTROL2)
+	{
+		const u16 kept = running(voice) ? DECODER : ACCUMULATOR_TOP;
+		data = (data & ~kept) | (object_word(voice, VOICE_CONTROL2) & kept);
+	}
 	m_object_regs[voice][word - OBJECT_BASE] = data;
 	switch (word)
 	{
@@ -1361,8 +1364,11 @@ void roland_xv_device::launch(int n)
 	v.parked = false;
 	v.stops_at_scale = false;
 	v.lap = false;
-	object_ref(n, VOICE_CONTROL2) &= 0x1fff;
-	object_ref(n, ACCUMULATOR) = 0;
+	if (BIT(object_word(n, VOICE_CONTROL), 12))
+	{
+		object_ref(n, VOICE_CONTROL2) &= ~ACCUMULATOR_TOP;
+		object_ref(n, ACCUMULATOR) = 0;
+	}
 }
 
 roland_xv_device::address_step roland_xv_device::advance(int n, address_step s, int mode) const
@@ -1427,19 +1433,25 @@ void roland_xv_device::fill(int n, int consumer)
 	const auto behind = [&]() { return ((producer - consumer - 1) & 31) < CACHE_AHEAD || producer == consumer; };
 	if (!behind())
 		return;
-	u32 acc = ((flags & 0xe000) << 3) | object_word(n, ACCUMULATOR);
+	u32 acc = ((flags & ACCUMULATOR_TOP) << 3) | object_word(n, ACCUMULATOR);
 	address_step s{ object_long(n, START) & m_address_mask, v.backward, false };
 	while (behind())
 	{
 		for (int count = 4 - (s.address & 3); count; count--)
 		{
 			const bool fetched = v.fetching;
+			u32 value = 0;
 			if (fetched)
 			{
 				const wave_cell c = cell_at(s.address, wide);
-				acc = (wide ? (u32(c.mantissa) & 0x3'ffff) | (v.lap ? (1 << 18) : 0) : acc + delta_of(c)) & 0x7'ffff;
-				if (!wide)
+				if (wide)
+					value = (u32(c.mantissa) & 0x3'ffff) | (v.lap ? (1 << 18) : 0);
+				else
+				{
+					acc = (acc + delta_of(c)) & 0x7'ffff;
+					value = acc;
 					object_ref(n, EXPONENTS) = exponent_word(s.address);
+				}
 				const u8 before = v.region;
 				cross(n, s.address);
 				if (!BIT(control, 6) && v.region == REGION_LOOP && before != REGION_LOOP && v.scale_cell < 0)
@@ -1476,15 +1488,13 @@ void roland_xv_device::fill(int n, int consumer)
 			{
 				s = advance(n, s, LOOP_FORWARD);
 				v.lap ^= s.wrapped;
-				if (wide)
-					acc = (acc & 0x3'ffff) | (v.lap ? (1 << 18) : 0);
 			}
 			const int cell = producer & (CACHE_CELLS - 1);
-			m_cache[n][cell] = fetched ? acc : 0;
+			m_cache[n][cell] = value;
 			producer = (producer + 1) & 31;
 		}
 	}
-	flags = (flags & 0x00df) | (s.backward ? 0x20 : 0) | (producer << 8) | (wide ? 0xe000 : (acc >> 3) & 0xe000);
+	flags = (flags & 0x00df) | (s.backward ? 0x20 : 0) | (producer << 8) | ((acc >> 3) & ACCUMULATOR_TOP);
 	object_ref(n, ACCUMULATOR) = acc & 0xffff;
 	set_long(n, START, s.address);
 	v.backward = s.backward;

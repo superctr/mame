@@ -31,6 +31,7 @@ public:
 	static constexpr u16 LOOP_COUNTED = 0x0040;
 	static constexpr u16 ENDED = LAP_TURNED | LOOP_COUNTED;
 	static constexpr u16 DECODER = 0xff00;
+	static constexpr u16 ACCUMULATOR_TOP = 0xe000;
 	static constexpr u32 PHASE_MASK = 0x1f'ffff;
 	static constexpr u32 PHASE_LAP = 1 << 21;
 	static constexpr u32 CLOCKS_PER_SAMPLE = 768;
