@@ -240,6 +240,7 @@ void roland_xv_device::device_start()
 	save_item(STRUCT_MEMBER(m_voices, end_cell));
 	save_item(STRUCT_MEMBER(m_voices, parked));
 	save_item(STRUCT_MEMBER(m_voices, held));
+	save_item(STRUCT_MEMBER(m_voices, ended));
 	save_item(STRUCT_MEMBER(m_voices, pending));
 	save_item(STRUCT_MEMBER(m_voices, stops_at_scale));
 	save_item(STRUCT_MEMBER(m_voices, filter_low));
@@ -834,8 +835,12 @@ void roland_xv_device::object_w(int voice, int word, u16 data)
 	m_object_regs[voice][word - OBJECT_BASE] = data;
 	switch (word)
 	{
+	case VOICE_CONTROL2:
+		m_voices[voice].ended = data & ENDED;
+		break;
+
 	case START + 1:
-		if (!(object_word(voice, VOICE_CONTROL2) & ENDED))
+		if (!m_voices[voice].ended)
 			launch(voice);
 		break;
 
@@ -1440,22 +1445,32 @@ void roland_xv_device::fill(int n, int consumer)
 				if (!BIT(control, 6) && v.region == REGION_LOOP && before != REGION_LOOP && v.scale_cell < 0)
 				{
 					v.scale_cell = (producer + LOOP_START_LAG) & 31;
+					flags |= LOOP_COUNTED;
 					if (mode == LOOP_NONE && v.end_cell < 0)
 					{
 						v.stops_at_scale = true;
-						flags |= ENDED_AT_LOOP;
+						v.ended = true;
 					}
 				}
 				if (mode == LOOP_NONE && v.region == REGION_END)
 				{
 					v.fetching = false;
 					v.end_cell = producer;
+					v.ended = true;
 					flags |= ENDED;
 				}
 				s = advance(n, s, v.fetching ? loop_mode(control) : LOOP_FORWARD);
 				v.lap ^= s.wrapped;
-				if (s.wrapped && v.fetching && BIT(control, 6) && v.scale_cell < 0)
-					v.scale_cell = producer;
+				if (s.wrapped && v.fetching)
+				{
+					flags ^= LAP_TURNED;
+					if (BIT(control, 6))
+					{
+						flags |= LOOP_COUNTED;
+						if (v.scale_cell < 0)
+							v.scale_cell = producer;
+					}
+				}
 			}
 			else
 			{

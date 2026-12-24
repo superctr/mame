@@ -27,8 +27,9 @@ public:
 	static constexpr int SENDS = 6;
 	static constexpr int CACHE_CELLS = 16;
 	static constexpr int CACHE_AHEAD = 12;
-	static constexpr u16 ENDED = 0x00c0;
-	static constexpr u16 ENDED_AT_LOOP = 0x0040;
+	static constexpr u16 LAP_TURNED = 0x0080;
+	static constexpr u16 LOOP_COUNTED = 0x0040;
+	static constexpr u16 ENDED = LAP_TURNED | LOOP_COUNTED;
 	static constexpr u16 DECODER = 0xff00;
 	static constexpr u32 PHASE_MASK = 0x1f'ffff;
 	static constexpr u32 PHASE_LAP = 1 << 21;
@@ -268,6 +269,7 @@ protected:
 		s8 end_cell = -1;
 		bool parked = false;
 		bool held = false;
+		bool ended = false;
 		s32 pending = 0;
 		bool stops_at_scale = false;
 		s32 filter_low = 0;
