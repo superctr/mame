@@ -15,6 +15,9 @@
     S88's stand-in sends those and holds back the rest.  The Fantom-S's
     BEAT lamp (red/green) is on SCPDR bits 3 and 1: led_beat_red,
     led_beat_green.
+    The Fantom-S's SmartMedia slot: data at 10000008, the latch at 10000000
+    bits 4-6 its CE, ALE and CLE, port J bit 1 its ready and bit 2 its
+    detect, low with a card in.
     The panel stand-in sends 64 switches in eight rows, the keys,
     16 pads as levels (analog 0-15), the bender, modulation, aftertouch,
     pedals, four knobs and D Beam (16-25) and the VALUE dial.
@@ -94,6 +97,7 @@
 #include "cpu/sh/sh4.h"
 #include "machine/m66291.h"
 #include "machine/nandflash.h"
+#include "machine/smartmed.h"
 #include "machine/tc200e1005.h"
 #include "sound/roland_esp.h"
 #include "sound/roland_xv.h"
@@ -362,7 +366,6 @@ protected:
 	void common(machine_config &config) ATTR_COLD;
 	void panel(machine_config &config) ATTR_COLD;
 	void mc909_map(address_map &map) ATTR_COLD;
-	void fantoms_map(address_map &map) ATTR_COLD;
 	void io_map(address_map &map) ATTR_COLD;
 	void xv_wave_map(address_map &map) ATTR_COLD;
 
@@ -412,6 +415,7 @@ class fantoms_state : public mc909_state
 public:
 	fantoms_state(const machine_config &mconfig, device_type type, const char *tag)
 		: mc909_state(mconfig, type, tag)
+		, m_card(*this, "card")
 		, m_led_beat_green(*this, "led_beat_green")
 		, m_led_beat_red(*this, "led_beat_red")
 	{
@@ -421,10 +425,15 @@ public:
 	void fantoms88(machine_config &config) ATTR_COLD;
 
 private:
+	void fantoms_map(address_map &map) ATTR_COLD;
 	void fantoms_io_map(address_map &map) ATTR_COLD;
 	void fantoms_common(machine_config &config) ATTR_COLD;
 	void portsc_w(offs_t offset, u64 data, u64 mem_mask);
+	u64 fantoms_portj_r();
+	u8 card_r();
+	void card_w(u8 data);
 
+	required_device<smartmedia_image_device> m_card;
 	output_finder<> m_led_beat_green;
 	output_finder<> m_led_beat_red;
 };
@@ -601,10 +610,42 @@ void fantoms_state::portsc_w(offs_t offset, u64 data, u64 mem_mask)
 	m_led_beat_red = BIT(data, 3);
 }
 
-void mc909_state::fantoms_map(address_map &map)
+u8 fantoms_state::card_r()
+{
+	if (machine().side_effects_disabled() || !BIT(m_ctrl, 4))
+		return 0xff;
+	return m_card->data_r();
+}
+
+void fantoms_state::card_w(u8 data)
+{
+	if (!BIT(m_ctrl, 4))
+		return;
+	if (BIT(m_ctrl, 6))
+		m_card->command_w(data);
+	else if (BIT(m_ctrl, 5))
+		m_card->address_w(data);
+	else
+		m_card->data_w(data);
+}
+
+u64 fantoms_state::fantoms_portj_r()
+{
+	u64 data = portj_r();
+	if (m_card->is_present())
+	{
+		data &= ~u64(0x04);
+		if (m_card->is_busy())
+			data &= ~u64(0x02);
+	}
+	return data;
+}
+
+void fantoms_state::fantoms_map(address_map &map)
 {
 	common_map(map);
 	map(0x0c000000, 0x0dffffff).ram();
+	map(0x10000008, 0x1000000b).rw(FUNC(fantoms_state::card_r), FUNC(fantoms_state::card_w));
 }
 
 void mc909_state::io_map(address_map &map)
@@ -616,6 +657,7 @@ void mc909_state::io_map(address_map &map)
 void fantoms_state::fantoms_io_map(address_map &map)
 {
 	io_map(map);
+	map(SH3_PORT_J, SH3_PORT_J + 7).r(FUNC(fantoms_state::fantoms_portj_r));
 	map(SH3_PORT_SC, SH3_PORT_SC + 7).w(FUNC(fantoms_state::portsc_w));
 }
 
@@ -704,6 +746,8 @@ void fantoms_state::fantoms_common(machine_config &config)
 	common(config);
 	m_maincpu->set_addrmap(AS_PROGRAM, &fantoms_state::fantoms_map);
 	m_maincpu->set_addrmap(AS_IO, &fantoms_state::fantoms_io_map);
+
+	SMARTMEDIA(config, m_card);
 }
 
 void fantoms_state::fantoms(machine_config &config)
