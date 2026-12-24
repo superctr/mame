@@ -239,6 +239,7 @@ void roland_xv_device::device_start()
 	save_item(STRUCT_MEMBER(m_voices, lap));
 	save_item(STRUCT_MEMBER(m_voices, region));
 	save_item(STRUCT_MEMBER(m_voices, scaled));
+	save_item(STRUCT_MEMBER(m_voices, scale_cell));
 	save_item(STRUCT_MEMBER(m_voices, end_cell));
 	save_item(STRUCT_MEMBER(m_voices, filter_low));
 	save_item(STRUCT_MEMBER(m_voices, filter_band));
@@ -1345,6 +1346,7 @@ void roland_xv_device::launch(int n)
 	v.backward = BIT(object_word(n, VOICE_CONTROL2), 5);
 	v.region = REGION_BEFORE;
 	v.scaled = false;
+	v.scale_cell = -1;
 	v.end_cell = -1;
 	v.lap = false;
 	set_long(n, PHASE, 0);
@@ -1395,8 +1397,6 @@ void roland_xv_device::cross(int n, u32 address)
 	const bool arrived = region != v.region;
 	v.region = region;
 	const int condition = (object_word(n, VOICE_CONTROL) >> 8) & 3;
-	if (v.region == REGION_LOOP)
-		v.scaled = true;
 	if (arrived && v.region == REGION_END && (condition & END_AT_END))
 		raise_irq(IRQ_FINISHED, n);
 }
@@ -1430,7 +1430,14 @@ void roland_xv_device::fill(int n, int consumer)
 				acc = (wide ? (u32(c.mantissa) & 0x3'ffff) | (v.lap ? (1 << 18) : 0) : acc + delta_of(c)) & 0x7'ffff;
 				if (!wide)
 					object_ref(n, EXPONENTS) = exponent_word(s.address);
+				const u8 before = v.region;
 				cross(n, s.address);
+				if (!BIT(control, 6) && v.region == REGION_LOOP && before != REGION_LOOP && v.scale_cell < 0)
+				{
+					v.scale_cell = (producer + LOOP_START_LAG) & 31;
+					if (mode == LOOP_NONE && v.end_cell < 0)
+						v.end_cell = v.scale_cell;
+				}
 				if (mode == LOOP_NONE && v.region == REGION_END)
 				{
 					v.fetching = false;
@@ -1440,6 +1447,8 @@ void roland_xv_device::fill(int n, int consumer)
 				{
 					s = advance(n, s);
 					v.lap ^= s.wrapped;
+					if (s.wrapped && BIT(control, 6) && v.scale_cell < 0)
+						v.scale_cell = producer;
 				}
 			}
 			const int cell = producer & (CACHE_CELLS - 1);
@@ -1529,6 +1538,8 @@ s32 roland_xv_device::source(int n, int gain)
 	}
 
 	u32 step = object_long(n, PITCH_STEP) & 0x3f'ffff;
+	if (v.scale_cell >= 0 && ((consumer - v.scale_cell) & 31) < 16)
+		v.scaled = true;
 	if (v.scaled)
 		step = (u64(step) * object_word(n, WAVE_SCALE + 1)) >> 15;
 	s64 next = s64(phase & PHASE_MASK) + step;

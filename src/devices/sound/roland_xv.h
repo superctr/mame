@@ -114,6 +114,7 @@ public:
 	enum mode_bits : u16 { MODE_CLEAR = 0x0040, MODE_READ_STEP = 0x2000, MODE_WRITE_STEP = 0x4000, MODE_STEP_DOWN = 0x8000 };
 
 	enum loop_mode { LOOP_NONE = 0, LOOP_FORWARD = 1, LOOP_ALTERNATE = 2, LOOP_FORWARD_WX = 3 };
+	static constexpr int LOOP_START_LAG = 3;
 
 	enum end_condition { END_NEVER = 0, END_AT_END = 2 };
 
@@ -258,6 +259,7 @@ protected:
 		bool lap = false;
 		u8 region = REGION_BEFORE;
 		bool scaled = false;
+		s8 scale_cell = -1;
 		s8 end_cell = -1;
 		s32 filter_low = 0;
 		s32 filter_band = 0;
