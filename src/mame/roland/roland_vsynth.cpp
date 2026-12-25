@@ -1781,7 +1781,7 @@ void vsynth_base_state::vsynth_common(machine_config &config)
 	MIDI_PORT(config, m_mdout, midiout_slot, "midiout");
 
 	ROLAND_ESP(config, m_esp, 67.7376_MHz_XTAL);
-	m_esp->set_eram_size(0x40000);
+	m_esp->set_eram_size(0x20000);
 
 	TC200E06(config, m_ppc, 67.7376_MHz_XTAL / 1536);
 	m_ppc->dreq_callback<0>().set(m_maincpu, FUNC(sh7750r_device::dreq_w<0>));
@@ -1868,6 +1868,7 @@ void varios_state::varios(machine_config &config)
 {
 	vsynth_common(config);
 	m_maincpu->set_addrmap(AS_PROGRAM, &varios_state::main_map);
+	m_esp->set_eram_size(0x40000);
 
 	SHARP_LH28F320BF(config, m_flash);
 	SAMSUNG_K9F5608U0B(config, m_nand);
