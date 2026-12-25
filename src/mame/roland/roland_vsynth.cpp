@@ -628,6 +628,7 @@ class vsynthxt_state : public vsynth_base_state
 public:
 	vsynthxt_state(const machine_config &mconfig, device_type type, const char *tag)
 		: vsynth_base_state(mconfig, type, tag)
+		, m_flash(*this, "flash")
 		, m_uart(*this, "uart")
 		, m_lcdc(*this, "lcdc")
 		, m_leds(*this, XT_LED_NAMES)
@@ -646,8 +647,13 @@ protected:
 private:
 	void main_map(address_map &map) ATTR_COLD;
 
-	void uart_w(offs_t offset, u8 data);
+	virtual u64 porta_r() override;
 
+	void uart_w(offs_t offset, u8 data);
+	u64 flash_r(offs_t offset, u64 mem_mask);
+	void flash_w(offs_t offset, u64 data, u64 mem_mask);
+
+	required_device<tc58fvm6b2a_device> m_flash;
 	required_device<ns16550_device> m_uart;
 	required_device<s1d13705_device> m_lcdc;
 	output_finder<std::size(XT_LED_NAMES)> m_leds;
@@ -823,6 +829,28 @@ u64 vsynth_state::flash_r(offs_t offset, u64 mem_mask)
 }
 
 void vsynth_state::flash_w(offs_t offset, u64 data, u64 mem_mask)
+{
+	for (int i = 0; i < 4; i++)
+		if (u16(mem_mask >> (16 * i)))
+			m_flash->write(offset * 4 + i, u16(data >> (16 * i)));
+}
+
+
+u64 vsynthxt_state::porta_r()
+{
+	return vsynth_base_state::porta_r() | 0x0020;
+}
+
+u64 vsynthxt_state::flash_r(offs_t offset, u64 mem_mask)
+{
+	u64 data = 0;
+	for (int i = 0; i < 4; i++)
+		if (u16(mem_mask >> (16 * i)))
+			data |= u64(m_flash->read(offset * 4 + i)) << (16 * i);
+	return data;
+}
+
+void vsynthxt_state::flash_w(offs_t offset, u64 data, u64 mem_mask)
 {
 	for (int i = 0; i < 4; i++)
 		if (u16(mem_mask >> (16 * i)))
@@ -1267,7 +1295,7 @@ void vsynth_state::main_map(address_map &map)
 void vsynthxt_state::main_map(address_map &map)
 {
 	common_map(map);
-	map(0x00000000, 0x007fffff).rom().region("flash", 0);
+	map(0x00000000, 0x007fffff).rw(FUNC(vsynthxt_state::flash_r), FUNC(vsynthxt_state::flash_w));
 	map(0x02000000, 0x0200007f).lrw16(
 			NAME([this] (offs_t offset) -> u16 { if (!machine().side_effects_disabled()) LOGMASKED(LOG_USB, "%s: usb read %02x\n", machine().describe_context(), offset << 1); return 0; }),
 			NAME([this] (offs_t offset, u16 data) { LOGMASKED(LOG_USB, "%s: usb write %02x = %04x\n", machine().describe_context(), offset << 1, data); }));
@@ -1812,6 +1840,7 @@ void vsynthxt_state::vsynthxt(machine_config &config)
 	vsynth_common(config);
 	m_maincpu->set_addrmap(AS_PROGRAM, &vsynthxt_state::main_map);
 
+	TC58FVM6B2A(config, m_flash);
 	TOSHIBA_TC58DVM92A1(config, m_nand);
 	I2C_24C08(config, m_eeprom);
 
@@ -1890,7 +1919,7 @@ ROM_START( vsynthv1 )
 ROM_END
 
 ROM_START( vsynthxt )
-	ROM_REGION64_LE( 0x800000, "flash", 0 )
+	ROM_REGION16_LE( 0x800000, "flash", 0 )
 	ROM_LOAD( "v-synth_xt_2.02.ic39", 0x000000, 0x800000, CRC(4dc59baa) SHA1(734d8b486c9efb0dafc67e5d08fee52985463290) )
 
 	ROM_REGION( 0x4200000, "nand", 0 )
