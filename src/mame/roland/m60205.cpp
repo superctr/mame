@@ -32,6 +32,7 @@ m60205_device::m60205_device(const machine_config &mconfig, const char *tag, dev
 	, m_port_cb(*this, 0xff)
 	, m_port_out_cb(*this)
 	, m_encoder_cb(*this, 0x00)
+	, m_tx_sensing(false)
 {
 }
 
@@ -69,7 +70,7 @@ void m60205_device::device_reset()
 	m_int_cb(0);
 
 	m_timer_a->adjust(attotime::from_hz(1000), 0, attotime::from_hz(1000));
-	m_timer_b->adjust(attotime::from_hz(250), 0, attotime::from_hz(250));
+	m_timer_b->adjust(attotime::from_hz(4), 0, attotime::from_hz(4));
 	m_timer_c->adjust(attotime::from_hz(100), 0, attotime::from_hz(100));
 }
 
@@ -130,6 +131,8 @@ TIMER_CALLBACK_MEMBER(m60205_device::tick_a)
 TIMER_CALLBACK_MEMBER(m60205_device::tick_b)
 {
 	raise(SOURCE_TIMER_B);
+	if (m_tx_sensing)
+		raise(SOURCE_TIMER_B_TX);
 }
 
 TIMER_CALLBACK_MEMBER(m60205_device::tick_c)

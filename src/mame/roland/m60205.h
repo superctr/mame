@@ -20,6 +20,8 @@ public:
 	template <u32 N> auto write_port() { return m_port_out_cb[N].bind(); }
 	auto read_encoder() { return m_encoder_cb.bind(); }
 
+	void set_tx_sensing(bool enable) { m_tx_sensing = enable; }
+
 	u8 read(offs_t offset);
 	void write(offs_t offset, u8 data);
 
@@ -36,6 +38,7 @@ private:
 		SOURCE_KEY = 0,
 		SOURCE_ENCODER = 1,
 		SOURCE_TIMER_B = 5,
+		SOURCE_TIMER_B_TX = 6,
 		SOURCE_TIMER_C = 8,
 		SOURCE_TIMER_A = 9
 	};
@@ -60,6 +63,7 @@ private:
 	emu_timer *m_timer_a;
 	emu_timer *m_timer_b;
 	emu_timer *m_timer_c;
+	bool m_tx_sensing;
 
 	u16 m_pending;
 	u8 m_int_state;

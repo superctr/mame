@@ -531,6 +531,7 @@ void roland_jv2080_state::jv2080(machine_config &config)
 
 	M60205(config, m_ga, 20_MHz_XTAL);
 	m_ga->int_callback().set_inputline(m_maincpu, 7);
+	m_ga->set_tx_sensing(true);
 	m_ga->write_led().set(FUNC(roland_jv2080_state::led_w));
 	m_ga->read_scan<0>().set_ioport("SW0");
 	m_ga->read_scan<1>().set_ioport("SW1");
