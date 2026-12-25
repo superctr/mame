@@ -603,12 +603,11 @@ void l7a1045_sound_device::voiceregs_w(offs_t offset, uint16_t data)
 
 	LOGMASKED(LOG_REGISTERS, "ch %d reg %x: write %04x offset %d = %012llx\n", m_cur_channel, m_cur_register, data, offset, m_regs[m_cur_register][m_cur_channel]);
 
+	decode_register(m_cur_channel, m_cur_register);
+
 	switch (m_cur_register)
 	{
-		// sample start address
 		case L6028_Start:
-			vptr->start = (m_regs[L6028_Start][m_cur_channel] >> 12) & 0x00ff'ffff;
-			vptr->sample_type = (m_regs[L6028_Start][m_cur_channel] >> 36) & 0xf;
 			m_armed |= 1 << m_cur_channel;
 
 			// clear the pos on start writes (required for DMA tests on MPC3000, and HNG64 likes to leave voices keyed on and just write new parameters)
@@ -624,57 +623,75 @@ void l7a1045_sound_device::voiceregs_w(offs_t offset, uint16_t data)
 			}
 			break;
 
-		// loop end address and pitch step
 		case L6028_End:
-			vptr->end = (m_regs[L6028_End][m_cur_channel] >> 12) & 0x00ff'fff0;
-
-			vptr->step = m_regs[1][m_cur_channel] & 0xffff;
 			if (offset == 2)
 			{
 				recalc_loop_start(m_cur_channel);
 			}
 			break;
 
-		// loop start
-		case L6028_Loop_Start:
-			recalc_loop_start(m_cur_channel);
-			break;
-
-		// starting envelope volume
 		case L6028_Volume_Env:
-			vptr->env_level = (m_regs[L6028_Volume_Env][m_cur_channel] & 0xffff'0000) << 1;
-
 			// MPC3000 writes timed 0 to offset 0 to silence
 			if (offset == 0 && data == 0)
 			{
 				m_key &= ~(1 << m_cur_channel);
 			}
 			break;
+	}
+}
+
+void l7a1045_sound_device::decode_register(int channel, int reg)
+{
+	l7a1045_voice* const vptr = &m_voice[channel];
+
+	switch (reg)
+	{
+		// sample start address
+		case L6028_Start:
+			vptr->start = (m_regs[L6028_Start][channel] >> 12) & 0x00ff'ffff;
+			vptr->sample_type = (m_regs[L6028_Start][channel] >> 36) & 0xf;
+			break;
+
+		// loop end address and pitch step
+		case L6028_End:
+			vptr->end = (m_regs[L6028_End][channel] >> 12) & 0x00ff'fff0;
+			vptr->step = m_regs[L6028_End][channel] & 0xffff;
+			break;
+
+		// loop start
+		case L6028_Loop_Start:
+			recalc_loop_start(channel);
+			break;
+
+		// starting envelope volume
+		case L6028_Volume_Env:
+			vptr->env_level = (m_regs[L6028_Volume_Env][channel] & 0xffff'0000) << 1;
+			break;
 
 		// envelope target volumes plus step rate
 		case L6028_Volume_Env_Target:
-			vptr->env_target = (m_regs[L6028_Volume_Env_Target][m_cur_channel] & 0xffff'0000) >> 16;
-			vptr->env_step = m_regs[L6028_Volume_Env_Target][m_cur_channel] & 0xffff;
+			vptr->env_target = (m_regs[L6028_Volume_Env_Target][channel] & 0xffff'0000) >> 16;
+			vptr->env_step = m_regs[L6028_Volume_Env_Target][channel] & 0xffff;
 			break;
 
 		// reg 5 = starting lowpass cutoff frequency
 		case L6028_Filter_Env:
-			vptr->flt_level = (m_regs[L6028_Filter_Env][m_cur_channel] & 0xffff'0000) << 1;
+			vptr->flt_level = (m_regs[L6028_Filter_Env][channel] & 0xffff'0000) << 1;
 			break;
 
 		// reg 6 = lowpass cutoff target, resonance, and step rate
 		case L6028_Filter_Env_Target:
-			vptr->flt_target = (m_regs[L6028_Filter_Env_Target][m_cur_channel] & 0xfff0'0000) >> 16;
-			vptr->flt_resonance = (m_regs[L6028_Filter_Env_Target][m_cur_channel] & 0x000f'0000) >> 16;
-			vptr->flt_step = m_regs[6][m_cur_channel] & 0xffff;
+			vptr->flt_target = (m_regs[L6028_Filter_Env_Target][channel] & 0xfff0'0000) >> 16;
+			vptr->flt_resonance = (m_regs[L6028_Filter_Env_Target][channel] & 0x000f'0000) >> 16;
+			vptr->flt_step = m_regs[L6028_Filter_Env_Target][channel] & 0xffff;
 			break;
 
 		// voice main volume plus effects routing
 		case L6028_Mixer_Params:
-			vptr->r_volume = (m_regs[L6028_Mixer_Params][m_cur_channel] & 0xff);
-			vptr->l_volume = (m_regs[L6028_Mixer_Params][m_cur_channel] >> 8) & 0xff;
-			vptr->send_dest = (m_regs[L6028_Mixer_Params][m_cur_channel] >> 16) & 0xf;
-			vptr->send_level = std::abs(util::sext(m_regs[L6028_Mixer_Params][m_cur_channel] >> 20, 12));
+			vptr->r_volume = (m_regs[L6028_Mixer_Params][channel] & 0xff);
+			vptr->l_volume = (m_regs[L6028_Mixer_Params][channel] >> 8) & 0xff;
+			vptr->send_dest = (m_regs[L6028_Mixer_Params][channel] >> 16) & 0xf;
+			vptr->send_level = std::abs(util::sext(m_regs[L6028_Mixer_Params][channel] >> 20, 12));
 			break;
 	}
 }
@@ -779,7 +796,9 @@ void l7a1045_sound_device::control_w(uint16_t data)
 void l7a1045_sound_device::atomic_w(uint16_t data)
 {
 	LOGMASKED(LOG_REGISTERS, "%s atomic write %04x to reg %x\n", tag(), data, m_cur_register);
+	m_stream->update();
 	m_regs[m_cur_register][m_cur_channel] = 0;
+	decode_register(m_cur_channel, m_cur_register);
 }
 
 uint32_t l7a1045_sound_device::dma_voices() const

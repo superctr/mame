@@ -107,6 +107,7 @@ private:
 	void control_w(uint16_t data);
 	void atomic_w(uint16_t data);
 
+	void decode_register(int channel, int reg);
 	void recalc_loop_start(int channel);
 	void dma_advance(l7a1045_voice &voice);
 	void dma_commit();
