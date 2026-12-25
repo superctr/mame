@@ -387,10 +387,9 @@ void l6009_device::flr_w(offs_t offset, u16 data)
 	case 0x8:
 	case 0x9:
 	case 0xa:
-		// normally only set to zero, possibly to clear the filter outputs
-		if (!data)
-			break;
-		[[fallthrough]];
+		voice.m_filter_out[BIT(offset, 4, 4) - 8] = data;
+		break;
+
 	default:
 		logerror("%s: FLR reg %03x write %04x\n", machine().describe_context(), offset << 1, data);
 		break;
