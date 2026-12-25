@@ -151,8 +151,9 @@ protected:
 	void dsp_x_map(address_map &map) ATTR_COLD;
 	void dsp_y_map(address_map &map) ATTR_COLD;
 
-	u8 dsp_host_r(offs_t offset);
-	void dsp_host_w(offs_t offset, u8 data);
+	u16 dsp_board_r(offs_t offset, u16 mem_mask);
+	void dsp_board_w(offs_t offset, u16 data, u16 mem_mask);
+	void dsp_board_flag(u16 mem_mask);
 	void dsp_sample_clock_w(int state);
 	u16 dsp_portc_r();
 	void dsp_portc_w(offs_t offset, u16 data, u16 mem_mask);
@@ -163,6 +164,7 @@ protected:
 	required_device<adr6021_device> m_adr;
 
 	u8 m_dsp_tick;
+	u8 m_dsp_board_flag;
 };
 
 
@@ -225,10 +227,8 @@ void s1100_state::io_map(address_map &map)
 {
 	s1000_state::io_map(map);
 	map(0x1000, 0x1003).mirror(0x0ffc).umask16(0x00ff).m(m_fdc, FUNC(upd72069_device::map));
-	// 7800: DSP host interface, written at 7800-780f and read at 7810-781f
-	// TODO: the odd addresses go to the DSP board's PAL
-	map(0x7800, 0x780f).umask16(0x00ff).w(FUNC(s1100_state::dsp_host_w));
-	map(0x7810, 0x781f).umask16(0x00ff).r(FUNC(s1100_state::dsp_host_r));
+	// 7800: DSP host interface, written at 7800-780f and read at 7810-781f; PAL flag on the odd addresses and D14-D15
+	map(0x7800, 0x781f).rw(FUNC(s1100_state::dsp_board_r), FUNC(s1100_state::dsp_board_w));
 }
 
 /**************************************************************************/
@@ -443,8 +443,10 @@ void s1100_state::machine_start()
 	s1000_state::machine_start();
 
 	m_dsp_tick = 0;
+	m_dsp_board_flag = 0;
 
 	save_item(NAME(m_dsp_tick));
+	save_item(NAME(m_dsp_board_flag));
 }
 
 /**************************************************************************/
@@ -453,21 +455,49 @@ void s1100_state::machine_reset()
 	s1000_state::machine_reset();
 
 	m_dsp_tick = 0;
+	m_dsp_board_flag = 0;
 }
 
 /**************************************************************************/
-u8 s1100_state::dsp_host_r(offs_t offset)
+u16 s1100_state::dsp_board_r(offs_t offset, u16 mem_mask)
 {
+	u16 data = unmap_r(offset + (0x7800 >> 1));
+
+	if (BIT(offset, 3) && ACCESSING_BITS_0_7)
+	{
+		if (!machine().side_effects_disabled())
+			machine().scheduler().perfect_quantum(attotime::from_usec(50));
+		data = (data & 0xff00) | m_dsp->host_r(offset & 7);
+	}
+
+	if (ACCESSING_BITS_8_15)
+		data = (data & 0x3fff) | (m_dsp_board_flag << 15);
+
 	if (!machine().side_effects_disabled())
-		machine().scheduler().perfect_quantum(attotime::from_usec(50));
-	return m_dsp->host_r(offset);
+		dsp_board_flag(mem_mask);
+
+	return data;
 }
 
 /**************************************************************************/
-void s1100_state::dsp_host_w(offs_t offset, u8 data)
+void s1100_state::dsp_board_w(offs_t offset, u16 data, u16 mem_mask)
 {
-	machine().scheduler().perfect_quantum(attotime::from_usec(50));
-	m_dsp->host_w(offset, data);
+	if (!BIT(offset, 3) && ACCESSING_BITS_0_7)
+	{
+		machine().scheduler().perfect_quantum(attotime::from_usec(50));
+		m_dsp->host_w(offset & 7, data & 0xff);
+	}
+
+	dsp_board_flag(mem_mask);
+}
+
+/**************************************************************************/
+void s1100_state::dsp_board_flag(u16 mem_mask)
+{
+	if (mem_mask == 0xff00)
+		m_dsp_board_flag = 1;
+	else if (mem_mask == 0xffff)
+		m_dsp_board_flag = 0;
 }
 
 /**************************************************************************/
