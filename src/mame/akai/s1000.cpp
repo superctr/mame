@@ -169,7 +169,9 @@ protected:
 /**************************************************************************/
 void s1000_state::machine_start()
 {
-	m_l6009->space(l6009_device::AS_RAM).install_ram(0, m_ram->mask() >> 1, m_ram->pointer());
+	const offs_t ram_end = (m_ram->size() >> 1) - 1;
+	const offs_t ram_mirror = (ram_end < 0x400000) ? 0xc00000 : 0;
+	m_l6009->space(l6009_device::AS_RAM).install_ram(0, ram_end, ram_mirror, m_ram->pointer());
 
 	m_dial_pos[0] = m_dial_pos[1] = 0;
 
