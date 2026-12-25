@@ -24,6 +24,10 @@ public:
 
 	auto rnb_wr_callback() { return m_write_rnb.bind(); }
 
+	// R/B held low for a page program (tPROG) and a block erase (tBERS); never leaves it a pulse
+	nand_device &set_program_time(const attotime &time) { m_program_time = time; return *this; }
+	nand_device &set_erase_time(const attotime &time) { m_erase_time = time; return *this; }
+
 	// Initial contents supplied by a removable image, before NVRAM is loaded.
 	void set_rom(const uint8_t *data, uint32_t size) { m_rom = data; m_rom_size = size; }
 
@@ -70,6 +74,7 @@ protected:
 	virtual void device_reset() override ATTR_COLD;
 
 	void begin_read();
+	void begin_busy(const attotime &time);
 	TIMER_CALLBACK_MEMBER(read_complete);
 
 	optional_memory_region m_region;
@@ -115,6 +120,8 @@ protected:
 
 	// timing parameters
 	attotime m_read_time;      // tR: random read access time (cell to register)
+	attotime m_program_time;   // tPROG: page program time
+	attotime m_erase_time;     // tBERS: block erase time
 	attotime m_busy_until;     // time when busy period ends (attotime::never = not busy)
 
 	devcb_write_line m_write_rnb;

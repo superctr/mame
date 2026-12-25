@@ -67,6 +67,8 @@ nand_device::nand_device(const machine_config &mconfig, device_type type, const 
 	m_sequential_row_read(0),
 	m_sequential_row_read_wrap(true),
 	m_read_time(attotime::never),
+	m_program_time(attotime::never),
+	m_erase_time(attotime::never),
 	m_busy_until(attotime::never),
 	m_write_rnb(*this)
 {
@@ -494,11 +496,16 @@ int nand_device::is_busy()
 
 void nand_device::begin_read()
 {
+	begin_busy(m_read_time);
+}
+
+void nand_device::begin_busy(const attotime &time)
+{
 	m_write_rnb(0);
-	if (m_read_time != attotime::never)
+	if (time != attotime::never)
 	{
-		m_busy_until = machine().time() + m_read_time;
-		m_read_timer->adjust(m_read_time);
+		m_busy_until = machine().time() + time;
+		m_read_timer->adjust(time);
 	}
 	else
 		m_write_rnb(1);
@@ -591,8 +598,7 @@ void nand_device::command_w(uint8_t data)
 				m_accumulated_status = 0;
 			m_mode = SM_M_INIT;
 
-			m_write_rnb(0);
-			m_write_rnb(1);
+			begin_busy(m_program_time);
 		}
 		break;
 	// case 0x11:
@@ -623,8 +629,7 @@ void nand_device::command_w(uint8_t data)
 			if (m_pointer_mode == SM_PM_B)
 				m_pointer_mode = SM_PM_A;
 
-			m_write_rnb(0);
-			m_write_rnb(1);
+			begin_busy(m_erase_time);
 		}
 		break;
 	case 0x70: // Read Status
