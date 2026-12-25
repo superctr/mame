@@ -321,6 +321,7 @@ public:
 		: roland_s7_mix_state(mconfig, type, tag, 18 << 20)
 		, m_vdp(*this, "vdp")
 		, m_wave_mem(*this, "WAVE_MEM")
+		, m_footsw(*this, "FOOTSW")
 	{
 	}
 
@@ -330,12 +331,14 @@ public:
 protected:
 	virtual void wave_map() override { wave_mem_map(0x70, m_wave_mem->read()); }
 	virtual void lamps_update() override;
+	virtual u8 panel_status_b7() override { return roland_s7_state::panel_status_b7() | m_footsw->read(); }
 
 private:
 	void s770_data_map(address_map &map) ATTR_COLD;
 
 	required_device<rf5c16_device> m_vdp;
 	required_ioport m_wave_mem;
+	required_ioport m_footsw;
 };
 
 class roland_dj70_state : public roland_s7_mix_state
@@ -1284,6 +1287,10 @@ INPUT_PORTS_START(s770_panel)
 	PORT_START("DIAL")
 	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Value -") PORT_CODE(KEYCODE_COMMA)
 	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Value +") PORT_CODE(KEYCODE_STOP)
+
+	PORT_START("FOOTSW")
+	PORT_BIT(0x20, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("Foot Switch") PORT_CODE(KEYCODE_F)
+	PORT_BIT(0xdf, IP_ACTIVE_HIGH, IPT_UNUSED)
 INPUT_PORTS_END
 
 INPUT_PORTS_START(s770)
