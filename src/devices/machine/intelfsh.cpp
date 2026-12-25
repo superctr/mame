@@ -164,6 +164,7 @@ DEFINE_DEVICE_TYPE(CAT28F020,                cat28f020_device,                "c
 
 DEFINE_DEVICE_TYPE(TC58FVT800,               tc58fvt800_device,               "tc58fvt800",               "Toshiba TC58FVT800 Flash")
 DEFINE_DEVICE_TYPE(TC58FVB321,               tc58fvb321_device,               "tc58fvb321",               "Toshiba TC58FVB321 Flash")
+DEFINE_DEVICE_TYPE(TC58FVM6B2A,              tc58fvm6b2a_device,              "tc58fvm6b2a",              "Toshiba TC58FVM6B2A Flash")
 
 DEFINE_DEVICE_TYPE(WINBOND_W29C020C,         winbond_w29c020c_device,               "winbond_w29c020c",               "Winbond W29C020C Flash")
 
@@ -416,6 +417,9 @@ tc58fvt800_device::tc58fvt800_device(const machine_config &mconfig, const char *
 
 tc58fvb321_device::tc58fvb321_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock)
 	: intelfsh16_device(mconfig, TC58FVB321, tag, owner, clock, 0x400000, MFG_TOSHIBA, 0x57) { m_bot_boot_sector = true; m_has_sector_protect = true; }
+
+tc58fvm6b2a_device::tc58fvm6b2a_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock)
+	: intelfsh16_device(mconfig, TC58FVM6B2A, tag, owner, clock, 0x800000, MFG_TOSHIBA, 0x58) { m_bot_boot_sector = true; m_has_sector_protect = true; }
 
 winbond_w29c020c_device::winbond_w29c020c_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock)
 	: intelfsh16_device(mconfig, WINBOND_W29C020C, tag, owner, clock, 0x40000, MFG_WINBOND, 0x45) {
