@@ -957,7 +957,7 @@ void mb87030_device::dma_w(uint8_t data)
 	m_dreg = data;
 	if (!m_fifo.full()) {
 		m_fifo.enqueue(data);
-		if (m_fifo.full())
+		if (m_fifo.full() || m_fifo.queue_length() >= m_tc)
 			m_dreq_handler(false);
 	}
 	step(false);
