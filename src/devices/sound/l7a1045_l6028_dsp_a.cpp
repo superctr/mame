@@ -285,6 +285,8 @@ void l7a1045_sound_device::device_start()
 
 	m_dma_timer = timer_alloc(FUNC(l7a1045_sound_device::dma_timer_callback), this);
 
+	std::fill(&m_regs[0][0], &m_regs[0][0] + REGS_PER_VOICE * NUM_VOICES, 0);
+
 	save_item(STRUCT_MEMBER(m_voice, loop_start));
 	save_item(STRUCT_MEMBER(m_voice, start));
 	save_item(STRUCT_MEMBER(m_voice, end));
