@@ -780,7 +780,7 @@ void xv5080_state::xv5080(machine_config &config)
 	m_scsi->irq_handler_cb().set_inputline(m_maincpu, 3);
 	m_scsi->drq_handler_cb().set(FUNC(xv5080_state::scsi_drq_w));
 
-	SMARTMEDIA(config, m_card);
+	SMARTMEDIA(config, m_card).set_program_time(attotime::from_usec(200)).set_erase_time(attotime::from_msec(2));
 }
 
 
