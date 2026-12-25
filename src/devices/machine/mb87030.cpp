@@ -128,6 +128,8 @@ void mb87030_device::device_reset()
 	m_tcm = 0;
 	m_tc = 0;
 	m_exbf = 0;
+	m_send_atn_during_selection = false;
+	m_dma_transfer = false;
 	m_fifo.clear();
 	m_msg_in_ack = false;
 	m_dreq_handler(false);
