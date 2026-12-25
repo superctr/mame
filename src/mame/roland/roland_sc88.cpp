@@ -166,6 +166,7 @@ protected:
 	bool m_lcd_command_pending = false;
 	emu_timer *m_lcd_timer = nullptr;
 	bool m_xp_int = false;
+	bool m_dial_phase = true;
 	bool m_lsp_mute = true;
 	u8 m_midi_switches = 0;
 	u8 m_midi_in_a = 1;
@@ -207,6 +208,9 @@ public:
 	}
 
 	void sc880(machine_config &config) ATTR_COLD;
+
+	DECLARE_INPUT_CHANGED_MEMBER(dial_step);
+	u8 port6_r();
 
 protected:
 	virtual void device_post_load() override ATTR_COLD;
@@ -254,6 +258,7 @@ void roland_sc88_state::machine_start()
 	save_item(NAME(m_lcd_fifo_count));
 	save_item(NAME(m_lcd_command_pending));
 	save_item(NAME(m_xp_int));
+	save_item(NAME(m_dial_phase));
 	save_item(NAME(m_lsp_mute));
 	save_item(NAME(m_midi_switches));
 	save_item(NAME(m_midi_in_a));
@@ -472,6 +477,11 @@ u8 roland_sc88_state::port5_r()
 void roland_sc88vl_state::port6_w(offs_t offset, u8 data, u8 mem_mask)
 {
 	m_lcd_lit = BIT(mem_mask, 0) && BIT(data, 0);
+}
+
+u8 roland_sc880_state::port6_r()
+{
+	return m_dial_phase ? 0xff : 0xfe;
 }
 
 u8 roland_sc88_state::port8_r()
@@ -874,13 +884,26 @@ static INPUT_PORTS_START(sc88pro)
 	PORT_CONFSETTING(0x03, "Mac")
 INPUT_PORTS_END
 
+INPUT_CHANGED_MEMBER(roland_sc880_state::dial_step)
+{
+	if (newval)
+	{
+		m_dial_phase = param;
+		m_maincpu->set_input_line(3, ASSERT_LINE);
+	}
+	else
+	{
+		m_maincpu->set_input_line(3, CLEAR_LINE);
+	}
+}
+
 static INPUT_PORTS_START(sc880)
 	PORT_START("KEY0")
 	PORT_BIT(0x01, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("Write")
 	PORT_BIT(0x02, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("Enter")
 	PORT_BIT(0x04, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("Info")
 	PORT_BIT(0x08, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("Exit")
-	PORT_BIT(0x10, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("Value Dial Up")
+	PORT_BIT(0x10, IP_ACTIVE_LOW, IPT_UNUSED)
 	PORT_BIT(0x20, IP_ACTIVE_LOW, IPT_UNUSED)
 	PORT_BIT(0x40, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("Phrase Preview")
 	PORT_BIT(0x80, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("Value Dial Push")
@@ -890,7 +913,7 @@ static INPUT_PORTS_START(sc880)
 	PORT_BIT(0x02, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("System")
 	PORT_BIT(0x04, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("Rhythm")
 	PORT_BIT(0x08, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("Utility")
-	PORT_BIT(0x10, IP_ACTIVE_LOW, IPT_KEYPAD) PORT_NAME("Value Dial Down")
+	PORT_BIT(0x10, IP_ACTIVE_LOW, IPT_UNUSED)
 	PORT_BIT(0x20, IP_ACTIVE_LOW, IPT_UNUSED)
 	PORT_BIT(0x40, IP_ACTIVE_LOW, IPT_UNUSED)
 	PORT_BIT(0x80, IP_ACTIVE_LOW, IPT_UNUSED)
@@ -921,6 +944,10 @@ static INPUT_PORTS_START(sc880)
 	PORT_CONFSETTING(0x01, "PC-2")
 	PORT_CONFSETTING(0x02, "PC-1")
 	PORT_CONFSETTING(0x03, "Mac")
+
+	PORT_START("DIAL")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Value Dial Up") PORT_CHANGED_MEMBER(DEVICE_SELF, FUNC(roland_sc880_state::dial_step), 1)
+	PORT_BIT(0x02, IP_ACTIVE_HIGH, IPT_KEYPAD) PORT_NAME("Value Dial Down") PORT_CHANGED_MEMBER(DEVICE_SELF, FUNC(roland_sc880_state::dial_step), 0)
 INPUT_PORTS_END
 
 
@@ -1114,6 +1141,7 @@ void roland_sc880_state::sc880(machine_config &config)
 {
 	pro_base(config);
 	m_maincpu->set_addrmap(AS_PROGRAM, &roland_sc880_state::sc880_map);
+	m_maincpu->read_port6().set(FUNC(roland_sc880_state::port6_r));
 
 	m_screen->set_size(136, 34);
 	m_screen->set_visarea(0, 135, 2, 33);
