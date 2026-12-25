@@ -92,6 +92,7 @@ private:
 	uint8_t m_cur_channel;
 	uint8_t m_cur_register;
 	double  m_sample_rate;
+	uint32_t m_delay_addr;
 
 	uint64_t m_regs[REGS_PER_VOICE][NUM_VOICES];
 

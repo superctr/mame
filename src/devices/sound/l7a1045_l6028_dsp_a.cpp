@@ -133,6 +133,8 @@
 
     TODO:
     - How does the delay effect work?
+    - Voice 0's register A reads back a free-running word address, one per output sample, in register 0's
+      address layout: a hypothesis from the S3000 OSes' readers, its rate and width unverified
     - Verify interpolation coefficients, precision, and start/loop padding against hardware.
 
     Delay effect notes from the S3000's editor page.
@@ -177,7 +179,8 @@ enum
 	L6028_Volume_Env_Target,
 	L6028_Filter_Env,
 	L6028_Filter_Env_Target,
-	L6028_Mixer_Params
+	L6028_Mixer_Params,
+	L6028_Delay = 0x0a
 };
 
 static constexpr int CONTROL_STEREO         = 3;
@@ -252,6 +255,7 @@ l7a1045_sound_device::l7a1045_sound_device(const machine_config &mconfig, const 
 	  m_cur_channel(0),
 	  m_cur_register(0),
 	  m_sample_rate(44100.0),
+	  m_delay_addr(0),
 	  m_mem_config("l6028", ENDIANNESS_LITTLE, 16, 25),
 	  m_rom_config("l6028_rom", ENDIANNESS_LITTLE, 16, 25)
 {
@@ -318,6 +322,7 @@ void l7a1045_sound_device::device_start()
 	save_item(NAME(m_cur_channel));
 	save_item(NAME(m_cur_register));
 	save_item(NAME(m_regs));
+	save_item(NAME(m_delay_addr));
 }
 
 void l7a1045_sound_device::device_reset()
@@ -325,6 +330,7 @@ void l7a1045_sound_device::device_reset()
 	m_key = 0;
 	m_armed = 0;
 	m_dma_latched = false;
+	m_delay_addr = 0;
 	for (auto &voice : m_voice)
 	{
 		voice.history_count = 0;
@@ -523,6 +529,8 @@ void l7a1045_sound_device::sound_stream_update(sound_stream &stream)
 			vptr->frac = frac;
 		}
 	}
+
+	m_delay_addr = (m_delay_addr + stream.samples()) & 0xffff;
 }
 
 void l7a1045_sound_device::voice_select_w(offs_t offset, uint16_t data, uint16_t mem_mask)
@@ -581,6 +589,14 @@ uint16_t l7a1045_sound_device::voiceregs_r(offs_t offset)
 		m_regs[L6028_Volume_Env][m_cur_channel] &= 0xffff'0000'ffff;
 		m_regs[L6028_Volume_Env][m_cur_channel] |= uint64_t(vptr->env_level >> 17) << 16;
 		LOGMASKED(LOG_READBACK_VOL, "ch %d read env vol %x => %012llx (%s)\n", m_cur_channel, vptr->env_level >> 17, m_regs[L6028_Volume_Env][m_cur_channel], machine().describe_context());
+		break;
+
+	case L6028_Delay:
+		if (m_cur_channel == 0)
+		{
+			m_regs[L6028_Delay][0] &= 0xffe0'0000'0fff;
+			m_regs[L6028_Delay][0] |= uint64_t(m_delay_addr) << 12;
+		}
 		break;
 
 	case L6028_Filter_Env:
