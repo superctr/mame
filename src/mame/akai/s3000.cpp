@@ -240,6 +240,7 @@ protected:
 	emu_timer *m_adc_timer;
 	uint8_t m_adcs;
 	uint8_t m_adc_dma;
+	bool m_dif_fitted = false;
 	uint16_t m_adc_latch;
 	uint16_t m_adc_word[2];
 	uint8_t m_adc_phase;
@@ -294,6 +295,9 @@ void s3000_state::machine_reset()
 {
 	m_maincpu->cts_w(CLEAR_LINE);   // grounded on schematic
 	m_fdc->ready_w(CLEAR_LINE);     // also grounded on schematic
+
+	if (m_dif_fitted)
+		m_maincpu->set_input_line(INPUT_LINE_IRQ5, ASSERT_LINE);   // YM3623B ERR: no digital input source is emulated
 }
 
 void s3000_banked_state::machine_reset()
@@ -844,6 +848,7 @@ void s3000_state::s3000xl(machine_config &config)
 	m_fdc->set_ts_line_connected(false);    // actually connected to DSKCHG (!)
 
 	I8255(config, m_wadcs);
+	m_dif_fitted = true;
 
 	line_input(config);
 
