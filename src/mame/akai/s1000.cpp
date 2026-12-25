@@ -292,7 +292,7 @@ void s1000_state::s1000pb(machine_config &config)
 	m_ppi->out_pc_callback().set(FUNC(s1000_state::leds_w));
 
 	HC259(config, m_hc259);
-	// TODO: bit 0 = ADC clock (22/44 kHz)
+	// TODO: bit 0 = input filter bandwidth (set for 22.05 kHz sampling)
 	// TODO: bit 1 = mute
 	m_hc259->q_out_cb<2>().set(FUNC(s1000_state::fdc_sel_w));
 	m_hc259->q_out_cb<3>().set(FUNC(s1000_state::disk_motor_w));
