@@ -58,6 +58,7 @@ private:
 	static constexpr unsigned CLOCKS_PER_SAMPLE = 768;
 	static constexpr unsigned ENV_SHIFT = 16;
 	static constexpr unsigned ENV_RATE_SHIFT = 19;
+	static constexpr unsigned READBACK_VOICE = 13;
 
 	struct voice_t
 	{
@@ -97,6 +98,9 @@ private:
 	memory_access<16, 1, -1, ENDIANNESS_LITTLE>::cache m_rom;
 
 	voice_t m_voices[16];
+
+	u16 m_itp_out;
+	bool m_itp_out_new;
 
 	u32 m_ram_addr;
 	u32 m_temp;

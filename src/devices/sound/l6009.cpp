@@ -12,6 +12,7 @@
       and XV-5080's handling of S1000 programs' volume envelopes; the attack's shape and the filter
       envelope sharing the law are unconfirmed
     - verify which samples the interpolation taps read and how the hardware rounds
+    - verify the ITP output read-back (fixed to voice 13, its ready flag in bit 15 of the latch's upper word)
 ***************************************************************************/
 
 #include "emu.h"
@@ -47,6 +48,8 @@ void l6009_device::device_start()
 
 	save_item(NAME(m_ram_addr));
 	save_item(NAME(m_temp));
+	save_item(NAME(m_itp_out));
+	save_item(NAME(m_itp_out_new));
 
 	save_item(STRUCT_MEMBER(m_voices, m_addr));
 	save_item(STRUCT_MEMBER(m_voices, m_addr_frac));
@@ -71,6 +74,8 @@ void l6009_device::device_reset()
 {
 	m_ram_addr = 0;
 	m_temp = 0;
+	m_itp_out = 0;
+	m_itp_out_new = false;
 
 	for (voice_t &v : m_voices)
 		v = voice_t();
@@ -103,6 +108,12 @@ void l6009_device::sound_stream_update(sound_stream &stream)
 		for (voice_t &v : m_voices)
 		{
 			s32 sample = interpolate(v);
+
+			if (&v == &m_voices[READBACK_VOICE])
+			{
+				m_itp_out = std::clamp<s32>(sample, -0x8000, 0x7fff);
+				m_itp_out_new = true;
+			}
 
 			v.m_addr_frac += v.m_pitch;
 			v.m_addr += (v.m_addr_frac >> 12);
@@ -217,10 +228,12 @@ u16 l6009_device::itp_r(offs_t offset)
 		switch (BIT(offset, 2, 2))
 		{
 		case 0:
-			return m_temp;
+			if (!machine().side_effects_disabled())
+				m_itp_out_new = false;
+			return m_itp_out;
 
 		case 1:
-			return m_temp >> 16;
+			return (m_temp >> 16) | (m_itp_out_new ? 0 : 0x8000);
 
 		case 2:
 			val = m_ram_addr;
