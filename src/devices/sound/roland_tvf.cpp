@@ -9,6 +9,7 @@
     - the arithmetic widths and rounding are provisional
     - the key mask, which holds a channel's ramps in giulioz's reading
     - the command's bits 15-5, the four zero pairs, and the readback's layout
+    - the readback of the filter states and the ramp steps
     - the summing modes and the bus latch are giulioz's reading, unmeasured here
 
 ***************************************************************************/
@@ -27,6 +28,7 @@ roland_tvf_device::roland_tvf_device(const machine_config &mconfig, const char *
 	: device_t(mconfig, ROLAND_TVF, tag, owner, clock)
 	, device_sound_interface(mconfig, *this)
 	, m_stream(nullptr)
+	, m_readback(0)
 {
 }
 
@@ -55,6 +57,7 @@ void roland_tvf_device::device_start()
 	save_item(STRUCT_MEMBER(m_voices, band));
 	save_item(NAME(m_result));
 	save_item(NAME(m_bus));
+	save_item(NAME(m_readback));
 }
 
 void roland_tvf_device::device_clock_changed()
@@ -69,17 +72,32 @@ void roland_tvf_device::device_reset()
 		v = voice();
 	m_result = 0;
 	m_bus = 0;
+	m_readback = 0;
 }
 
 u16 roland_tvf_device::read(offs_t offset)
 {
-	const int word = offset & (WORDS - 1);
-	const voice &v = m_voices[m_regs[READBACK_SELECT] & (VOICES - 1)];
-	switch (word)
+	return BIT(offset, 0) ? u16((m_readback >> 16) & 0xff) : u16(m_readback);
+}
+
+void roland_tvf_device::select_w(int word, u16 data)
+{
+	const voice &v = m_voices[data & (VOICES - 1)];
+	if (word < SELECT_CURRENT)
 	{
-	case READBACK_LOW: return ((v.regs[DAMPING] & 0xff) << 8) | ((v.regs[FLAGS] >> 8) & 0x06);
-	case READBACK_HIGH: return (v.regs[DAMPING] >> 8) & 0x1f;
-	default: return 0;
+		if (((word >> 1) & 3) == ((READBACK_SELECT >> 1) & 3))
+			m_readback = ((v.regs[DAMPING] & 0xff) << 8) | ((v.regs[FLAGS] >> 8) & 0x06) | (u32((v.regs[DAMPING] >> 8) & 0x1f) << 16);
+		return;
+	}
+	switch ((word >> 1) & 7)
+	{
+	case 0: m_readback = ramp_word(v.cutoff, false); break;
+	case 1: m_readback = ramp_word(v.amplitude, false); break;
+	case 4: m_readback = ramp_word(v.cutoff, true); break;
+	case 5: m_readback = ramp_word(v.amplitude, true); break;
+	case 6:
+	case 7: m_readback = 0x0fffff; break;
+	default: break;
 	}
 }
 
@@ -99,13 +117,17 @@ void roland_tvf_device::write(offs_t offset, u16 data)
 	case KEY_HIGH:
 	case KEY_LOW:
 	case COMMAND:
-	case SELECT:
-	case READBACK_SELECT:
 		m_regs[word] = data;
 		return;
 
 	default:
 		m_stream->update();
+		if (word >= SELECT)
+		{
+			m_regs[word] = data;
+			select_w(word, data);
+			return;
+		}
 		voice_w(m_regs[SELECT] & (VOICES - 1), word, data);
 		return;
 	}

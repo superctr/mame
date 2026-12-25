@@ -24,7 +24,7 @@ public:
 		STATE_C = 0x06, STATE_D = 0x07,
 		KEY_HIGH = 0x08, KEY_LOW = 0x09, VOICES_IN_USE = 0x0a, SUMMING = 0x0b, COMMAND = 0x0c,
 		CUTOFF_INITIAL = 0x10, STATE_E = 0x12, STATE_F = 0x13, CUTOFF = 0x18, AMPLITUDE = 0x1a,
-		SELECT = 0x20, READBACK_SELECT = 0x24,
+		SELECT = 0x20, READBACK_SELECT = 0x24, SELECT_CURRENT = 0x30,
 		WORDS = 0x40
 	};
 
@@ -70,6 +70,8 @@ private:
 	};
 
 	void voice_w(int n, int word, u16 data);
+	void select_w(int word, u16 data);
+	static u32 ramp_word(const ramp &r, bool target) { return u32(target ? r.target : r.value) >> (COEFFICIENT_FRACTION_BITS - 18); }
 	void service(voice &v);
 	static s64 rounded_shift(s64 value, int bits);
 	static s32 saturate(s64 value) { return s32(std::clamp(value, -s64(FULL_SCALE), s64(FULL_SCALE))); }
@@ -88,6 +90,7 @@ private:
 	voice m_voices[VOICES];
 	s32 m_result;
 	s32 m_bus;
+	u32 m_readback;
 };
 
 DECLARE_DEVICE_TYPE(ROLAND_TVF, roland_tvf_device)
