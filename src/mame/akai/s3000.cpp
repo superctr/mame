@@ -152,6 +152,7 @@ public:
 		, m_ledlatch(*this, "ledlatch")
 		, m_keys(*this, "C%u", 0)
 		, m_dataentry(*this, "DATAENTRY")
+		, m_pedals(*this, "PEDALS")
 		, m_key_scan_mask(0x3f)
 		, m_last_dial(0)
 		, m_count_dial(0)
@@ -188,6 +189,7 @@ protected:
 	required_device<output_latch_device> m_ledlatch;
 	required_ioport_array<8> m_keys;
 	required_ioport m_dataentry;
+	optional_ioport m_pedals;
 
 	static void floppies(device_slot_interface &device);
 
@@ -483,7 +485,7 @@ static constexpr uint8_t s3000_memory_magic[9*8] =
 // routine recognizes 32 MiB SIMMs but the memory test can't handle them.
 uint8_t s3000_state::id_r(offs_t offset)
 {
-	return 0xc0 | s3000_memory_magic[(m_id_magic * 9) + 1];
+	return 0xc0 | (m_pedals->read() & 0x30) | s3000_memory_magic[(m_id_magic * 9) + 1];
 }
 
 void s3000_state::id_w(uint8_t data)
@@ -493,7 +495,7 @@ void s3000_state::id_w(uint8_t data)
 
 uint8_t s3000_state::cd_id_r(offs_t offset)
 {
-	return 0x00 | s3000_memory_magic[(m_id_magic * 9) + 1];
+	return 0x00 | (m_pedals->read() & 0x30) | s3000_memory_magic[(m_id_magic * 9) + 1];
 }
 
 uint8_t s3000_state::klcs_porta_r()
@@ -977,6 +979,11 @@ static INPUT_PORTS_START(s3000)
 
 	PORT_START("DATAENTRY")
 	PORT_BIT( 0xff, 0x00, IPT_DIAL) PORT_SENSITIVITY(100) PORT_KEYDELTA(0) PORT_CODE_DEC(KEYCODE_OPENBRACE) PORT_CODE_INC(KEYCODE_CLOSEBRACE)
+
+	PORT_START("PEDALS")
+	PORT_BIT(0xcf, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x10, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Pedal 1") PORT_CODE(KEYCODE_Z)
+	PORT_BIT(0x20, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Pedal 2") PORT_CODE(KEYCODE_X)
 INPUT_PORTS_END
 
 static INPUT_PORTS_START(s3000xl)
