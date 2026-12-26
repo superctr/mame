@@ -224,6 +224,7 @@ protected:
 
 	void line_input(machine_config &config);
 	void adcs_w(uint8_t data);
+	void s3200xl_adcs_w(uint8_t data);
 	uint16_t adc_dma_r();
 	void adc_dack_w(int state);
 	TIMER_CALLBACK_MEMBER(adc_word_tick);
@@ -397,6 +398,7 @@ void s3000_banked_state::cd3000i_io_map(address_map &map)
 void s3000_state::s3200xl_io_map(address_map &map)
 {
 	s3000xl_io_map(map);
+	map(0x00c0, 0x00c7).rw(m_wadcs, FUNC(i8255_device::read), FUNC(i8255_device::write)).umask16(0x00ff);
 	map(0x00e0, 0x00ef).rw(m_dfl, FUNC(l6029_device::read), FUNC(l6029_device::write));
 }
 
@@ -580,6 +582,12 @@ void s3000_state::adcs_w(uint8_t data)
 {
 	m_adcs = data;
 	m_adc_dma = BIT(data, 3) | (BIT(data, 4) << 1);
+}
+
+// S3200XL 8255 port B: the S3000XL's ADCS bits 2-7 on bits 6, 1, 2, 4, 3, 5
+void s3000_state::s3200xl_adcs_w(uint8_t data)
+{
+	adcs_w(bitswap<8>(data, 5, 3, 4, 2, 1, 6, 7, 0) & 0xfc);
 }
 
 TIMER_CALLBACK_MEMBER(s3000_state::adc_word_tick)
@@ -861,6 +869,9 @@ void s3000_state::s3200xl(machine_config &config)
 	m_maincpu->set_addrmap(AS_IO, &s3000_state::s3200xl_io_map);
 
 	L6029(config, m_dfl, 33.8688_MHz_XTAL);
+
+	m_wadcs->out_pb_callback().set(FUNC(s3000_state::s3200xl_adcs_w));
+	m_wadcs->in_pc_callback().set_ioport("PEDALS");
 }
 
 void s3000_state::cd3000xl(machine_config &config)
@@ -1033,6 +1044,15 @@ static INPUT_PORTS_START(s3000xl)
 	PORT_BIT( 0xff, 0x00, IPT_DIAL) PORT_SENSITIVITY(100) PORT_KEYDELTA(0) PORT_CODE_DEC(KEYCODE_OPENBRACE) PORT_CODE_INC(KEYCODE_CLOSEBRACE)
 INPUT_PORTS_END
 
+static INPUT_PORTS_START(s3200xl)
+	PORT_INCLUDE(s3000xl)
+
+	PORT_START("PEDALS")
+	PORT_BIT(0x3f, IP_ACTIVE_HIGH, IPT_UNUSED)
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Pedal 1") PORT_CODE(KEYCODE_Z)
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Pedal 2") PORT_CODE(KEYCODE_X)
+INPUT_PORTS_END
+
 static INPUT_PORTS_START(cd3000xl)
 	PORT_START("C0")
 	PORT_BIT(0x01, IP_ACTIVE_LOW, IPT_KEYBOARD) PORT_NAME("Load") PORT_CODE(KEYCODE_I)
@@ -1192,5 +1212,5 @@ SYST( 1993, s2000,    0, 0, s2000,    s2000,    s3000_state, empty_init, "Akai",
 SYST( 1993, s3000,    0, 0, s3000,    s3000,    s3000_banked_state, empty_init, "Akai", "S3000", MACHINE_NOT_WORKING )
 SYST( 1993, cd3000i,  0, 0, cd3000i,  s3000,    s3000_banked_state, empty_init, "Akai", "CD3000i", MACHINE_NOT_WORKING)
 SYST( 1994, s3000xl,  0, 0, s3000xl,  s3000xl,  s3000_state, empty_init, "Akai", "S3000XL", MACHINE_NOT_WORKING)
-SYST( 1995, s3200xl,  s3000xl, 0, s3200xl, s3000xl, s3000_state, empty_init, "Akai", "S3200XL", MACHINE_NOT_WORKING)
+SYST( 1995, s3200xl,  s3000xl, 0, s3200xl, s3200xl, s3000_state, empty_init, "Akai", "S3200XL", MACHINE_NOT_WORKING)
 SYST( 1994, cd3000xl, 0, 0, cd3000xl, cd3000xl, s3000_state, empty_init, "Akai", "CD3000XL", MACHINE_NOT_WORKING)
