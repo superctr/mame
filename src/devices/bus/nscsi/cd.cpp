@@ -918,6 +918,40 @@ void nscsi_cdrom_device::scsi_command()
 		break;
 	}
 
+	case SC_PLAY_AUDIO_MSF: {
+		const uint32_t start_msf = get_u24be(&m_scsi_cmdbuf[3]);
+		const uint32_t end_msf = get_u24be(&m_scsi_cmdbuf[6]);
+		LOG("command PLAY AUDIO MSF %06x to %06x\n", start_msf, end_msf);
+
+		const uint32_t start_lba = (start_msf == 0xffffff) ? cdda->get_audio_lba() : std::max<int32_t>(cdrom_file::msf_to_lba(start_msf) - 150, 0);
+		const uint32_t end_lba = std::max<int32_t>(cdrom_file::msf_to_lba(end_msf) - 150, 0);
+
+		if(start_lba > end_lba) {
+			scsi_status_complete(SS_CHECK_CONDITION);
+			sense(false, SK_ILLEGAL_REQUEST, 0x00, 0x14);
+			break;
+		}
+
+		if(start_lba == end_lba) {
+			scsi_status_complete(SS_GOOD);
+			break;
+		}
+
+		if(image->get_track_type(image->get_track(start_lba)) == cdrom_file::CD_TRACK_AUDIO) {
+			LOG("Playing %d blocks from lba %d\n", end_lba - start_lba, start_lba);
+
+			cdda->start_audio(start_lba, end_lba - start_lba);
+			scsi_status_complete(SS_GOOD);
+			sense(false, SK_NO_SENSE, 0x00, 0x11);
+		} else {
+			LOG("lba %d is not audio\n", start_lba);
+
+			scsi_status_complete(SS_CHECK_CONDITION);
+			sense(false, SK_ILLEGAL_REQUEST, 0x64, 0x00);
+		}
+		break;
+	}
+
 	case SC_PLAY_AUDIO_TRACK_INDEX: {
 		LOG("command PLAY AUDIO TRACK INDEX tr %d/idx %d to tr %d/idx %d\n", m_scsi_cmdbuf[4], m_scsi_cmdbuf[5], m_scsi_cmdbuf[7], m_scsi_cmdbuf[8]);
 
