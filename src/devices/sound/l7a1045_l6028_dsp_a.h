@@ -62,6 +62,7 @@ private:
 		uint32_t pos = 0;
 		uint32_t frac = 0;
 		uint32_t sample_history[3] = {}; // preceding source addresses, newest first
+		uint16_t loop_frac = 0; // fractional part of the loop length, in 1/4096 samples
 		uint8_t history_count = 0;
 		uint16_t l_volume = 0;
 		uint16_t r_volume = 0;
@@ -74,7 +75,7 @@ private:
 		uint8_t flt_resonance = 0;
 		int32_t b = 0, l = 0; // filter state
 		uint8_t send_dest = 0;
-		uint16_t send_level = 0;
+		int16_t send_level = 0;
 		uint8_t sample_type = 0; // 0 = 16-bit, 1 = 12-bit non-linear
 	};
 
@@ -91,8 +92,9 @@ private:
 
 	uint8_t m_cur_channel;
 	uint8_t m_cur_register;
+	uint8_t m_master_level;
+	uint16_t m_delay_pos;
 	double  m_sample_rate;
-	uint32_t m_delay_addr;
 
 	uint64_t m_regs[REGS_PER_VOICE][NUM_VOICES];
 
@@ -106,6 +108,7 @@ private:
 	void voiceregs_w(offs_t offset, uint16_t data);
 	uint16_t control_r();
 	void control_w(uint16_t data);
+	void master_level_w(uint8_t data);
 	void atomic_w(uint16_t data);
 
 	void decode_register(int channel, int reg);

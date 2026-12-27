@@ -6,6 +6,7 @@
     (QFP120 package)
     Emulation by R. Belmont and O. Galibert
     Thanks to Happy for invaluable reverse-engineering assistance.
+    Thanks to dariuszchynek for master level and delay information.
     Thanks also to original authors David Haywood, Angelo Salese, and ElSemi.
 
     This is the audio chip used in the following:
@@ -50,17 +51,24 @@
         V53 writes 0x004f here to cause a DMA request,
         which will then send the key on command to this register.
 
-    5  ---- ---- ---- ----
-        Master output level on the Akai MPC2000 (V53 I/O port 0x008a).
-        OS 1.72 writes 0-15.  It displays 1-15 in 6 dB steps from -72 to
-        +12 dB (13 = 0 dB) and handles 0 separately.  The exact hardware
-        gain curve has not been measured.
-        HNG64 also writes this when F1 0x commands are received from the MIPS.
+    5  ---- ---- ---? vvvv
+        v = master level for the stereo pair and all individual outputs.
+        MPC2000 OS 1.72 and MPC2000XL display 0 as mute and 1-15 as -72 to
+        +12 dB in 6 dB steps (13 = 0 dB).  The S2000 and S3000/CD3000 family
+        use 9-15 for -18 to +18 dB (12 = 0 dB).  MPC3000 initializes it to
+        14 and the Vailixi OS switches between 0 and 14 to mute/unmute.
+
+        Bit 4 may select the ROM sample format. All seven HNG64 sound
+        programs set it for commands f100-f10f (e.g. buriki at bff9)
+        and use 8-bit non-linear ROM samples. S3000XL and CD3000XL
+        leave it clear when playing 16-bit linear PCM from FlashROM.
+        Both use s = 1 in voice register 0. Needs hardware verification.
 
     6  ---- ---- ---- ----
         Performs an atomic update where all 48 bits of the current voice's
         current register are zeroed all at once.  (Are they zeroed or are 3
         copies of what's written here put into them?)
+        HNG64 and the S3000 silence a voice with this on register 3 before reusing it.
 
 
     Voice register format (thanks to Happy for reverse-engineering assistance):
@@ -70,12 +78,11 @@
     0  ffffffffssssaaaa   aaaaaaaaaaaaaaaa   aaaa------------
         f = flags?  always 01
         s = 0 for RAM address space, 1 for ROM address space
-        a = sample start address (24 bits, 16 MiB addressable)
+        a = sample start address (24 bits, in samples)
 
         For DMA, this is set to the DMA start address on channel 0
         and it's expected to increment for each word transferred.
-        Setting the sample format field to 8 bit apparently causes
-        the
+        S3000XL OS 2.00 also uses s = 1 for 16-bit FlashROM DMA (at 26198).
 
     1  ffffffff----aaaa   aaaaaaaaaaaaaaaa   rrrrrrrrrrrrrrrr
         f = flags.  0 for loop encoded by distance from sample end, 1 for loop encoded as an absolute address (see register 2)
@@ -99,8 +106,8 @@
         a = loop start address, bits 19-0
         A = loop start address, bits 23-20
 
-    3  ----------------   vvvvvvvvvvvvvvvv   ----------------
-        v = volume envelope starting value (16 bit unsigned)
+    3  ----------------   --vvvvvvvvvvvvvv   ----------------
+        v = current volume envelope level, at half the scale of the target in register 4
 
     4  ----------------   vvvvvvvvvvvvvvvv   rrrrrrrrrrrrrrrr
         v = volume envelope target value; bit 15 set selects a linear step
@@ -108,8 +115,8 @@
             a fall of level*r/2^20 a sample (S3000)
         r = volume envelope rate, signed (positive rises)
 
-    5  ----------------   cccccccccccccccc   ----------------
-        c = lowpass filter cutoff frequency (16 bit, 0xffff = the Nyquist frequency)
+    5  ----------------   --cccccccccccccc   ----------------
+        c = current lowpass filter cutoff frequency, at half the scale of the target in register 6
 
     6  ----------------   ccccccccccccRRRR   rrrrrrrrrrrrrrrr]
         c = filter cutoff frequency target bits 15-4
@@ -118,31 +125,43 @@
 
     7  ----------------   vvvvvvvvvvvvdddd   llllllllrrrrrrrr left/right volume
         d = routing destination
-            0xf means "send to delay effect"
+            0xf sends to the delay. S3000 OS 2.00 multiplies the level by
+            -330 and masks off the bottom four bits (at 2546a).
             0-7 sends to one of the individual outputs as follows:
             5, 1, 4, 0, 7, 3, 6, 2 maps to outputs 0-7 in order.
         l = left volume (8 bit, 0-255)
         r = right volume (8 bit, 0-255)
-        v = destination send volume (signed 12 bit, written negative)
+        v = signed 12-bit send level; its magnitude for the individual outputs
 
     8  ----------------   ----------------   ---------------- (written as an atomic update)
 
     9  ----------------   ----------------   ---------------- (written as an atomic update)
 
     a  ----------------   aaaaaaaaaaaaaaaa   vvvvvvvvvvvvvvdd
-        a is sample address in 0x10000 sample buffer
-        v is volume level
-        d is destination, 00 left channel, 01 right channel, 10 ??, 11 feedback to delay buffer
+        Slot 0 reads back the delay position. Slots 1-31 are delay taps.
+        a is a relative address in the first 0x10000 words of sample RAM
+        v is a signed 14-bit coefficient
+        d is destination, 00 left channel, 01 right channel, 10 unknown, 11 feedback to delay buffer
+
+        MPC3000 OS 3.16 (M3K316.SYS at 1fb4b) uses slots 1-9 in groups of
+        three (left, right, feedback) with address ffff - floor(ms * 44.1).
+        HNG64 uses slots 1-10 for feedback, 12-21 for left and 22-31 for
+        right. The sams64 sound program multiplies signed levels by 655
+        at e2ab and writes 1 - delay in samples at e2d3.
+
+        All seven HNG64 sound programs use destination 2 during initialization
+        (sams64 at d5a6). They write 7ffe at offset ffff to slots 31 down to 1,
+        then replace all taps before sending audio to the delay. The normal
+        tap writers translate table value 2 to destination 3 for feedback
+        (sams64 at e2b9, S3000 OS 2.00 at 1fca2).
 
     TODO:
-    - How does the delay effect work?
-    - Voice 0's register A reads back a free-running word address, one per output sample, in register 0's
-      address layout: a hypothesis from the S3000 OSes' readers, its rate and width unverified
+    - Verify delay timing, gain, clipping and the function of destination 2 on hardware.
     - Verify interpolation coefficients, precision, and start/loop padding against hardware.
+    - Verify the envelope curves and the unknown flags in registers 4 and 6 against hardware.
 
     Delay effect notes from the S3000's editor page.
-    All of these writes are register A, the voice number seems to be
-    the function select.
+    These are the register A slots used by this firmware.
     1 & 2 are the first stage volume and routing
     5 is first stage feedback amount
     12 & 13 are the second stage volume and routing
@@ -157,9 +176,11 @@
 #include "l7a1045_l6028_dsp_a.h"
 #include "debugger.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <numbers>
+#include <utility>
 
 #define LOG_REGISTERS           (1U << 1)
 #define LOG_READBACK_POSITION   (1U << 2)
@@ -257,8 +278,10 @@ l7a1045_sound_device::l7a1045_sound_device(const machine_config &mconfig, const 
 	  m_dma_timer(nullptr),
 	  m_cur_channel(0),
 	  m_cur_register(0),
+	  m_master_level(0),
+	  m_delay_pos(0),
 	  m_sample_rate(44100.0),
-	  m_delay_addr(0),
+	  m_regs{},
 	  m_mem_config("l6028", ENDIANNESS_LITTLE, 16, 25),
 	  m_rom_config("l6028_rom", ENDIANNESS_LITTLE, 16, 25)
 {
@@ -269,6 +292,7 @@ void l7a1045_sound_device::map(address_map &map)
 	map(0x0000, 0x0001).w(FUNC(l7a1045_sound_device::voice_select_w));
 	map(0x0002, 0x0007).rw(FUNC(l7a1045_sound_device::voiceregs_r), FUNC(l7a1045_sound_device::voiceregs_w));
 	map(0x0008, 0x0009).rw(FUNC(l7a1045_sound_device::control_r), FUNC(l7a1045_sound_device::control_w));
+	map(0x000a, 0x000a).w(FUNC(l7a1045_sound_device::master_level_w));
 	map(0x000c, 0x000d).w(FUNC(l7a1045_sound_device::atomic_w));
 }
 
@@ -292,9 +316,8 @@ void l7a1045_sound_device::device_start()
 
 	m_dma_timer = timer_alloc(FUNC(l7a1045_sound_device::dma_timer_callback), this);
 
-	std::fill(&m_regs[0][0], &m_regs[0][0] + REGS_PER_VOICE * NUM_VOICES, 0);
-
 	save_item(STRUCT_MEMBER(m_voice, loop_start));
+	save_item(STRUCT_MEMBER(m_voice, loop_frac));
 	save_item(STRUCT_MEMBER(m_voice, start));
 	save_item(STRUCT_MEMBER(m_voice, end));
 	save_item(STRUCT_MEMBER(m_voice, step));
@@ -324,8 +347,9 @@ void l7a1045_sound_device::device_start()
 	save_item(NAME(m_control));
 	save_item(NAME(m_cur_channel));
 	save_item(NAME(m_cur_register));
+	save_item(NAME(m_master_level));
+	save_item(NAME(m_delay_pos));
 	save_item(NAME(m_regs));
-	save_item(NAME(m_delay_addr));
 }
 
 void l7a1045_sound_device::device_reset()
@@ -333,7 +357,12 @@ void l7a1045_sound_device::device_reset()
 	m_key = 0;
 	m_armed = 0;
 	m_dma_latched = false;
-	m_delay_addr = 0;
+	m_control = 0;
+	m_dma_timer->adjust(attotime::never);
+	m_drq_handler(CLEAR_LINE);
+	m_master_level = 0;
+	m_delay_pos = 0;
+	std::fill_n(m_regs[L6028_Delay], NUM_VOICES, 0);
 	for (auto &voice : m_voice)
 	{
 		voice.history_count = 0;
@@ -423,117 +452,177 @@ int32_t l7a1045_sound_device::interpolated_sample(const l7a1045_voice &voice, ui
 
 void l7a1045_sound_device::sound_stream_update(sound_stream &stream)
 {
+	const float gain = m_master_level ? std::ldexp(1.0f / 32768, m_master_level - 13) : 0.0f;
 	const uint32_t playing = m_key & ~dma_voices();
-	for (int i = 0; i < NUM_VOICES; i++)
+
+	struct delay_tap
 	{
-		if (BIT(playing, i))
+		uint16_t offset;
+		int16_t level;
+		uint8_t dest;
+	};
+	delay_tap taps[NUM_VOICES - 1];
+	int tap_count = 0;
+
+	for (int i = 1; i < NUM_VOICES; i++)
+	{
+		const uint32_t reg = m_regs[L6028_Delay][i];
+		const int16_t level = int16_t(reg & 0xfffc);
+		const uint8_t dest = reg & 3;
+		if (level && dest != 2)
 		{
-			l7a1045_voice *vptr = &m_voice[i];
-
-			uint32_t start = vptr->start;
-			const uint32_t end = vptr->end;
-			const uint32_t step  = vptr->step;
-
-			uint32_t pos = vptr->pos;
-			uint32_t frac = vptr->frac;
-
-			for (int j = 0; j < stream.samples(); j++)
-			{
-				const uint32_t previous_address = start + pos;
-				const uint32_t advance = frac >> 12;
-				pos += advance;
-				frac &= 0xfff;
-
-				if ((end > start) && ((start + pos) >= end))
-				{
-					if (previous_address < end)
-					{
-						advance_history(*vptr, previous_address, end - previous_address);
-					}
-					else
-					{
-						vptr->history_count = 0;
-					}
-
-					// Preserve the existing transport's discarded integer overshoot.
-					pos = (vptr->end - vptr->start) - vptr->loop_start;
-				}
-				else
-				{
-					advance_history(*vptr, previous_address, advance);
-				}
-
-				const int32_t sample = interpolated_sample(*vptr, start + pos, frac);
-				frac += step;
-
-				{
-					const uint32_t target = uint32_t(vptr->env_target & 0x7fff) << 16;
-					const uint32_t rate = std::abs(int32_t(vptr->env_step));
-					if (BIT(vptr->env_target, 15))
-					{
-						const uint32_t step = rate << 13;
-						if (vptr->env_level < target)
-							vptr->env_level = (target - vptr->env_level > step) ? (vptr->env_level + step) : target;
-						else
-							vptr->env_level = (vptr->env_level - target > step) ? (vptr->env_level - step) : target;
-					}
-					else if (vptr->env_step > 0 && vptr->env_level < target)
-						vptr->env_level = std::min<uint64_t>(target, uint64_t(vptr->env_level) + ((uint64_t(rate) * rate) << 2));
-					else if (vptr->env_step < 0 && vptr->env_level > target)
-					{
-						const uint32_t step = (uint64_t(rate) * (vptr->env_level >> 16)) >> 4;
-						vptr->env_level = (vptr->env_level - target > step) ? (vptr->env_level - step) : target;
-					}
-				}
-
-				{
-					const uint32_t target = uint32_t(vptr->flt_target) << 16;
-					const uint32_t step = (uint64_t(std::abs(int32_t(vptr->flt_step))) * (vptr->flt_level >> 16)) >> 3;
-					if (vptr->flt_step < 0 && vptr->flt_level > target)
-						vptr->flt_level = (vptr->flt_level - target > step) ? (vptr->flt_level - step) : target;
-					else if (vptr->flt_step > 0 && vptr->flt_level < target)
-						vptr->flt_level = std::min<uint64_t>(target, uint64_t(vptr->flt_level) + step);
-				}
-
-				// low pass filter processing using a chamberlin configuration
-				// q is 0..1 where 1 is normal and 0 is self-resonating
-				// k is 0..2 where 2 is nyquist (2 * sin(pi * fc/fs))
-				//    B(0) = L(0) = 0
-				//    H' = x0 - L - B  (highpass)
-				//    B' = B + k * H'  (bandpass)
-				//    L' = L + k * B'  (lowpass)
-				//    y0 = L'
-				// (fwiw, if you want notch it's H' + L)
-
-				const int64_t h = int64_t(sample) - vptr->l - vptr->b + ((int64_t(vptr->flt_resonance) * vptr->b) >> 4);
-				const int32_t flt_freq = vptr->flt_level >> 16;
-				vptr->b += (flt_freq * h) >> 15;
-				vptr->l += (int64_t(flt_freq) * vptr->b) >> 15;
-
-				const int32_t fout = vptr->l;
-				const uint64_t env_volume = vptr->env_level >> 16;
-				const int64_t left = (fout * (uint64_t(vptr->l_volume) * env_volume)) >> 24;
-				const int64_t right = (fout * (uint64_t(vptr->r_volume) * env_volume)) >> 24;
-				stream.add_int(0, j, left, 32768);
-				stream.add_int(1, j, right, 32768);
-
-				if (vptr->send_level > 0)
-				{
-					const int dest = vptr->send_dest & 0xf;
-					if (dest != 0xf)
-					{
-						const int64_t send = (fout * (uint64_t(vptr->send_level) * env_volume)) >> 27;
-						stream.add_int(2 + channel_remap[dest], j, send, 32768);
-					}
-				}
-			}
-
-			vptr->pos = pos;
-			vptr->frac = frac;
+			taps[tap_count++] = { uint16_t(reg >> 16), level, dest };
 		}
 	}
 
-	m_delay_addr = (m_delay_addr + stream.samples()) & 0xffff;
+	for (int j = 0; j < stream.samples(); j++)
+	{
+		int64_t delay_input = 0;
+		bool delay_active = tap_count != 0;
+
+		for (int i = 0; i < NUM_VOICES; i++)
+		{
+			if (!BIT(playing, i))
+			{
+				continue;
+			}
+
+			l7a1045_voice *const vptr = &m_voice[i];
+			const uint32_t start = vptr->start;
+			const uint32_t end = vptr->end;
+			uint32_t &pos = vptr->pos;
+			uint32_t &frac = vptr->frac;
+
+			const uint32_t previous_address = start + pos;
+			const uint32_t advance = frac >> 12;
+			pos += advance;
+			frac &= 0xfff;
+
+			if ((end > start) && ((start + pos) >= end))
+			{
+				if (previous_address < end)
+				{
+					advance_history(*vptr, previous_address, end - previous_address);
+				}
+				else
+				{
+					vptr->history_count = 0;
+				}
+
+				const uint32_t length = end - start;
+				if (vptr->loop_start)
+				{
+					// the overshoot past the loop end is kept so loops stay in tune; it can exceed a very short loop
+					const uint32_t loop_frac = (vptr->loop_start < length) ? vptr->loop_frac : 0;
+					const uint64_t loop_length = (uint64_t(vptr->loop_start) << 12) | loop_frac;
+					const uint64_t overshoot = ((uint64_t(pos - length) << 12) | frac) % loop_length;
+					const uint64_t phase = (uint64_t(length) << 12) - loop_length + overshoot;
+					pos = phase >> 12;
+					frac = phase & 0xfff;
+
+					const uint32_t loop_address = end - vptr->loop_start;
+					if ((start + pos) > loop_address)
+					{
+						advance_history(*vptr, loop_address, start + pos - loop_address);
+					}
+				}
+				else
+				{
+					pos = length;
+				}
+			}
+			else
+			{
+				advance_history(*vptr, previous_address, advance);
+			}
+
+			const int32_t sample = interpolated_sample(*vptr, start + pos, frac);
+			frac += vptr->step;
+
+			{
+				const uint32_t target = uint32_t(vptr->env_target & 0x7fff) << 16;
+				const uint32_t rate = std::abs(int32_t(vptr->env_step));
+				if (BIT(vptr->env_target, 15))
+				{
+					const uint32_t step = rate << 13;
+					if (vptr->env_level < target)
+						vptr->env_level = (target - vptr->env_level > step) ? (vptr->env_level + step) : target;
+					else
+						vptr->env_level = (vptr->env_level - target > step) ? (vptr->env_level - step) : target;
+				}
+				else if (vptr->env_step > 0 && vptr->env_level < target)
+					vptr->env_level = std::min<uint64_t>(target, uint64_t(vptr->env_level) + ((uint64_t(rate) * rate) << 2));
+				else if (vptr->env_step < 0 && vptr->env_level > target)
+				{
+					const uint32_t step = (uint64_t(rate) * (vptr->env_level >> 16)) >> 4;
+					vptr->env_level = (vptr->env_level - target > step) ? (vptr->env_level - step) : target;
+				}
+			}
+
+			{
+				const uint32_t target = uint32_t(vptr->flt_target) << 16;
+				const uint32_t step = (uint64_t(std::abs(int32_t(vptr->flt_step))) * (vptr->flt_level >> 16)) >> 3;
+				if (vptr->flt_step < 0 && vptr->flt_level > target)
+					vptr->flt_level = (vptr->flt_level - target > step) ? (vptr->flt_level - step) : target;
+				else if (vptr->flt_step > 0 && vptr->flt_level < target)
+					vptr->flt_level = std::min<uint64_t>(target, uint64_t(vptr->flt_level) + step);
+			}
+
+			// low pass filter processing using a chamberlin configuration
+			// q is 0..1 where 1 is normal and 0 is self-resonating
+			// k is 0..2 where 2 is nyquist (2 * sin(pi * fc/fs))
+			//    B(0) = L(0) = 0
+			//    H' = x0 - L - B  (highpass)
+			//    B' = B + k * H'  (bandpass)
+			//    L' = L + k * B'  (lowpass)
+			//    y0 = L'
+			// (fwiw, if you want notch it's H' + L)
+
+			const int64_t h = int64_t(sample) - vptr->l - vptr->b + ((int64_t(vptr->flt_resonance) * vptr->b) >> 4);
+			const int32_t flt_freq = vptr->flt_level >> 16;
+			vptr->b += (flt_freq * h) >> 15;
+			vptr->l += (int64_t(flt_freq) * vptr->b) >> 15;
+
+			const int64_t fout = int64_t(vptr->l) * int64_t(vptr->env_level >> 16);
+			stream.add(L6028_LEFT, j, ((fout * vptr->l_volume) >> 24) * gain);
+			stream.add(L6028_RIGHT, j, ((fout * vptr->r_volume) >> 24) * gain);
+
+			if (vptr->send_level)
+			{
+				if (vptr->send_dest == 0xf)
+				{
+					delay_input += (fout * vptr->send_level) >> 12;
+					delay_active = true;
+				}
+				else if (vptr->send_dest < 8)
+				{
+					stream.add(L6028_OUT0 + channel_remap[vptr->send_dest], j, ((fout * std::abs(vptr->send_level)) >> 27) * gain);
+				}
+			}
+		}
+
+		if (delay_active)
+		{
+			// SNK encodes an N-sample delay as 1-N, including feedback
+			// taps at 0000, ffff and fffe (the last three samples).
+			int64_t mix[4] = { 0, 0, 0, delay_input };
+
+			for (int i = 0; i < tap_count; i++)
+			{
+				const delay_tap &tap = taps[i];
+				const uint16_t address = m_delay_pos + tap.offset - 1;
+				mix[tap.dest] += int16_t(m_cache.read_word(address << 1)) * tap.level;
+			}
+
+			// feedback is before the master level; truncation towards zero lets the tails die away
+			const int16_t sample = std::clamp<int64_t>(mix[3] / 32768, -32768, 32767);
+			m_cache.write_word(m_delay_pos << 1, sample);
+			stream.add(L6028_LEFT, j, mix[0] * (gain / 32768));
+			stream.add(L6028_RIGHT, j, mix[1] * (gain / 32768));
+		}
+
+		m_delay_pos++;
+	}
 }
 
 void l7a1045_sound_device::voice_select_w(offs_t offset, uint16_t data, uint16_t mem_mask)
@@ -571,7 +660,8 @@ uint16_t l7a1045_sound_device::voiceregs_r(offs_t offset)
 
 	m_stream->update();
 
-	// refresh the register shadow from the current voice status if necessary
+	// substitute the current voice status if necessary
+	uint64_t value = m_regs[m_cur_register][m_cur_channel];
 	switch (m_cur_register)
 	{
 	case L6028_Start:
@@ -580,36 +670,36 @@ uint16_t l7a1045_sound_device::voiceregs_r(offs_t offset)
 
 		// Reads back the current playback position in the original register 0 format.
 		// (roadedge at 0x9DA0)
-		m_regs[0][m_cur_channel] &= 0xfff0'0000'0000;
-		m_regs[0][m_cur_channel] |= (uint64_t(current_addr) << 12);
-		m_regs[0][m_cur_channel] |= vptr->frac & 0x0fff;
+		value &= 0xfff0'0000'0000;
+		value |= (uint64_t(current_addr) << 12);
+		value |= vptr->frac & 0x0fff;
 
-		LOGMASKED(LOG_READBACK_POSITION, "ch %d cur pos %08x final %012llx (%s)\n", m_cur_channel, current_addr, m_regs[L6028_Start][m_cur_channel], machine().describe_context());
+		LOGMASKED(LOG_READBACK_POSITION, "ch %d cur pos %08x final %012llx (%s)\n", m_cur_channel, current_addr, value, machine().describe_context());
 	}
 	break;
 
 	case L6028_Volume_Env:
-		m_regs[L6028_Volume_Env][m_cur_channel] &= 0xffff'0000'ffff;
-		m_regs[L6028_Volume_Env][m_cur_channel] |= uint64_t(vptr->env_level >> 17) << 16;
-		LOGMASKED(LOG_READBACK_VOL, "ch %d read env vol %x => %012llx (%s)\n", m_cur_channel, vptr->env_level >> 17, m_regs[L6028_Volume_Env][m_cur_channel], machine().describe_context());
-		break;
-
-	case L6028_Delay:
-		if (m_cur_channel == 0)
-		{
-			m_regs[L6028_Delay][0] &= 0xffe0'0000'0fff;
-			m_regs[L6028_Delay][0] |= uint64_t(m_delay_addr) << 12;
-		}
+		value &= 0xffff'0000'ffff;
+		value |= uint64_t(vptr->env_level >> 17) << 16;
+		LOGMASKED(LOG_READBACK_VOL, "ch %d read env vol %x => %012llx (%s)\n", m_cur_channel, vptr->env_level >> 17, value, machine().describe_context());
 		break;
 
 	case L6028_Filter_Env:
-		m_regs[L6028_Filter_Env][m_cur_channel] &= 0xffff'0000'ffff;
-		m_regs[L6028_Filter_Env][m_cur_channel] |= uint64_t(vptr->flt_level >> 17) << 16;
-		LOGMASKED(LOG_READBACK_FILTER, "ch %d read filter cutoff %x => %012llx\n", m_cur_channel, vptr->flt_level >> 17, m_regs[L6028_Filter_Env][m_cur_channel]);
+		value &= 0xffff'0000'ffff;
+		value |= uint64_t(vptr->flt_level >> 17) << 16;
+		LOGMASKED(LOG_READBACK_FILTER, "ch %d read filter cutoff %x => %012llx\n", m_cur_channel, vptr->flt_level >> 17, value);
+		break;
+
+	case L6028_Delay:
+		// S3000 OS 2.00 reads slot 0 like a playback position at 2a3c0.
+		if (!m_cur_channel)
+		{
+			value = uint64_t(m_delay_pos) << 12;
+		}
 		break;
 	}
 
-	return (m_regs[m_cur_register][m_cur_channel] >> (offset * 16)) & 0xffff;
+	return (value >> (offset * 16)) & 0xffff;
 }
 
 void l7a1045_sound_device::voiceregs_w(offs_t offset, uint16_t data)
@@ -684,9 +774,9 @@ void l7a1045_sound_device::decode_register(int channel, int reg)
 			recalc_loop_start(channel);
 			break;
 
-		// starting envelope volume
+		// current envelope volume
 		case L6028_Volume_Env:
-			vptr->env_level = (m_regs[L6028_Volume_Env][channel] & 0xffff'0000) << 1;
+			vptr->env_level = uint32_t((m_regs[L6028_Volume_Env][channel] >> 16) & 0x3fff) << 17;
 			break;
 
 		// envelope target volumes plus step rate
@@ -695,9 +785,9 @@ void l7a1045_sound_device::decode_register(int channel, int reg)
 			vptr->env_step = m_regs[L6028_Volume_Env_Target][channel] & 0xffff;
 			break;
 
-		// reg 5 = starting lowpass cutoff frequency
+		// reg 5 = current lowpass cutoff frequency
 		case L6028_Filter_Env:
-			vptr->flt_level = (m_regs[L6028_Filter_Env][channel] & 0xffff'0000) << 1;
+			vptr->flt_level = uint32_t((m_regs[L6028_Filter_Env][channel] >> 16) & 0x3fff) << 17;
 			break;
 
 		// reg 6 = lowpass cutoff target, resonance, and step rate
@@ -712,7 +802,7 @@ void l7a1045_sound_device::decode_register(int channel, int reg)
 			vptr->r_volume = (m_regs[L6028_Mixer_Params][channel] & 0xff);
 			vptr->l_volume = (m_regs[L6028_Mixer_Params][channel] >> 8) & 0xff;
 			vptr->send_dest = (m_regs[L6028_Mixer_Params][channel] >> 16) & 0xf;
-			vptr->send_level = std::abs(util::sext(m_regs[L6028_Mixer_Params][channel] >> 20, 12));
+			vptr->send_level = util::sext(m_regs[L6028_Mixer_Params][channel] >> 20, 12);
 			break;
 	}
 }
@@ -728,6 +818,7 @@ void l7a1045_sound_device::recalc_loop_start(int channel)
 		vptr->loop_start |= (m_regs[L6028_Loop_Start][channel] & 0x000f) << 20;
 
 		vptr->loop_start = vptr->end - vptr->loop_start;
+		vptr->loop_frac = 0;
 		if (vptr->loop_start > length)
 		{
 			vptr->loop_start = length;
@@ -737,7 +828,9 @@ void l7a1045_sound_device::recalc_loop_start(int channel)
 	{
 		const int32_t multiplier = -int32_t(int16_t(m_regs[L6028_Loop_Start][channel] >> 16));
 		const int32_t base = int16_t(m_regs[L6028_Loop_Start][channel]);
-		vptr->loop_start = uint32_t(std::max(base * multiplier, 0)) >> 12;
+		const uint32_t length = std::max(base * multiplier, 0);
+		vptr->loop_start = length >> 12;
+		vptr->loop_frac = length & 0xfff;
 	}
 }
 
@@ -751,7 +844,7 @@ uint16_t l7a1045_sound_device::control_r()
 // bit 5 = DMA direction (0 = write, 1 = read)
 // bit 6 = DMA start
 // bit 7 = set when DMA complete?
-// bit 8 = key on current channel
+// bit 8 = key on the armed voices and the selected one
 // bit 15 = busy flag (possibly DMA specifically?)
 void l7a1045_sound_device::control_w(uint16_t data)
 {
@@ -811,7 +904,14 @@ void l7a1045_sound_device::control_w(uint16_t data)
 	{
 		m_dma_latched = false;
 		m_dma_timer->adjust(attotime::never);
+		m_drq_handler(CLEAR_LINE);
 	}
+}
+
+void l7a1045_sound_device::master_level_w(uint8_t data)
+{
+	m_stream->update();
+	m_master_level = data & 0x0f;
 }
 
 void l7a1045_sound_device::atomic_w(uint16_t data)
