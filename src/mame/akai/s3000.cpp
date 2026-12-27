@@ -88,6 +88,7 @@
 
 #include "bus/midi/midi.h"
 #include "bus/nscsi/devices.h"
+#include "sound/cdda.h"
 #include "cpu/nec/v5x.h"
 #include "imagedev/cassette.h"
 #include "imagedev/floppy.h"
@@ -225,6 +226,7 @@ protected:
 	uint8_t ts_r();
 
 	void line_input(machine_config &config);
+	void cd_audio_input(machine_config &config);
 	void adcs_w(uint8_t data);
 	void s3200xl_adcs_w(uint8_t data);
 	uint16_t adc_dma_r();
@@ -815,6 +817,15 @@ void s3000_state::line_input(machine_config &config)
 	m_maincpu->out_dack_cb<2>().set(FUNC(s3000_state::adc_dack_w));
 }
 
+void s3000_state::cd_audio_input(machine_config &config)
+{
+	subdevice<nscsi_connector>("scsi:4")->set_option_machine_config("cdrom_2x", [](device_t *device)
+	{
+		device->subdevice<cdda_device>("cdda")->add_route(0, "^^^input", 1.0, 0);
+		device->subdevice<cdda_device>("cdda")->add_route(1, "^^^input", 1.0, 1);
+	});
+}
+
 void s3000_state::s2000(machine_config &config)
 {
 	base(config);
@@ -879,6 +890,7 @@ void s3000_state::s3200xl(machine_config &config)
 void s3000_state::cd3000xl(machine_config &config)
 {
 	s3000xl(config);
+	cd_audio_input(config);
 
 	config.set_default_layout(layout_cd3000xl);
 }
@@ -901,6 +913,7 @@ void s3000_banked_state::cd3000i(machine_config &config)
 	m_maincpu->set_addrmap(AS_IO, &s3000_banked_state::cd3000i_io_map);
 
 	line_input(config);
+	cd_audio_input(config);
 
 	config.set_default_layout(layout_cd3000i);
 }
