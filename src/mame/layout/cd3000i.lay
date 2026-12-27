@@ -599,7 +599,7 @@
 
 	<!-- CD Drive -->
 	<element ref="cdromtraybezelblack"><bounds x="330" y="330" width="1860" height="550" /></element>
-	<element ref="squarebutton-grey"><bounds x="1908" y="210" width="145" height="107" /><animate name="cd_led" /><color state="0" red="0.862" green="0.862" blue="0.862" /><color state="1" red="0.933" green="0.588" blue="0.313" /></element>
+	<element ref="squarebutton-grey" inputtag="C5" inputmask="0x10"><bounds x="1908" y="210" width="145" height="107" /><animate name="cd_led" /><color state="0" red="0.862" green="0.862" blue="0.862" /><color state="1" red="0.933" green="0.588" blue="0.313" /></element>
 	<element ref="text-open"><bounds x="1768" y="222" width="106" height="40" /><color red="0" green="0" blue="0" /></element>
 	<element ref="text-close"><bounds x="1762" y="256" width="122" height="40" /><color red="0" green="0" blue="0" /></element>
 	<group ref="text-compactdisc"><bounds x="1136" y="447" width="220" height="135" /></group>
