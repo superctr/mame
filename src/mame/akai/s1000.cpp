@@ -49,6 +49,8 @@
 
 namespace {
 
+constexpr u8 DIF_RATE_44K = 0x00;
+
 class s1000_state : public driver_device
 {
 public:
@@ -58,6 +60,7 @@ public:
 		, m_l6009(*this, "l6009")
 		, m_lcdc(*this, "lcdc")
 		, m_ppi(*this, "ppi")
+		, m_dif(*this, "dif")
 		, m_hc259(*this, "hc259")
 		, m_fdc(*this, "fdc")
 		, m_floppy(*this, "floppy")
@@ -108,10 +111,20 @@ protected:
 
 	void leds_w(u8 data);
 
+	u8 dif_r(offs_t offset);
+	void dif_w(offs_t offset, u8 data);
+	void dif_porta_w(u8 data);
+	u8 dif_portc_r();
+	template <int Num> u16 dif_dma_r();
+	template <int Num> void dif_dma_w(u16 data);
+	bool dif_sending() const { return (m_dif_mode & 0x3f) == 0x07; }
+	bool dif_receiving() const { return (m_dif_mode & 0x3d) == 0x34; }
+
 	required_device<v50_device> m_maincpu;
 	required_device<l6009_device> m_l6009;
 	required_device<hd61830_device> m_lcdc;
 	required_device<i8255_device> m_ppi;
+	optional_device<i8255_device> m_dif;
 	required_device<hc259_device> m_hc259;
 
 	required_device<upd765_family_device> m_fdc;
@@ -129,6 +142,10 @@ protected:
 
 	u8 m_fdc_sel;
 	u8 m_dmarq2[2];
+
+	u8 m_dif_mode;
+	std::vector<u16> m_tape[2];
+	u32 m_tape_pos[2];
 };
 
 class s1100_state : public s1000_state
@@ -180,9 +197,14 @@ void s1000_state::machine_start()
 	m_fdc_sel = 0;
 	m_dmarq2[0] = m_dmarq2[1] = 0;
 
+	m_dif_mode = 0;
+	m_tape_pos[0] = m_tape_pos[1] = 0;
+
 	save_item(NAME(m_dial_pos));
 	save_item(NAME(m_fdc_sel));
 	save_item(NAME(m_dmarq2));
+	save_item(NAME(m_dif_mode));
+	save_item(NAME(m_tape_pos));
 }
 
 /**************************************************************************/
@@ -220,6 +242,7 @@ void s1000_state::io_map(address_map &map)
 	map(0x6002, 0x6002).mirror(0x0ff8).umask16(0x00ff).r(m_lcdc, FUNC(hd61830_device::data_r));
 	map(0x6004, 0x6004).mirror(0x0ff8).umask16(0x00ff).w(m_lcdc, FUNC(hd61830_device::control_w));
 	map(0x6006, 0x6006).mirror(0x0ff8).umask16(0x00ff).r(m_lcdc, FUNC(hd61830_device::status_r));
+	map(0x7780, 0x77ff).umask16(0x00ff).rw(FUNC(s1000_state::dif_r), FUNC(s1000_state::dif_w));
 }
 
 /**************************************************************************/
@@ -395,10 +418,17 @@ void s1000_state::s1000(machine_config &config)
 	// 44.1khz sample clock generates ADC DMA requests but also enables dial controls instead of cursor keys
 	m_l6009->sample_clock_cb().set(FUNC(s1000_state::adc_clock_w));
 
-	m_maincpu->in_io16r_cb<0>().set(m_adc[0], FUNC(adc16_device::read));
-	m_maincpu->in_io16r_cb<1>().set(m_adc[1], FUNC(adc16_device::read));
+	m_maincpu->in_io16r_cb<0>().set(FUNC(s1000_state::dif_dma_r<0>));
+	m_maincpu->in_io16r_cb<1>().set(FUNC(s1000_state::dif_dma_r<1>));
+	m_maincpu->out_io16w_cb<0>().set(FUNC(s1000_state::dif_dma_w<0>));
+	m_maincpu->out_io16w_cb<1>().set(FUNC(s1000_state::dif_dma_w<1>));
 	m_maincpu->out_dack_cb<0>().set(FUNC(s1000_state::adc_dack_w<0>));
 	m_maincpu->out_dack_cb<1>().set(FUNC(s1000_state::adc_dack_w<1>));
+
+	// IB104 digital interface
+	I8255(config, m_dif);
+	m_dif->out_pa_callback().set(FUNC(s1000_state::dif_porta_w));
+	m_dif->in_pc_callback().set(FUNC(s1000_state::dif_portc_r));
 }
 
 /**************************************************************************/
@@ -616,6 +646,63 @@ void s1000_state::adc_dack_w(int state)
 {
 	if (!state)
 		m_maincpu->dreq_w<Num>(0);
+}
+
+/**************************************************************************/
+u8 s1000_state::dif_r(offs_t offset)
+{
+	if (!m_dif.found())
+		return unmap_r(offset + (0x7780 >> 1));
+	return m_dif->read((offset >> 4) & 3);
+}
+
+/**************************************************************************/
+void s1000_state::dif_w(offs_t offset, u8 data)
+{
+	if (m_dif.found())
+		m_dif->write((offset >> 4) & 3, data);
+}
+
+/**************************************************************************/
+void s1000_state::dif_porta_w(u8 data)
+{
+	const bool was_sending = dif_sending();
+	const bool was_receiving = dif_receiving();
+	m_dif_mode = data;
+
+	if (dif_sending() && !was_sending)
+	{
+		m_tape[0].clear();
+		m_tape[1].clear();
+	}
+	if (dif_receiving() && !was_receiving)
+		m_tape_pos[0] = m_tape_pos[1] = 0;
+}
+
+/**************************************************************************/
+u8 s1000_state::dif_portc_r()
+{
+	const bool carrier = dif_receiving() && m_tape_pos[0] < m_tape[0].size();
+	return carrier ? DIF_RATE_44K : 0x40;
+}
+
+/**************************************************************************/
+template <int Num>
+u16 s1000_state::dif_dma_r()
+{
+	if (!dif_receiving())
+		return m_adc[Num]->read();
+	if (m_tape_pos[Num] >= m_tape[Num].size())
+		return 0;
+	return m_tape[Num][m_tape_pos[Num]++];
+}
+
+/**************************************************************************/
+template <int Num>
+void s1000_state::dif_dma_w(u16 data)
+{
+	if (dif_sending())
+		m_tape[Num].push_back(data);
 }
 
 /**************************************************************************/
