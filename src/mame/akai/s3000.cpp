@@ -16,7 +16,7 @@
     but again is bare-bones on features.
 
     "XL" models have more ROM and RAM space for a more advanced OS.  Note that the
-    S2000 and S3200 are based on the XL hardware, not the base S3000/CD3000i hardware.
+    S2000 is based on the XL hardware; the S3200 is the base S3000 board with the DFL.
 
     Hardware:
         CPU: NEC V53 (32 MHz on 3x00, 31.94 MHz on 2000)
@@ -246,6 +246,7 @@ protected:
 	uint8_t m_adcs;
 	uint8_t m_adc_dma;
 	bool m_dif_fitted = false;
+	uint8_t m_model_id = 0xc0;
 	uint16_t m_adc_latch;
 	uint16_t m_adc_word[2];
 	uint8_t m_adc_phase;
@@ -261,11 +262,13 @@ public:
 
 	void s3000_map(address_map &map) ATTR_COLD;
 	void s3000_io_map(address_map &map) ATTR_COLD;
+	void s3200_io_map(address_map &map) ATTR_COLD;
 	void cd3000i_io_map(address_map &map) ATTR_COLD;
 
 	void control_port_w(uint8_t data);
 
 	void s3000(machine_config &config);
+	void s3200(machine_config &config);
 	void cd3000i(machine_config &config);
 
 private:
@@ -393,6 +396,12 @@ void s3000_banked_state::s3000_io_map(address_map &map)
 	map(0x00a0, 0x00a5).nopw(); // quiet writes to the effects DSP
 }
 
+void s3000_banked_state::s3200_io_map(address_map &map)
+{
+	s3000_io_map(map);
+	map(0x00a0, 0x00af).rw(m_dfl, FUNC(l6029_device::read), FUNC(l6029_device::write));
+}
+
 void s3000_banked_state::cd3000i_io_map(address_map &map)
 {
 	s3000_io_map(map);
@@ -487,7 +496,7 @@ static constexpr uint8_t s3000_memory_magic[9*8] =
 // routine recognizes 32 MiB SIMMs but the memory test can't handle them.
 uint8_t s3000_state::id_r(offs_t offset)
 {
-	return 0xc0 | (m_pedals->read() & 0x30) | s3000_memory_magic[(m_id_magic * 9) + 1];
+	return m_model_id | (m_pedals->read() & 0x30) | s3000_memory_magic[(m_id_magic * 9) + 1];
 }
 
 void s3000_state::id_w(uint8_t data)
@@ -906,6 +915,15 @@ void s3000_banked_state::s3000(machine_config &config)
 	config.set_default_layout(layout_s3000);
 }
 
+void s3000_banked_state::s3200(machine_config &config)
+{
+	s3000(config);
+	m_maincpu->set_addrmap(AS_IO, &s3000_banked_state::s3200_io_map);
+
+	L6029(config, m_dfl, 33.8688_MHz_XTAL);
+	m_model_id = 0x40;
+}
+
 void s3000_banked_state::cd3000i(machine_config &config)
 {
 	base(config);
@@ -1199,6 +1217,17 @@ ROM_START( s3000 )
 	ROMX_LOAD( "akai s3000 1.50 msb.bin", 0x000001, 0x020000, CRC(a951216b) SHA1(98e1887a07221cc556aa315db4cba1a176a323be), ROM_SKIP(1) | ROM_BIOS(1) )
 ROM_END
 
+ROM_START( s3200 )
+	ROM_REGION(0x40000, "maincpu", 0) // V53 code
+	ROM_SYSTEM_BIOS(0, "default", "ver 2.0")
+	ROMX_LOAD("akai s3x00 v2.0 low.bin", 0x000000, 0x020000, CRC(12a657c9) SHA1(ba77af24b647a2edcd1ff67c5b16e3103efb8039), ROM_SKIP(1) | ROM_BIOS(0))
+	ROMX_LOAD("akai s3x00 v2.0 high.bin", 0x000001, 0x020000, CRC(1763a18d) SHA1(95042987ef6f6e63dae1b4771f4841d605af5695), ROM_SKIP(1) | ROM_BIOS(0))
+
+	ROM_SYSTEM_BIOS(1, "ver1", "ver 1")
+	ROMX_LOAD("akai s3200 v1 is am27c010.bin", 0x000000, 0x020000, CRC(aa281a34) SHA1(c7718837a50e9fd874c245921988212aed1cb10f), ROM_SKIP(1) | ROM_BIOS(1))
+	ROMX_LOAD("akai s3200 v1 ms am27c010.bin", 0x000001, 0x020000, CRC(16dc11d4) SHA1(21fb5f8b173eb5219374df1e4a567011f370502f), ROM_SKIP(1) | ROM_BIOS(1))
+ROM_END
+
 ROM_START( cd3000i )
 	ROM_REGION(0x40000, "maincpu", 0) // V53 code
 	ROM_SYSTEM_BIOS(0, "default", "ver 2.00")
@@ -1237,6 +1266,7 @@ ROM_END
 
 SYST( 1993, s2000,    0, 0, s2000,    s2000,    s3000_state, empty_init, "Akai", "S2000", MACHINE_NOT_WORKING )
 SYST( 1993, s3000,    0, 0, s3000,    s3000,    s3000_banked_state, empty_init, "Akai", "S3000", MACHINE_NOT_WORKING )
+SYST( 1993, s3200,    s3000, 0, s3200,    s3000,    s3000_banked_state, empty_init, "Akai", "S3200", MACHINE_NOT_WORKING )
 SYST( 1993, cd3000i,  0, 0, cd3000i,  cd3000i,  s3000_banked_state, empty_init, "Akai", "CD3000i", MACHINE_NOT_WORKING)
 SYST( 1994, s3000xl,  0, 0, s3000xl,  s3000xl,  s3000_state, empty_init, "Akai", "S3000XL", MACHINE_NOT_WORKING)
 SYST( 1995, s3200xl,  s3000xl, 0, s3200xl, s3200xl, s3000_state, empty_init, "Akai", "S3200XL", MACHINE_NOT_WORKING)
