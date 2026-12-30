@@ -720,8 +720,10 @@ void korgws_state::korgws(machine_config &config)
 	KORG_MDE(config, m_mde, 32_MHz_XTAL);
 	for (unsigned i = 0; i < 32; i++)
 		m_tg->add_route(i, m_df, 1.0, i);
-	for (unsigned i = 0; i < 4; i++)
-		m_df->add_route(i, m_mde, 1.0, i);
+	m_df->add_route(0, m_mde, 1.0, 0);
+	m_df->add_route(1, m_mde, 1.0, 2);
+	m_df->add_route(2, m_mde, 1.0, 1);
+	m_df->add_route(3, m_mde, 1.0, 3);
 	m_mde->add_route(0, "speaker", 1.0, 0);
 	m_mde->add_route(1, "speaker", 1.0, 1);
 
