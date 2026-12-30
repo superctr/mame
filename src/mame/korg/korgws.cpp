@@ -4,7 +4,11 @@
 
     Skeleton driver for Korg WaveStation vector synthesizer.
 
+    The A/D's two analog inputs: MAME's audio input, or a stereo WAV file
+    on the tape_in slot (-cass), plays from power-on.
+
     TODO:
+    - INPUT LEVEL meter (IR2E27A and clip latch, not driven by the CPU)
     - KSP (M37450M4-233FP) simulated at a high level, mask ROM not dumped
     - EX keyboard keys
 
@@ -18,6 +22,7 @@
 #include "bus/midi/midi.h"
 #include "cpu/h16/hd641016.h"
 #include "cpu/m6502/m3745x.h"
+#include "imagedev/cassette.h"
 #include "machine/i8255.h"
 #include "machine/nvram.h"
 #include "sound/korg_df88.h"
@@ -73,6 +78,7 @@ public:
 
 	void korgws(machine_config &config);
 	void korgwsex(machine_config &config);
+	void korgwsad(machine_config &config);
 	void korgwssr(machine_config &config);
 
 protected:
@@ -87,6 +93,7 @@ private:
 	DECLARE_DEVICE_IMAGE_LOAD_MEMBER(pcm_card_load);
 	DECLARE_DEVICE_IMAGE_UNLOAD_MEMBER(pcm_card_unload);
 	u16 pcm_card_r(offs_t offset);
+	template <unsigned Channel> u16 analog_input_r();
 	void pcm_card_detect();
 
 	void common_map(address_map &map) ATTR_COLD;
@@ -94,6 +101,7 @@ private:
 	void wssr_map(address_map &map) ATTR_COLD;
 	void lcd_map(address_map &map) ATTR_COLD;
 	void tg_map(address_map &map) ATTR_COLD;
+	void tg_ad_map(address_map &map) ATTR_COLD;
 	void tg_sr_map(address_map &map) ATTR_COLD;
 
 	void palette_init(palette_device &palette) const;
@@ -517,6 +525,19 @@ void korgws_state::tg_map(address_map &map)
 	map(0x1700000, 0x17fffff).lr16(NAME([this] (offs_t offset) -> u16 { return m_waves ? m_waves[0x100001 + offset * 2] << 8 | m_waves[0x100000 + offset * 2] : 0; }));
 }
 
+template <unsigned Channel>
+u16 korgws_state::analog_input_r()
+{
+	return std::clamp<int>(std::lround(m_tg->wave_input(Channel) * 32768.0), -32768, 32767) & 0xfffe;
+}
+
+void korgws_state::tg_ad_map(address_map &map)
+{
+	tg_map(map);
+	map(0x1300000, 0x137ffff).r(FUNC(korgws_state::analog_input_r<0>));
+	map(0x1380000, 0x13fffff).r(FUNC(korgws_state::analog_input_r<1>));
+}
+
 void korgws_state::tg_sr_map(address_map &map)
 {
 	map(0x0000000, 0x0ffffff).r(FUNC(korgws_state::pcm_card_r));
@@ -718,6 +739,24 @@ void korgws_state::korgwsex(machine_config &config)
 	m_df->set_shift(6);
 }
 
+void korgws_state::korgwsad(machine_config &config)
+{
+	korgws(config);
+	m_tg->set_addrmap(0, &korgws_state::tg_ad_map);
+	m_tg->set_wave_inputs(2);
+
+	microphone_device &line_in(MICROPHONE(config, "line_in", 2));
+	line_in.front();
+	line_in.add_route(0, m_tg, 1.0, 0);
+	line_in.add_route(1, m_tg, 1.0, 1);
+
+	cassette_image_device &tape_in(CASSETTE(config, "tape_in"));
+	tape_in.set_stereo();
+	tape_in.set_default_state(CASSETTE_PLAY | CASSETTE_MOTOR_ENABLED | CASSETTE_SPEAKER_ENABLED);
+	tape_in.add_route(0, m_tg, 1.0, 0);
+	tape_in.add_route(1, m_tg, 1.0, 1);
+}
+
 void korgws_state::korgwssr(machine_config &config)
 {
 	korgws(config);
@@ -816,5 +855,5 @@ ROM_END
 
 
 SYST(1992, korgwsex, 0, 0, korgwsex, korgwsex, korgws_state, empty_init, "Korg", "WaveStation EX", MACHINE_NOT_WORKING)
-SYST(1991, korgwsad, 0, 0, korgws,   korgwsad, korgws_state, empty_init, "Korg", "WaveStation A/D", MACHINE_NOT_WORKING)
+SYST(1991, korgwsad, 0, 0, korgwsad, korgwsad, korgws_state, empty_init, "Korg", "WaveStation A/D", MACHINE_NOT_WORKING)
 SYST(1992, korgwssr, 0, 0, korgwssr, korgwssr, korgws_state, empty_init, "Korg", "WaveStation SR", 0)
