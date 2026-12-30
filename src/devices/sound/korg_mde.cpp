@@ -10,6 +10,8 @@
 
     TODO:
     - LFO tables are fitted to recordings
+    - LFO waveform 3 is a rising ramp read from the Wavestation's pitch
+      shifters; its scale and wrap are unverified
     - products are rounded up before the sign, as recordings show; untested at the pins
     - control register: bit 0 is assumed to hold the accumulator at zero
 
@@ -44,14 +46,15 @@ void korg_mde_device::device_start()
 	m_sign = false;
 
 	static constexpr double SKEW = 0.245;
-	for (unsigned i = 0; i < 64; i++)
+	for (unsigned step = 0; step < 128; step++)
 	{
-		const double angle = M_PI * (i + 0.5) / 64.0;
+		const unsigned m = std::min(step, 127 - step);
+		const double angle = M_PI * (m + 0.5) / 64.0;
 		const double shape = sin(angle) * sin(angle) / (1.0 + SKEW * cos(angle));
-		m_wave[0][i] = std::lround(4096.0 * (1.0 - cos(angle)));
-		m_wave[1][i] = std::max<s32>(std::lround(8066.0 * shape) - 3, 0);
-		m_wave[2][i] = i * 128;
-		m_wave[3][i] = 0;
+		m_wave[0][step] = std::lround(4096.0 * (1.0 - cos(angle)));
+		m_wave[1][step] = std::max<s32>(std::lround(8066.0 * shape) - 3, 0);
+		m_wave[2][step] = m * 128;
+		m_wave[3][step] = step * 64;
 	}
 
 	m_stream = stream_alloc(CHANNELS, CHANNELS, clock() / 1024);
@@ -109,8 +112,7 @@ s32 korg_mde_device::lfo(u64 word) const
 	static constexpr u32 QUADRANT[4] = { 0x40000, 0x80000, 0xc0000, 0x00000 };
 
 	const u32 phase = (m_sum + QUADRANT[BIT(word, 42, 2)]) & 0xfffff;
-	const unsigned step = phase >> 13;
-	return m_wave[(BIT(word, 45) << 1) | BIT(word, 44)][std::min(step, 127 - step)];
+	return m_wave[(BIT(word, 45) << 1) | BIT(word, 44)][phase >> 13];
 }
 
 void korg_mde_device::run(const s32 (&bus)[CHANNELS])

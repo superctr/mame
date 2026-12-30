@@ -34,7 +34,7 @@ private:
 
 	sound_stream *m_stream;
 	std::unique_ptr<s32 []> m_ram;
-	s32 m_wave[4][64];
+	s32 m_wave[4][128];
 
 	u64 m_program[WORDS];
 	u8 m_latch[6];
