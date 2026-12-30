@@ -21,6 +21,9 @@ public:
 
 	korg_tg88_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
 
+	void set_wave_inputs(unsigned count) { m_wave_inputs = count; }
+	sound_stream::sample_t wave_input(unsigned channel) const { return m_wave_input[channel]; }
+
 	u16 read(offs_t offset, u16 mem_mask = ~0);
 	void write(offs_t offset, u16 data, u16 mem_mask = ~0);
 
@@ -36,6 +39,7 @@ private:
 	static constexpr unsigned REGISTERS = 16;
 	static constexpr unsigned TAPS = 8;
 	static constexpr unsigned PHASES = 4096;
+	static constexpr unsigned MAX_WAVE_INPUTS = 2;
 
 	struct voice
 	{
@@ -52,6 +56,8 @@ private:
 
 	sound_stream *m_stream;
 	std::unique_ptr<s16 []> m_kernel;
+	unsigned m_wave_inputs;
+	sound_stream::sample_t m_wave_input[MAX_WAVE_INPUTS];
 
 	u16 m_register[VOICES * REGISTERS];
 	voice m_voice[VOICES];

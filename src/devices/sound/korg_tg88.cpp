@@ -25,6 +25,8 @@ korg_tg88_device::korg_tg88_device(const machine_config &mconfig, const char *ta
 	, device_sound_interface(mconfig, *this)
 	, device_rom_interface(mconfig, *this)
 	, m_stream(nullptr)
+	, m_wave_inputs(0)
+	, m_wave_input{ }
 {
 }
 
@@ -51,7 +53,9 @@ void korg_tg88_device::device_start()
 		*std::max_element(row, row + TAPS) += rest;
 	}
 
-	m_stream = stream_alloc(0, VOICES, clock() / 1024);
+	if (m_wave_inputs > MAX_WAVE_INPUTS)
+		fatalerror("%s: %u wave inputs, at most %u\n", tag(), m_wave_inputs, MAX_WAVE_INPUTS);
+	m_stream = stream_alloc(m_wave_inputs, VOICES, clock() / 1024);
 
 	std::fill(std::begin(m_register), std::end(m_register), 0);
 	std::fill(std::begin(m_voice), std::end(m_voice), voice{ });
@@ -234,6 +238,8 @@ void korg_tg88_device::sound_stream_update(sound_stream &stream)
 {
 	for (int sample = 0; sample < stream.samples(); sample++)
 	{
+		for (unsigned input = 0; input < m_wave_inputs; input++)
+			m_wave_input[input] = stream.get(input, sample);
 		for (unsigned number = 0; number < VOICES; number++)
 		{
 			step_level(m_voice[number]);
