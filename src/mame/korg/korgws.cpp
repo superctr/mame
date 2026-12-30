@@ -121,6 +121,7 @@ private:
 	required_device<korg_mde_device> m_mde;
 	required_device<korg_memcard_device> m_progcard;
 	required_device<generic_slot_device> m_pcmcard;
+	u32 m_pcm_mask = 0x3ffff;
 	optional_region_ptr<u8> m_waves;
 	optional_region_ptr<u8> m_wavedata;
 	optional_region_ptr<u8> m_base;
@@ -252,13 +253,18 @@ void korgws_state::progcard_detect_w(int state)
 DEVICE_IMAGE_LOAD_MEMBER(korgws_state::pcm_card_load)
 {
 	const u32 size = m_pcmcard->common_get_size("rom");
-	if (size < 0x40 || size > 0x80000 || (size & 1))
-		return std::make_pair(image_error::INVALIDLENGTH, "PCM cards are up to 512 KB");
+	const u32 most = m_hd44780 ? 0x1000000 : 0x80000;
+	if (size < 0x40 || size > most || (size & 1))
+		return std::make_pair(image_error::INVALIDLENGTH, m_hd44780 ? "PCM cards are up to 16 MB" : "PCM cards are up to 512 KB");
 
-	m_pcmcard->rom_alloc(0x80000, GENERIC_ROM16_WIDTH, ENDIANNESS_LITTLE);
+	u32 room = 0x80000;
+	while (room < size)
+		room <<= 1;
+	m_pcmcard->rom_alloc(room, GENERIC_ROM16_WIDTH, ENDIANNESS_LITTLE);
 	u8 *const rom = m_pcmcard->get_rom_base();
-	std::fill_n(rom, 0x80000, 0);
+	std::fill_n(rom, room, 0);
 	m_pcmcard->common_load_rom(rom, size, "rom");
+	m_pcm_mask = room / 2 - 1;
 	pcm_card_detect();
 
 	return std::make_pair(std::error_condition(), std::string());
@@ -271,7 +277,7 @@ DEVICE_IMAGE_UNLOAD_MEMBER(korgws_state::pcm_card_unload)
 
 u16 korgws_state::pcm_card_r(offs_t offset)
 {
-	return m_pcmcard->exists() ? m_pcmcard->read16_rom(offset & 0x3ffff) : 0;
+	return m_pcmcard->exists() ? m_pcmcard->read16_rom(offset & m_pcm_mask) : 0;
 }
 
 void korgws_state::pcm_card_detect()
@@ -513,7 +519,7 @@ void korgws_state::tg_map(address_map &map)
 
 void korgws_state::tg_sr_map(address_map &map)
 {
-	map(0x0000000, 0x00fffff).r(FUNC(korgws_state::pcm_card_r));
+	map(0x0000000, 0x0ffffff).r(FUNC(korgws_state::pcm_card_r));
 	map(0x1000000, 0x11fffff).lr16(NAME([this] (offs_t offset) -> u16 { return m_wavedata[0x300000 + offset] << 8; }));
 	map(0x1200000, 0x12fffff).lr16(NAME([this] (offs_t offset) -> u16 { return m_wavedata[0x100001 + offset * 2] << 8 | m_wavedata[0x100000 + offset * 2]; }));
 	map(0x1500000, 0x16fffff).lr16(NAME([this] (offs_t offset) -> u16 { return m_wavedata[0x200000 + (offset ^ 0x80000)] << 8; }));
