@@ -999,7 +999,7 @@ void hd641016_device::execute_run()
 
 	while (m_icount > 0)
 	{
-		const s32 before = m_icount;
+		const u64 before = total_cycles();
 		if (m_dma_requests)
 			dma_service();
 
@@ -1038,7 +1038,7 @@ void hd641016_device::execute_run()
 		if (!inhibit)
 			check_interrupts();
 
-		const s32 used = before - m_icount;
+		const u64 used = total_cycles() - before;
 		if (used > 0)
 			advance_peripherals(used);
 	}
