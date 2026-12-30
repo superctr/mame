@@ -10,6 +10,7 @@
 
     TODO:
     - widths, rounding and output shift are assumed
+    - read port at 000 as at 300 is assumed
     - serial output, filter modes
 
 ***************************************************************************/
@@ -71,8 +72,22 @@ u16 korg_df88_device::read(offs_t offset)
 {
 	switch (offset)
 	{
+	case 0x000:
 	case 0x180:
-		return m_register[BIT(m_address, 5, 3)][m_address & 0x1f];
+		{
+			const unsigned voice = m_address & 0x1f;
+			switch (BIT(m_address, 5, 3))
+			{
+			case AMPLITUDE_LEVEL:
+				m_stream->update();
+				return m_amplitude[voice];
+
+			case POLE_LEVEL:
+				m_stream->update();
+				return m_pole[voice];
+			}
+			return m_register[BIT(m_address, 5, 3)][voice];
+		}
 
 	case 0x1e0: // busy
 		return 0;
