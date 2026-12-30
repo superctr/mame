@@ -7,6 +7,7 @@
     TODO:
     - KSP (M37450M4-233FP) simulated at a high level, mask ROM not dumped
     - EX keyboard keys
+    - SR PCM and PROG card slots
 
 ****************************************************************************/
 
@@ -14,10 +15,12 @@
 #include "bus/midi/midi.h"
 #include "cpu/h16/hd641016.h"
 #include "cpu/m6502/m3745x.h"
+#include "machine/i8255.h"
 #include "machine/nvram.h"
 #include "sound/korg_df88.h"
 #include "sound/korg_mde.h"
 #include "sound/korg_tg88.h"
+#include "video/hd44780.h"
 #include "video/t6963c.h"
 
 #include "emupal.h"
@@ -41,6 +44,8 @@ public:
 		, m_maincpu(*this, "maincpu")
 		, m_ksp(*this, "ksp")
 		, m_lcdc(*this, "lcdc")
+		, m_hd44780(*this, "hd44780")
+		, m_ppi(*this, "ppi")
 		, m_tg(*this, "tg")
 		, m_df(*this, "df")
 		, m_mde(*this, "mde")
@@ -52,6 +57,12 @@ public:
 		, m_analog(*this, "AD%u", 0U)
 		, m_encoder(*this, "ENCODER")
 		, m_leds(*this, "led%u", 0U)
+		, m_keys(*this, "KEY%u", 0U)
+		, m_lamp_perf(*this, "perf")
+		, m_lamp_multi(*this, "multi")
+		, m_lamp_edit(*this, "edit")
+		, m_lamp_write(*this, "write-compare")
+		, m_lamp_midi(*this, "midi")
 	{
 	}
 
@@ -75,6 +86,11 @@ private:
 	void tg_sr_map(address_map &map) ATTR_COLD;
 
 	void palette_init(palette_device &palette) const;
+	void palette_init_sr(palette_device &palette) const;
+
+	void sr_panel_w(u8 data);
+	u8 sr_keys_r();
+	void sr_rows_w(u8 data);
 
 	void ksp_queue(u8 data);
 	void ksp_scan(bool all);
@@ -87,6 +103,8 @@ private:
 	required_device<hd641016_device> m_maincpu;
 	required_device<m3745x_device> m_ksp;
 	optional_device<t6963c_device> m_lcdc;
+	optional_device<hd44780_device> m_hd44780;
+	optional_device<i8255_device> m_ppi;
 	required_device<korg_tg88_device> m_tg;
 	required_device<korg_df88_device> m_df;
 	required_device<korg_mde_device> m_mde;
@@ -98,6 +116,12 @@ private:
 	optional_ioport_array<8> m_analog;
 	required_ioport m_encoder;
 	output_finder<4> m_leds;
+	optional_ioport_array<4> m_keys;
+	output_finder<> m_lamp_perf;
+	output_finder<> m_lamp_multi;
+	output_finder<> m_lamp_edit;
+	output_finder<> m_lamp_write;
+	output_finder<> m_lamp_midi;
 
 	std::unique_ptr<u16[]> m_ram;
 	memory_passthrough_handler m_boot_tap;
@@ -119,6 +143,7 @@ private:
 	u8 m_ksp_tail;
 	u8 m_encoder_pos;
 	u8 m_encoder_phase;
+	u8 m_sr_rows;
 };
 
 void korgws_state::machine_start()
@@ -142,6 +167,7 @@ void korgws_state::machine_start()
 	m_ksp_head = m_ksp_tail = 0;
 	m_encoder_pos = 0;
 	m_encoder_phase = 0;
+	m_sr_rows = 0xf0;
 
 	save_item(NAME(m_ksp_running));
 	save_item(NAME(m_ksp_srdy));
@@ -157,6 +183,7 @@ void korgws_state::machine_start()
 	save_item(NAME(m_ksp_tail));
 	save_item(NAME(m_encoder_pos));
 	save_item(NAME(m_encoder_phase));
+	save_item(NAME(m_sr_rows));
 }
 
 void korgws_state::machine_reset()
@@ -164,6 +191,11 @@ void korgws_state::machine_reset()
 	ksp_reset_w(0);
 	m_maincpu->dcd0_w(1);
 	m_maincpu->dcd1_w(1);
+	if (m_hd44780)
+	{
+		m_maincpu->cts0_w(1);
+		m_maincpu->cts1_w(1);
+	}
 	m_encoder_pos = m_encoder->read();
 	m_encoder_timer->adjust(attotime::from_usec(250), 0, attotime::from_usec(250));
 
@@ -333,6 +365,48 @@ TIMER_CALLBACK_MEMBER(korgws_state::encoder_step)
 }
 
 
+/*
+    SR panel
+*/
+
+void korgws_state::sr_panel_w(u8 data)
+{
+	if (BIT(data, 6))
+	{
+		m_hd44780->rs_w(BIT(data, 4));
+		m_hd44780->rw_w(BIT(data, 5));
+		m_hd44780->e_w(1);
+	}
+	else
+	{
+		m_hd44780->e_w(0);
+		m_hd44780->rs_w(BIT(data, 4));
+		m_hd44780->rw_w(BIT(data, 5));
+	}
+
+	m_lamp_write = BIT(data, 0);
+	m_lamp_perf = BIT(data, 1);
+	m_lamp_multi = !BIT(data, 1);
+	m_lamp_edit = BIT(data, 2);
+	m_lamp_midi = BIT(data, 3);
+	m_mde->set_output_gain(ALL_OUTPUTS, BIT(data, 7) ? 0.0 : 1.0);
+}
+
+u8 korgws_state::sr_keys_r()
+{
+	u8 data = 0x0f;
+	for (unsigned row = 0; row < 4; row++)
+		if (!BIT(m_sr_rows, row + 4))
+			data &= m_keys[row]->read();
+	return data;
+}
+
+void korgws_state::sr_rows_w(u8 data)
+{
+	m_sr_rows = data;
+}
+
+
 void korgws_state::common_map(address_map &map)
 {
 	map(0x000000, 0xffffff).rw(FUNC(korgws_state::unmapped_r), FUNC(korgws_state::unmapped_w));
@@ -361,6 +435,7 @@ void korgws_state::wssr_map(address_map &map)
 	map(0xc00000, 0xc7ffff).rom().region("sysroms", 0);
 	map(0x100000, 0x1003ff).rw(m_tg, FUNC(korg_tg88_device::read), FUNC(korg_tg88_device::write));
 	map(0x180000, 0x1803ff).rw(m_df, FUNC(korg_df88_device::read), FUNC(korg_df88_device::write));
+	map(0x200000, 0x200007).rw(m_ppi, FUNC(i8255_device::read), FUNC(i8255_device::write)).umask16(0xff00);
 	map(0x280000, 0x28000f).w(m_mde, FUNC(korg_mde_device::write)).umask16(0x00ff);
 }
 
@@ -391,6 +466,12 @@ void korgws_state::palette_init(palette_device &palette) const
 {
 	palette.set_pen_color(0, rgb_t(0x33, 0xca, 0xbd));
 	palette.set_pen_color(1, rgb_t(0x0c, 0x4a, 0x50));
+}
+
+void korgws_state::palette_init_sr(palette_device &palette) const
+{
+	palette.set_pen_color(0, rgb_t(0xb4, 0xe6, 0x2c));
+	palette.set_pen_color(1, rgb_t(0x2a, 0x3a, 0x10));
 }
 
 
@@ -486,6 +567,37 @@ static INPUT_PORTS_START(korgwsad)
 	PORT_BIT(0xff, 0x00, IPT_PEDAL) PORT_NAME("Assignable Pedal 1") PORT_SENSITIVITY(50) PORT_KEYDELTA(4)
 INPUT_PORTS_END
 
+static INPUT_PORTS_START(korgwssr)
+	PORT_START("KEY0")
+	PORT_BIT(0x01, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("minus-no") PORT_CODE(KEYCODE_MINUS)
+	PORT_BIT(0x02, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("page-minus") PORT_CODE(KEYCODE_PGDN)
+	PORT_BIT(0x04, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("midi-global") PORT_CODE(KEYCODE_G)
+	PORT_BIT(0x08, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("write-compare") PORT_CODE(KEYCODE_W)
+	PORT_BIT(0xf0, IP_ACTIVE_LOW, IPT_UNUSED)
+
+	PORT_START("KEY1")
+	PORT_BIT(0x01, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("plus-yes") PORT_CODE(KEYCODE_EQUALS)
+	PORT_BIT(0x02, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("page-plus") PORT_CODE(KEYCODE_PGUP)
+	PORT_BIT(0x04, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("edit") PORT_CODE(KEYCODE_E)
+	PORT_BIT(0x08, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("multi") PORT_CODE(KEYCODE_M)
+	PORT_BIT(0xf0, IP_ACTIVE_LOW, IPT_UNUSED)
+
+	PORT_START("KEY2")
+	PORT_BIT(0x01, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("cursor-down") PORT_CODE(KEYCODE_DOWN)
+	PORT_BIT(0x02, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("cursor-right") PORT_CODE(KEYCODE_RIGHT)
+	PORT_BIT(0x04, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("perf") PORT_CODE(KEYCODE_P)
+	PORT_BIT(0x08, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("bank") PORT_CODE(KEYCODE_B)
+	PORT_BIT(0xf0, IP_ACTIVE_LOW, IPT_UNUSED)
+
+	PORT_START("KEY3")
+	PORT_BIT(0x01, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("cursor-up") PORT_CODE(KEYCODE_UP)
+	PORT_BIT(0x02, IP_ACTIVE_LOW, IPT_OTHER) PORT_NAME("cursor-left") PORT_CODE(KEYCODE_LEFT)
+	PORT_BIT(0xfc, IP_ACTIVE_LOW, IPT_UNUSED)
+
+	PORT_START("ENCODER")
+	PORT_BIT(0xff, 0x00, IPT_UNUSED)
+INPUT_PORTS_END
+
 void korgws_state::korgws(machine_config &config)
 {
 	HD641016(config, m_maincpu, 20_MHz_XTAL); // HD641016CP10
@@ -541,9 +653,25 @@ void korgws_state::korgwssr(machine_config &config)
 	m_df->set_shift(6);
 	m_maincpu->set_addrmap(AS_PROGRAM, &korgws_state::wssr_map);
 	m_tg->set_addrmap(0, &korgws_state::tg_sr_map);
+	m_maincpu->txd1_handler().set_nop();
+	m_maincpu->rts1_handler().set_nop();
 	config.device_remove("lcdc");
-	config.device_remove("screen");
-	config.device_remove("palette");
+
+	I8255(config, m_ppi);
+	m_ppi->in_pa_callback().set(m_hd44780, FUNC(hd44780_device::db_r));
+	m_ppi->out_pa_callback().set(m_hd44780, FUNC(hd44780_device::db_w));
+	m_ppi->out_pb_callback().set(FUNC(korgws_state::sr_panel_w));
+	m_ppi->in_pc_callback().set(FUNC(korgws_state::sr_keys_r));
+	m_ppi->out_pc_callback().set(FUNC(korgws_state::sr_rows_w));
+
+	HD44780(config, m_hd44780, 270'000);
+	m_hd44780->set_lcd_size(2, 16);
+
+	screen_device &screen(*subdevice<screen_device>("screen"));
+	screen.set_size(6 * 16, 9 * 2);
+	screen.set_visarea_full();
+	screen.set_screen_update(m_hd44780, FUNC(hd44780_device::screen_update));
+	subdevice<palette_device>("palette")->set_init(FUNC(korgws_state::palette_init_sr));
 }
 
 ROM_START(korgwsex)
@@ -618,4 +746,4 @@ ROM_END
 
 SYST(1992, korgwsex, 0, 0, korgwsex, korgwsex, korgws_state, empty_init, "Korg", "WaveStation EX", MACHINE_NOT_WORKING)
 SYST(1991, korgwsad, 0, 0, korgws,   korgwsad, korgws_state, empty_init, "Korg", "WaveStation A/D", MACHINE_NOT_WORKING)
-SYST(1992, korgwssr, 0, 0, korgwssr, korgws, korgws_state, empty_init, "Korg", "WaveStation SR", MACHINE_NOT_WORKING)
+SYST(1992, korgwssr, 0, 0, korgwssr, korgwssr, korgws_state, empty_init, "Korg", "WaveStation SR", MACHINE_NOT_WORKING)
