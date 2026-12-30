@@ -42,8 +42,7 @@
         Currently selected voice register contents (see below)
 
     4  ---- ---k -?dp swww
-        k = key on the selected voice and every voice whose register 0
-            was written since the last key on
+        k = key on the armed voices (register 0 flag bit 0)
         d = DMA start
         w, s = the DMA moves (w + 1) * (s + 1) words a sample; the DMA voice's
                address steps by its pitch, keeping the first word at each address
@@ -76,7 +75,8 @@
        fedcba9876543210 | fedcba9876543210 | fedcba9876543210
 
     0  ffffffffssssaaaa   aaaaaaaaaaaaaaaa   aaaa------------
-        f = flags?  always 01
+        f = flags.  Bit 0 arms the voice for the next key-on; the S3000 OSes set it
+            for every voice they key on and clear it when moving a sounding voice.
         s = 0 for RAM address space, 1 for ROM address space
         a = sample start address (24 bits, in samples)
 
@@ -118,8 +118,10 @@
     5  ----------------   --cccccccccccccc   ----------------
         c = current lowpass filter cutoff frequency, at half the scale of the target in register 6
 
-    6  ----------------   ccccccccccccRRRR   rrrrrrrrrrrrrrrr]
-        c = filter cutoff frequency target bits 15-4
+    6  ----------------   fcccccccccccRRRR   rrrrrrrrrrrrrrrr
+        f = a flag, not part of the cutoff; the S3000 OS sets it on filter 2's voices
+            and alone on the effect returns
+        c = filter cutoff frequency target bits 14-4
         R = filter resonance (4 bits, 0 = 1.0, 0xf = 0.0)
         r = filter cutoff glide rate, signed (positive rises), cutoff*r/2^19 a sample
 
@@ -719,8 +721,6 @@ void l7a1045_sound_device::voiceregs_w(offs_t offset, uint16_t data)
 	switch (m_cur_register)
 	{
 		case L6028_Start:
-			m_armed |= 1 << m_cur_channel;
-
 			// clear the pos on start writes (required for DMA tests on MPC3000, and HNG64 likes to leave voices keyed on and just write new parameters)
 			vptr->pos = 0;
 			vptr->frac = 0;
@@ -731,6 +731,10 @@ void l7a1045_sound_device::voiceregs_w(offs_t offset, uint16_t data)
 			if (offset == 2)
 			{
 				m_regs[L6028_Loop_Start][m_cur_channel] = 0;
+				if (BIT(data, 8))
+					m_armed |= 1 << m_cur_channel;
+				else
+					m_armed &= ~(1 << m_cur_channel);
 			}
 			break;
 
@@ -792,7 +796,7 @@ void l7a1045_sound_device::decode_register(int channel, int reg)
 
 		// reg 6 = lowpass cutoff target, resonance, and step rate
 		case L6028_Filter_Env_Target:
-			vptr->flt_target = (m_regs[L6028_Filter_Env_Target][channel] & 0xfff0'0000) >> 16;
+			vptr->flt_target = (m_regs[L6028_Filter_Env_Target][channel] & 0x7ff0'0000) >> 16;
 			vptr->flt_resonance = (m_regs[L6028_Filter_Env_Target][channel] & 0x000f'0000) >> 16;
 			vptr->flt_step = m_regs[L6028_Filter_Env_Target][channel] & 0xffff;
 			break;
@@ -836,7 +840,8 @@ void l7a1045_sound_device::recalc_loop_start(int channel)
 
 uint16_t l7a1045_sound_device::control_r()
 {
-	return m_control;
+	// the S3000 OSes start the tuning tone by echoing this register after writing 0 to it
+	return BIT(m_control, CONTROL_DMA_START) ? m_control : (m_control | (1 << CONTROL_KEY_ON));
 }
 // bits 0-2 = DMA words a sample, less one
 // bit 3 = doubles the DMA words a sample
@@ -844,7 +849,7 @@ uint16_t l7a1045_sound_device::control_r()
 // bit 5 = DMA direction (0 = write, 1 = read)
 // bit 6 = DMA start
 // bit 7 = set when DMA complete?
-// bit 8 = key on the armed voices and the selected one
+// bit 8 = key on the armed voices
 // bit 15 = busy flag (possibly DMA specifically?)
 void l7a1045_sound_device::control_w(uint16_t data)
 {
@@ -869,7 +874,7 @@ void l7a1045_sound_device::control_w(uint16_t data)
 
 	if (BIT(data, CONTROL_KEY_ON))
 	{
-		const uint32_t started = m_armed | (1 << m_cur_channel);
+		const uint32_t started = m_armed;
 		m_armed = 0;
 		for (int i = 0; i < NUM_VOICES; i++)
 		{
