@@ -52,6 +52,7 @@ private:
 		u8 pending;
 		bool looped;
 		bool active;
+		bool restart;
 	};
 
 	sound_stream *m_stream;
@@ -66,6 +67,7 @@ private:
 	u32 start(unsigned number) const;
 	u32 loop(unsigned number) const;
 	u32 end(unsigned number) const;
+	void sync(unsigned number);
 	void step_level(voice &v);
 	s32 update_voice(unsigned number);
 };

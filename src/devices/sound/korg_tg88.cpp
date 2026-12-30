@@ -5,10 +5,11 @@
     Korg TG88 (Fujitsu MB87726) tone generator
 
     32 voices, 16-bit samples, 16 banks of 1M words
-    Used in: Korg 01/W, 01R/W, 03R/W
+    Used in: Korg 01/W, 01R/W, 03R/W, Wavestation A/D, Wavestation SR
 
     TODO:
     - interpolation kernel is fitted to recordings
+    - hard sync is unverified: when and where the slave restarts, and its delay
     - 48 kHz mode
 
 ***************************************************************************/
@@ -70,6 +71,7 @@ void korg_tg88_device::device_start()
 	save_item(STRUCT_MEMBER(m_voice, pending));
 	save_item(STRUCT_MEMBER(m_voice, looped));
 	save_item(STRUCT_MEMBER(m_voice, active));
+	save_item(STRUCT_MEMBER(m_voice, restart));
 }
 
 void korg_tg88_device::device_reset()
@@ -110,6 +112,17 @@ u32 korg_tg88_device::end(unsigned number) const
 {
 	const u16 *const reg = &m_register[number * REGISTERS];
 	return -(reg[6] | (reg[7] << 16)) & 0xfffff;
+}
+
+void korg_tg88_device::sync(unsigned number)
+{
+	for (unsigned slave = 0; slave < VOICES; slave++)
+	{
+		const u16 *const reg = &m_register[slave * REGISTERS];
+		const u32 source = BIT(reg[3], 4, 4) | (BIT(reg[5], 7) << 4);
+		if (BIT(reg[1], 6) && source == number)
+			m_voice[slave].restart = true;
+	}
 }
 
 u16 korg_tg88_device::read(offs_t offset, u16 mem_mask)
@@ -154,6 +167,7 @@ void korg_tg88_device::write(offs_t offset, u16 data, u16 mem_mask)
 		v.address = v.start + TAPS / 2;
 		v.fraction = 0;
 		v.looped = false;
+		v.restart = false;
 		return;
 	}
 
@@ -216,18 +230,30 @@ s32 korg_tg88_device::update_voice(unsigned number)
 		sum += s16(read_word((base | (address & 0xfffff)) << 1)) * coefficient[tap];
 	}
 
-	const u32 position = v.fraction + m_register[number * REGISTERS];
-	v.address += position >> 13;
-	v.fraction = position & 0x1fff;
-	if (s32(v.address) >= loop_end)
+	if (v.restart)
 	{
-		if (BIT(m_register[number * REGISTERS + 1], 7))
-			v.active = false;
-		else
+		v.start = start(number);
+		v.address = v.start + TAPS / 2;
+		v.fraction = 0;
+		v.looped = false;
+		v.restart = false;
+	}
+	else
+	{
+		const u32 position = v.fraction + m_register[number * REGISTERS];
+		v.address += position >> 13;
+		v.fraction = position & 0x1fff;
+		if (s32(v.address) >= loop_end)
 		{
-			if (length > 0)
-				v.address = loop_start + (v.address - loop_start) % length;
-			v.looped = true;
+			if (BIT(m_register[number * REGISTERS + 1], 7))
+				v.active = false;
+			else
+			{
+				if (length > 0)
+					v.address = loop_start + (v.address - loop_start) % length;
+				v.looped = true;
+				sync(number);
+			}
 		}
 	}
 
