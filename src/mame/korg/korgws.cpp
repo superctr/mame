@@ -61,13 +61,13 @@ public:
 		, m_switches(*this, "SW%u", 0U)
 		, m_analog(*this, "AD%u", 0U)
 		, m_encoder(*this, "ENCODER")
-		, m_leds(*this, "led%u", 0U)
 		, m_keys(*this, "KEY%u", 0U)
 		, m_lamp_perf(*this, "perf")
 		, m_lamp_multi(*this, "multi")
 		, m_lamp_edit(*this, "edit")
 		, m_lamp_write(*this, "write-compare")
 		, m_lamp_midi(*this, "midi")
+		, m_lamp_compare(*this, "compare")
 	{
 	}
 
@@ -128,13 +128,13 @@ private:
 	optional_ioport_array<5> m_switches;
 	optional_ioport_array<8> m_analog;
 	required_ioport m_encoder;
-	output_finder<4> m_leds;
 	optional_ioport_array<4> m_keys;
 	output_finder<> m_lamp_perf;
 	output_finder<> m_lamp_multi;
 	output_finder<> m_lamp_edit;
 	output_finder<> m_lamp_write;
 	output_finder<> m_lamp_midi;
+	output_finder<> m_lamp_compare;
 
 	std::unique_ptr<u16[]> m_ram;
 	memory_passthrough_handler m_boot_tap;
@@ -386,10 +386,11 @@ void korgws_state::ksp_command(u8 data)
 			LOGMASKED(LOG_KSP, "KSP: port %d = %X\n", m_ksp_select, data & 0x0f);
 		m_ksp_port[m_ksp_select] = data & 0x0f;
 		if (m_ksp_select == 0)
+		{
+			m_lamp_compare = BIT(data, 0);
+			m_lamp_midi = BIT(data, 3);
 			m_mde->set_output_gain(ALL_OUTPUTS, BIT(data, 2) ? 0.0 : 1.0);
-		else
-			for (unsigned i = 0; i < 4; i++)
-				m_leds[i] = BIT(data, i);
+		}
 		break;
 
 	default:
@@ -772,7 +773,7 @@ ROM_START(korgwsad)
 	ROMX_LOAD("wsad_118_ic304", 0x00001, 0x20000, CRC(4ad559a6) SHA1(f0db05586e7c7be0ce93edd1e07e83d27b69b661), ROM_BIOS(1) | ROM_SKIP(1))
 
 	ROM_REGION(0x2000, "ksp", 0)
-	ROM_LOAD("m37450m4-233fp.bin", 0x0000, 0x2000, NO_DUMP)
+	ROM_LOAD("m37450m4-616fp.bin", 0x0000, 0x2000, NO_DUMP)
 
 	ROM_REGION(0x200000, "exroms", 0)
 	ROM_LOAD("mb834000a-20p-g-3p7.ic3", 0x000000, 0x80000, CRC(ac2e21e3) SHA1(57cd4701a5ca91a74536d7f7ead4074cfe605607))
