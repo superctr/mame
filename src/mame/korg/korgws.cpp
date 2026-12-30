@@ -7,11 +7,14 @@
     TODO:
     - KSP (M37450M4-233FP) simulated at a high level, mask ROM not dumped
     - EX keyboard keys
-    - SR PCM and PROG card slots
 
 ****************************************************************************/
 
 #include "emu.h"
+#include "korg_memcard.h"
+
+#include "bus/generic/carts.h"
+#include "bus/generic/slot.h"
 #include "bus/midi/midi.h"
 #include "cpu/h16/hd641016.h"
 #include "cpu/m6502/m3745x.h"
@@ -49,6 +52,8 @@ public:
 		, m_tg(*this, "tg")
 		, m_df(*this, "df")
 		, m_mde(*this, "mde")
+		, m_progcard(*this, "progcard")
+		, m_pcmcard(*this, "pcmcard")
 		, m_waves(*this, "exroms")
 		, m_wavedata(*this, "wavedata")
 		, m_base(*this, "baseroms")
@@ -77,6 +82,12 @@ protected:
 private:
 	u16 unmapped_r(offs_t offset, u16 mem_mask);
 	void unmapped_w(offs_t offset, u16 data, u16 mem_mask);
+
+	void progcard_detect_w(int state);
+	DECLARE_DEVICE_IMAGE_LOAD_MEMBER(pcm_card_load);
+	DECLARE_DEVICE_IMAGE_UNLOAD_MEMBER(pcm_card_unload);
+	u16 pcm_card_r(offs_t offset);
+	void pcm_card_detect();
 
 	void common_map(address_map &map) ATTR_COLD;
 	void h16_map(address_map &map) ATTR_COLD;
@@ -108,6 +119,8 @@ private:
 	required_device<korg_tg88_device> m_tg;
 	required_device<korg_df88_device> m_df;
 	required_device<korg_mde_device> m_mde;
+	required_device<korg_memcard_device> m_progcard;
+	required_device<generic_slot_device> m_pcmcard;
 	optional_region_ptr<u8> m_waves;
 	optional_region_ptr<u8> m_wavedata;
 	optional_region_ptr<u8> m_base;
@@ -189,8 +202,8 @@ void korgws_state::machine_start()
 void korgws_state::machine_reset()
 {
 	ksp_reset_w(0);
-	m_maincpu->dcd0_w(1);
-	m_maincpu->dcd1_w(1);
+	m_maincpu->dcd0_w(!m_progcard->detect_r());
+	pcm_card_detect();
 	if (m_hd44780)
 	{
 		m_maincpu->cts0_w(1);
@@ -224,6 +237,46 @@ void korgws_state::unmapped_w(offs_t offset, u16 data, u16 mem_mask)
 {
 	if (m_unmapped_logged.insert(offset | 0x800000).second)
 		LOGMASKED(LOG_UNMAPPED, "%s: unmapped write %04X & %04X to %06X\n", machine().describe_context(), data, mem_mask, offset * 2);
+}
+
+
+/*
+    Cards
+*/
+
+void korgws_state::progcard_detect_w(int state)
+{
+	m_maincpu->dcd0_w(!state);
+}
+
+DEVICE_IMAGE_LOAD_MEMBER(korgws_state::pcm_card_load)
+{
+	const u32 size = m_pcmcard->common_get_size("rom");
+	if (size < 0x40 || size > 0x80000 || (size & 1))
+		return std::make_pair(image_error::INVALIDLENGTH, "PCM cards are up to 512 KB");
+
+	m_pcmcard->rom_alloc(0x80000, GENERIC_ROM16_WIDTH, ENDIANNESS_LITTLE);
+	u8 *const rom = m_pcmcard->get_rom_base();
+	std::fill_n(rom, 0x80000, 0);
+	m_pcmcard->common_load_rom(rom, size, "rom");
+	pcm_card_detect();
+
+	return std::make_pair(std::error_condition(), std::string());
+}
+
+DEVICE_IMAGE_UNLOAD_MEMBER(korgws_state::pcm_card_unload)
+{
+	m_maincpu->dcd1_w(m_hd44780 ? 1 : 0);
+}
+
+u16 korgws_state::pcm_card_r(offs_t offset)
+{
+	return m_pcmcard->exists() ? m_pcmcard->read16_rom(offset & 0x3ffff) : 0;
+}
+
+void korgws_state::pcm_card_detect()
+{
+	m_maincpu->dcd1_w(m_pcmcard->exists() == !m_hd44780);
 }
 
 
@@ -418,6 +471,7 @@ void korgws_state::h16_map(address_map &map)
 {
 	common_map(map);
 	map(0xc00000, 0xc3ffff).rom().region("sysroms", 0);
+	map(0x040000, 0x04ffff).rw(m_progcard, FUNC(korg_memcard_device::read), FUNC(korg_memcard_device::write)).umask16(0xff00);
 	map(0x080000, 0x0803ff).rw(m_tg, FUNC(korg_tg88_device::read), FUNC(korg_tg88_device::write));
 	map(0x0c0000, 0x0c03ff).rw(m_df, FUNC(korg_df88_device::read), FUNC(korg_df88_device::write));
 	map(0x140000, 0x14000f).w(m_mde, FUNC(korg_mde_device::write)).umask16(0x00ff);
@@ -433,6 +487,7 @@ void korgws_state::wssr_map(address_map &map)
 {
 	common_map(map);
 	map(0xc00000, 0xc7ffff).rom().region("sysroms", 0);
+	map(0x080000, 0x08ffff).rw(m_progcard, FUNC(korg_memcard_device::read), FUNC(korg_memcard_device::write)).umask16(0xff00);
 	map(0x100000, 0x1003ff).rw(m_tg, FUNC(korg_tg88_device::read), FUNC(korg_tg88_device::write));
 	map(0x180000, 0x1803ff).rw(m_df, FUNC(korg_df88_device::read), FUNC(korg_df88_device::write));
 	map(0x200000, 0x200007).rw(m_ppi, FUNC(i8255_device::read), FUNC(i8255_device::write)).umask16(0xff00);
@@ -450,12 +505,14 @@ void korgws_state::tg_map(address_map &map)
 {
 	map(0x1000000, 0x11fffff).lr16(NAME([this] (offs_t offset) -> u16 { return m_base ? m_base[offset] << 8 : 0; }));
 	map(0x1200000, 0x12fffff).lr16(NAME([this] (offs_t offset) -> u16 { return m_base ? m_base[0x100001 + offset * 2] << 8 | m_base[0x100000 + offset * 2] : 0; }));
+	map(0x1400000, 0x14fffff).r(FUNC(korgws_state::pcm_card_r));
 	map(0x1500000, 0x16fffff).lr16(NAME([this] (offs_t offset) -> u16 { return m_waves ? m_waves[offset] << 8 : 0; }));
 	map(0x1700000, 0x17fffff).lr16(NAME([this] (offs_t offset) -> u16 { return m_waves ? m_waves[0x100001 + offset * 2] << 8 | m_waves[0x100000 + offset * 2] : 0; }));
 }
 
 void korgws_state::tg_sr_map(address_map &map)
 {
+	map(0x0000000, 0x00fffff).r(FUNC(korgws_state::pcm_card_r));
 	map(0x1000000, 0x11fffff).lr16(NAME([this] (offs_t offset) -> u16 { return m_wavedata[0x300000 + offset] << 8; }));
 	map(0x1200000, 0x12fffff).lr16(NAME([this] (offs_t offset) -> u16 { return m_wavedata[0x100001 + offset * 2] << 8 | m_wavedata[0x100000 + offset * 2]; }));
 	map(0x1500000, 0x16fffff).lr16(NAME([this] (offs_t offset) -> u16 { return m_wavedata[0x200000 + (offset ^ 0x80000)] << 8; }));
@@ -639,6 +696,13 @@ void korgws_state::korgws(machine_config &config)
 		m_df->add_route(i, m_mde, 1.0, i);
 	m_mde->add_route(0, "speaker", 1.0, 0);
 	m_mde->add_route(1, "speaker", 1.0, 1);
+
+	KORG_MEMCARD(config, m_progcard);
+	m_progcard->detect_handler().set(FUNC(korgws_state::progcard_detect_w));
+	GENERIC_CARTSLOT(config, m_pcmcard, generic_plain_slot, nullptr, "bin");
+	m_pcmcard->set_width(GENERIC_ROM16_WIDTH);
+	m_pcmcard->set_device_load(FUNC(korgws_state::pcm_card_load));
+	m_pcmcard->set_device_unload(FUNC(korgws_state::pcm_card_unload));
 }
 
 void korgws_state::korgwsex(machine_config &config)
