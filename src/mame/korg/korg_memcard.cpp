@@ -7,6 +7,7 @@
     Battery-backed RAM with a write protect switch, or ROM
     - MCR-03, 32 KB, 32-pin Bee Card (M1, M1R)
     - SRC-512, 64 KB, 38-pin Fujitsu card (01/W, 01R/W)
+    - 32 KB PROG card (Wavestation)
     The 01/W's slot takes up to 128 KB
 
 ***************************************************************************/
@@ -21,6 +22,7 @@ DEFINE_DEVICE_TYPE(KORG_MEMCARD, korg_memcard_device, "korg_memcard", "Korg Memo
 korg_memcard_device::korg_memcard_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock)
 	: device_t(mconfig, KORG_MEMCARD, tag, owner, clock)
 	, device_memcard_image_interface(mconfig, *this)
+	, m_detect_cb(*this)
 	, m_size(0)
 	, m_new_size(0x8000)
 {
@@ -52,6 +54,7 @@ std::pair<std::error_condition, std::string> korg_memcard_device::call_load()
 		return std::make_pair(std::errc::io_error, "Error reading file");
 
 	m_size = size;
+	m_detect_cb(1);
 	return std::make_pair(std::error_condition(), std::string());
 }
 
@@ -64,6 +67,7 @@ void korg_memcard_device::call_unload()
 	}
 	std::fill_n(m_ram.get(), MAX_SIZE, 0xff);
 	m_size = 0;
+	m_detect_cb(0);
 }
 
 std::pair<std::error_condition, std::string> korg_memcard_device::call_create(int format_type, util::option_resolution *format_options)
@@ -73,5 +77,6 @@ std::pair<std::error_condition, std::string> korg_memcard_device::call_create(in
 		return std::make_pair(std::errc::io_error, "Error writing file");
 
 	m_size = m_new_size;
+	m_detect_cb(1);
 	return std::make_pair(std::error_condition(), std::string());
 }

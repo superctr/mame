@@ -16,6 +16,8 @@ public:
 	// size of a new card
 	korg_memcard_device &set_new_size(u32 size) { m_new_size = size; return *this; }
 
+	auto detect_handler() { return m_detect_cb.bind(); }
+
 	u8 read(offs_t offset) { return m_size ? m_ram[offset & (m_size - 1)] : 0xff; }
 	void write(offs_t offset, u8 data);
 	int detect_r() const { return m_size ? 1 : 0; }
@@ -33,6 +35,8 @@ protected:
 
 private:
 	static constexpr u32 MAX_SIZE = 0x20000;
+
+	devcb_write_line m_detect_cb;
 
 	std::unique_ptr<u8 []> m_ram;
 	u32 m_size;
