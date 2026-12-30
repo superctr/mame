@@ -168,7 +168,7 @@ void korg_df88_device::sound_stream_update(sound_stream &stream)
 			step(m_amplitude[voice], m_register[AMPLITUDE_RATE][voice], m_amplitude_target[voice]);
 			step(m_pole[voice], m_register[POLE_RATE][voice], m_pole_target[voice]);
 
-			const s32 input = emphasis(voice, s32(stream.get(voice, sample) * 524288.0F) * 16);
+			const s32 input = emphasis(voice, s32(stream.get(voice, sample) * 524288.0F) * 8);
 			const s32 output = (s64(filter(voice, input)) * m_amplitude[voice]) >> 18;
 
 			const u16 pan = m_register[PAN][voice];

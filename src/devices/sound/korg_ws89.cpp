@@ -70,7 +70,7 @@ s32 korg_ws89_device::shape(unsigned voice, s32 input)
 
 	m_state[voice] += value - m_last[voice] - (m_state[voice] >> 9);
 	m_last[voice] = value;
-	return m_state[voice] >> 4;
+	return (m_state[voice] >> 4) * 2;
 }
 
 void korg_ws89_device::sound_stream_update(sound_stream &stream)
@@ -79,7 +79,8 @@ void korg_ws89_device::sound_stream_update(sound_stream &stream)
 	{
 		if (BIT(m_shape[voice], 7))
 		{
-			stream.copy(voice, voice);
+			for (int sample = 0; sample < stream.samples(); sample++)
+				stream.put_int(voice, sample, s32(stream.get(voice, sample) * 524288.0F) * 2, 0x80000);
 			continue;
 		}
 		for (int sample = 0; sample < stream.samples(); sample++)
