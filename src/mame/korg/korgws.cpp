@@ -7,7 +7,6 @@
     TODO:
     - KSP (M37450M4-233FP) simulated at a high level, mask ROM not dumped
     - EX keyboard keys
-    - WS and EX: base wave ROMs not dumped, only the EX's own waves sound
 
 ****************************************************************************/
 
@@ -47,6 +46,7 @@ public:
 		, m_mde(*this, "mde")
 		, m_waves(*this, "exroms")
 		, m_wavedata(*this, "wavedata")
+		, m_base(*this, "baseroms")
 		, m_boot_view(*this, "boot")
 		, m_switches(*this, "SW%u", 0U)
 		, m_analog(*this, "AD%u", 0U)
@@ -92,6 +92,7 @@ private:
 	required_device<korg_mde_device> m_mde;
 	optional_region_ptr<u8> m_waves;
 	optional_region_ptr<u8> m_wavedata;
+	optional_region_ptr<u8> m_base;
 	memory_view m_boot_view;
 	optional_ioport_array<5> m_switches;
 	optional_ioport_array<8> m_analog;
@@ -372,6 +373,8 @@ void korgws_state::lcd_map(address_map &map)
 
 void korgws_state::tg_map(address_map &map)
 {
+	map(0x1000000, 0x11fffff).lr16(NAME([this] (offs_t offset) -> u16 { return m_base ? m_base[offset] << 8 : 0; }));
+	map(0x1200000, 0x12fffff).lr16(NAME([this] (offs_t offset) -> u16 { return m_base ? m_base[0x100001 + offset * 2] << 8 | m_base[0x100000 + offset * 2] : 0; }));
 	map(0x1500000, 0x16fffff).lr16(NAME([this] (offs_t offset) -> u16 { return m_waves ? m_waves[offset] << 8 : 0; }));
 	map(0x1700000, 0x17fffff).lr16(NAME([this] (offs_t offset) -> u16 { return m_waves ? m_waves[0x100001 + offset * 2] << 8 | m_waves[0x100000 + offset * 2] : 0; }));
 }
@@ -557,6 +560,12 @@ ROM_START(korgwsex)
 	ROM_LOAD16_BYTE("ws3p9.bin", 0x100000, 0x80000, CRC(80a23b7b) SHA1(10b1831b1c2d5d63dd9f4e74cfcfb73c2862f59e))
 	ROM_LOAD16_BYTE("ws4p0.bin", 0x100001, 0x80000, CRC(adf239cf) SHA1(a2236f1b0f63c3f854f8ec8751aeb9e167ea0f47))
 
+	ROM_REGION(0x200000, "baseroms", 0)
+	ROM_LOAD("upd23c4001ec-200.ic9", 0x000000, 0x80000, CRC(7d2bc4dc) SHA1(c64457a47b598d0bff611f606a993a697a3fb2a8))
+	ROM_LOAD("upd23c4001ec-201.ic8", 0x080000, 0x80000, CRC(5b7d4bed) SHA1(9be2c71ade748611048ae1fee540745114e15797))
+	ROM_LOAD16_BYTE("mb834000a-20p-g-5e5.ic7", 0x100000, 0x80000, CRC(bdf3420f) SHA1(699cdc5e9ad0defd938cf8a7b383afad3f728796))
+	ROM_LOAD16_BYTE("mb834000a-20p-g-5e6.ic6", 0x100001, 0x80000, CRC(94c1b15a) SHA1(a0677105f02b33e8bb86770ab401f505ea89f4ca))
+
 	ROM_REGION(0x400, "lcdc:cgrom", 0)
 	ROM_LOAD("t6963c_0101.bin", 0x000, 0x400, CRC(547d118b) SHA1(0dd3e3acd3d47e6ece644c98c390fc86587373e9))
 ROM_END
@@ -572,6 +581,18 @@ ROM_START(korgwsad)
 
 	ROM_REGION(0x2000, "ksp", 0)
 	ROM_LOAD("m37450m4-233fp.bin", 0x0000, 0x2000, NO_DUMP)
+
+	ROM_REGION(0x200000, "exroms", 0)
+	ROM_LOAD("mb834000a-20p-g-3p7.ic3", 0x000000, 0x80000, CRC(ac2e21e3) SHA1(57cd4701a5ca91a74536d7f7ead4074cfe605607))
+	ROM_LOAD("mb834000a-20p-g-3p8.ic2", 0x080000, 0x80000, CRC(7480bacf) SHA1(8d6e61c11ba909767413df2cae09259e6d8b1476))
+	ROM_LOAD16_BYTE("mb834000a-20p-g-3p9.ic4", 0x100000, 0x80000, CRC(80a23b7b) SHA1(10b1831b1c2d5d63dd9f4e74cfcfb73c2862f59e))
+	ROM_LOAD16_BYTE("mb834000a-20p-g-4p0.ic1", 0x100001, 0x80000, CRC(adf239cf) SHA1(a2236f1b0f63c3f854f8ec8751aeb9e167ea0f47))
+
+	ROM_REGION(0x200000, "baseroms", 0)
+	ROM_LOAD("upd23c4001ec-200.ic8", 0x000000, 0x80000, CRC(7d2bc4dc) SHA1(c64457a47b598d0bff611f606a993a697a3fb2a8))
+	ROM_LOAD("upd23c4001ec-201.ic7", 0x080000, 0x80000, CRC(5b7d4bed) SHA1(9be2c71ade748611048ae1fee540745114e15797))
+	ROM_LOAD16_BYTE("mb834000a-20p-g-5e5.ic6", 0x100000, 0x80000, CRC(bdf3420f) SHA1(699cdc5e9ad0defd938cf8a7b383afad3f728796))
+	ROM_LOAD16_BYTE("mb834000a-20p-g-5e6.ic5", 0x100001, 0x80000, CRC(94c1b15a) SHA1(a0677105f02b33e8bb86770ab401f505ea89f4ca))
 
 	ROM_REGION(0x400, "lcdc:cgrom", 0)
 	ROM_LOAD("t6963c_0101.bin", 0x000, 0x400, CRC(547d118b) SHA1(0dd3e3acd3d47e6ece644c98c390fc86587373e9))
@@ -596,5 +617,5 @@ ROM_END
 
 
 SYST(1992, korgwsex, 0, 0, korgwsex, korgwsex, korgws_state, empty_init, "Korg", "WaveStation EX", MACHINE_NOT_WORKING)
-SYST(1991, korgwsad, 0, 0, korgws,   korgwsad, korgws_state, empty_init, "Korg", "WaveStation A/D", MACHINE_NO_SOUND | MACHINE_NOT_WORKING)
+SYST(1991, korgwsad, 0, 0, korgws,   korgwsad, korgws_state, empty_init, "Korg", "WaveStation A/D", MACHINE_NOT_WORKING)
 SYST(1992, korgwssr, 0, 0, korgwssr, korgws, korgws_state, empty_init, "Korg", "WaveStation SR", MACHINE_NOT_WORKING)
