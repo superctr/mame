@@ -500,7 +500,7 @@ void cassette_image_device::sound_stream_update(sound_stream &stream)
 	{
 		int samples = stream.samples();
 		cassette_image *cassette = get_image();
-		double time_index = get_position();
+		double time_index = m_position + (stream.start_time().as_double() - m_position_time) * m_speed * m_direction;
 		double duration = ((double) samples) / stream.sample_rate();
 
 		if (m_samples.size() < samples)
