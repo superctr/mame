@@ -17,6 +17,8 @@ public:
 
 	korg_df88_device(const machine_config &mconfig, const char *tag, device_t *owner, u32 clock);
 
+	void set_shift(u8 shift) { m_shift = shift & 7; }
+
 	u16 read(offs_t offset);
 	void write(offs_t offset, u16 data, u16 mem_mask = ~0);
 
@@ -56,6 +58,7 @@ private:
 	s32 m_input[VOICES][2];
 	s32 m_state[VOICES][POLES];
 	s32 m_late[BUSES];
+	u8 m_shift;
 
 	static void step(s32 &level, u16 rate, u16 target);
 	s32 emphasis(unsigned voice, s32 input);

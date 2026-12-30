@@ -27,6 +27,7 @@ korg_df88_device::korg_df88_device(const machine_config &mconfig, const char *ta
 	, m_stream(nullptr)
 	, m_address(0)
 	, m_late{ 0, 0, 0, 0 }
+	, m_shift(7)
 {
 }
 
@@ -163,6 +164,6 @@ void korg_df88_device::sound_stream_update(sound_stream &stream)
 		}
 
 		for (unsigned i = 0; i < BUSES; i++)
-			stream.put_int_clamp(i, sample, bus[i] >> 1, 0x80000);
+			stream.put_int_clamp(i, sample, bus[i] >> (8 - m_shift), 0x80000);
 	}
 }
