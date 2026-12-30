@@ -56,6 +56,7 @@ public:
 	}
 
 	void korgws(machine_config &config);
+	void korgwsex(machine_config &config);
 	void korgwssr(machine_config &config);
 
 protected:
@@ -525,9 +526,16 @@ void korgws_state::korgws(machine_config &config)
 	m_mde->add_route(1, "speaker", 1.0, 1);
 }
 
+void korgws_state::korgwsex(machine_config &config)
+{
+	korgws(config);
+	m_df->set_shift(6);
+}
+
 void korgws_state::korgwssr(machine_config &config)
 {
 	korgws(config);
+	m_df->set_shift(6);
 	m_maincpu->set_addrmap(AS_PROGRAM, &korgws_state::wssr_map);
 	m_tg->set_addrmap(0, &korgws_state::tg_sr_map);
 	config.device_remove("lcdc");
@@ -587,6 +595,6 @@ ROM_END
 } // anonymous namespace
 
 
-SYST(1992, korgwsex, 0, 0, korgws,   korgwsex, korgws_state, empty_init, "Korg", "WaveStation EX", MACHINE_NOT_WORKING)
+SYST(1992, korgwsex, 0, 0, korgwsex, korgwsex, korgws_state, empty_init, "Korg", "WaveStation EX", MACHINE_NOT_WORKING)
 SYST(1991, korgwsad, 0, 0, korgws,   korgwsad, korgws_state, empty_init, "Korg", "WaveStation A/D", MACHINE_NO_SOUND | MACHINE_NOT_WORKING)
 SYST(1992, korgwssr, 0, 0, korgwssr, korgws, korgws_state, empty_init, "Korg", "WaveStation SR", MACHINE_NOT_WORKING)
