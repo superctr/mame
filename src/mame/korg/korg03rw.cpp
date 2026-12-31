@@ -191,7 +191,7 @@ u16 korg03rw_state::pcm_r(offs_t offset)
 		data = (m_pcm[0x000000 | address] << 8) | ((m_pcm[0x300000 | address] & 0x0f) << 4) | 0x0e;
 		break;
 	}
-	return data;
+	return data | BIT(data, 15);
 }
 
 
