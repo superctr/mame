@@ -448,7 +448,7 @@ void korg03rw_state::korg03rw(machine_config &config)
 ROM_START( korg03rw )
 	ROM_REGION(0x40000, "maincpu", 0)
 	ROM_SYSTEM_BIOS(0, "v17", "v17")
-	ROMX_LOAD("03rw_v17.ic29", 0x00000, 0x40000, CRC(1940d2eb) SHA1(89d4460a1c892908a278ac28a49d87eabe5acdec), ROM_BIOS(0))
+	ROMX_LOAD("912017.ic29", 0x00000, 0x40000, CRC(1940d2eb) SHA1(89d4460a1c892908a278ac28a49d87eabe5acdec), ROM_BIOS(0))
 	ROM_SYSTEM_BIOS(1, "v13", "v13")
 	ROMX_LOAD("x-144.ic29", 0x00000, 0x40000, CRC(df9185f1) SHA1(c4c4292f8a950d41e6de8238cdd29b3aeeb50c26), ROM_BIOS(1))
 
