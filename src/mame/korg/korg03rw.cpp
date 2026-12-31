@@ -24,7 +24,7 @@ Korg 03R/W (c) 1991, 05R/W (c) 1993
 - MIDI, serial host port
 
 TODO:
-- PCM ROMs are not dumped
+- 03R/W: PCM ROMs reconstructed from in-system reads
 - 03R/W: cards, remote port
 - 05R/W: no sound, the TGL is not emulated
 
@@ -436,17 +436,21 @@ void korg03rw_state::korg03rw(machine_config &config)
     ROM definitions
 */
 
+// reconstructed from in-system reads of the three banks through the TG88; IC7's bit 0 reaches no pin and is 0 here
 #define KORG03RW_PCM \
 	ROM_REGION(0x500000, "pcm", ROMREGION_ERASE00) \
-	ROM_LOAD("mb838000-20pf-g-2b9-ef.ic1", 0x000000, 0x100000, NO_DUMP) \
-	ROM_LOAD("mb838000-20pf-g-2b8-ef.ic2", 0x100000, 0x100000, NO_DUMP) \
-	ROM_LOAD("mb838000-20pf-g-3b0-ef.ic3", 0x200000, 0x100000, NO_DUMP) \
-	ROM_LOAD("mb838000-20pf-g-3b1-ef.ic6", 0x300000, 0x100000, NO_DUMP) \
-	ROM_LOAD("mb838000-20pf-g-3b2-ef.ic7", 0x400000, 0x100000, NO_DUMP)
+	ROM_LOAD("mb838000-20pf-g-2b9-ef.ic1", 0x000000, 0x100000, BAD_DUMP CRC(b6c879ff) SHA1(643649eee0939814c85e73e3eb4534e300844d49)) \
+	ROM_LOAD("mb838000-20pf-g-2b8-ef.ic2", 0x100000, 0x100000, BAD_DUMP CRC(6ca535e2) SHA1(dc2ce972465946a16efeca45208ce0f773fecbb7)) \
+	ROM_LOAD("mb838000-20pf-g-3b0-ef.ic3", 0x200000, 0x100000, BAD_DUMP CRC(02660088) SHA1(f46b2db0fbe58dbddeff0ea548b05eda2ef5045d)) \
+	ROM_LOAD("mb838000-20pf-g-3b1-ef.ic6", 0x300000, 0x100000, BAD_DUMP CRC(b470a651) SHA1(182223e632dd0666eaec5c139032828b55243468)) \
+	ROM_LOAD("mb838000-20pf-g-3b2-ef.ic7", 0x400000, 0x100000, BAD_DUMP CRC(5f71b8a5) SHA1(743221a0244575e53e3a71e5d519e266a4d5f304))
 
 ROM_START( korg03rw )
 	ROM_REGION(0x40000, "maincpu", 0)
-	ROM_LOAD("x-144.ic29", 0x00000, 0x40000, CRC(df9185f1) SHA1(c4c4292f8a950d41e6de8238cdd29b3aeeb50c26))
+	ROM_SYSTEM_BIOS(0, "v17", "v17")
+	ROMX_LOAD("03rw_v17.ic29", 0x00000, 0x40000, CRC(1940d2eb) SHA1(89d4460a1c892908a278ac28a49d87eabe5acdec), ROM_BIOS(0))
+	ROM_SYSTEM_BIOS(1, "v13", "v13")
+	ROMX_LOAD("x-144.ic29", 0x00000, 0x40000, CRC(df9185f1) SHA1(c4c4292f8a950d41e6de8238cdd29b3aeeb50c26), ROM_BIOS(1))
 
 	KORG03RW_PCM
 ROM_END
@@ -471,6 +475,6 @@ ROM_END
 } // anonymous namespace
 
 
-SYST(1991, korg03rw,  0,        0, korg03rw, korg03rw, korg03rw_state, empty_init, "Korg", "03R/W (v13)", MACHINE_NO_SOUND | MACHINE_NOT_WORKING | MACHINE_SUPPORTS_SAVE)
-SYST(199?, korg03rwp, korg03rw, 0, korg03rw, korg03rw, korg03rw_state, empty_init, "Korg", "03R/W (prototype, X191 voice, v1.4)", MACHINE_NO_SOUND | MACHINE_NOT_WORKING | MACHINE_SUPPORTS_SAVE)
+SYST(1991, korg03rw,  0,        0, korg03rw, korg03rw, korg03rw_state, empty_init, "Korg", "03R/W", MACHINE_NOT_WORKING | MACHINE_SUPPORTS_SAVE)
+SYST(199?, korg03rwp, korg03rw, 0, korg03rw, korg03rw, korg03rw_state, empty_init, "Korg", "03R/W (prototype, X191 voice, v1.4)", MACHINE_NOT_WORKING | MACHINE_SUPPORTS_SAVE)
 SYST(1993, korg05rw,  0,        0, korg05rw, korg05rw, korg05rw_state, empty_init, "Korg", "05R/W (v07.1)", MACHINE_NO_SOUND | MACHINE_NOT_WORKING | MACHINE_SUPPORTS_SAVE)
