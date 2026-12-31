@@ -37,8 +37,6 @@ protected:
 private:
 	static constexpr unsigned VOICES = 32;
 	static constexpr unsigned REGISTERS = 16;
-	static constexpr unsigned TAPS = 8;
-	static constexpr unsigned PHASES = 4096;
 	static constexpr unsigned MAX_WAVE_INPUTS = 2;
 
 	struct voice
@@ -56,7 +54,6 @@ private:
 	};
 
 	sound_stream *m_stream;
-	std::unique_ptr<s16 []> m_kernel;
 	unsigned m_wave_inputs;
 	sound_stream::sample_t m_wave_input[MAX_WAVE_INPUTS];
 

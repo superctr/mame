@@ -8,7 +8,8 @@
     Used in: Korg 01/W, 01R/W, 03R/W, Wavestation A/D, Wavestation SR
 
     TODO:
-    - interpolation kernel is fitted to recordings
+    - interpolation arithmetic: product widths and rounding
+    - the words past a one-shot's end
     - hard sync is unverified: when and where the slave restarts, and its delay
     - 48 kHz mode
 
@@ -33,27 +34,6 @@ korg_tg88_device::korg_tg88_device(const machine_config &mconfig, const char *ta
 
 void korg_tg88_device::device_start()
 {
-	static constexpr double SERIES[] = { 1.0, 2.0177, 1.8596, 1.5115, 0.8269, 0.1604 };
-	static constexpr s32 UNITY = 2048;
-	static constexpr double LAG = 0.045; // words
-
-	m_kernel = std::make_unique<s16 []>(PHASES * TAPS);
-	for (unsigned phase = 0; phase < PHASES; phase++)
-	{
-		s16 *const row = &m_kernel[phase * TAPS];
-		s32 rest = UNITY;
-		for (unsigned tap = 0; tap < TAPS; tap++)
-		{
-			const double position = double(phase) / PHASES + tap - TAPS / 2.0 - LAG;
-			double sum = 0.0;
-			for (unsigned n = 0; n < std::size(SERIES); n++)
-				sum += SERIES[n] * cos(n * M_PI * position * 2.0 / TAPS);
-			row[tap] = s16(std::lround(sum * UNITY / TAPS));
-			rest -= row[tap];
-		}
-		*std::max_element(row, row + TAPS) += rest;
-	}
-
 	if (m_wave_inputs > MAX_WAVE_INPUTS)
 		fatalerror("%s: %u wave inputs, at most %u\n", tag(), m_wave_inputs, MAX_WAVE_INPUTS);
 	m_stream = stream_alloc(m_wave_inputs, VOICES, clock() / 1024);
@@ -164,7 +144,7 @@ void korg_tg88_device::write(offs_t offset, u16 data, u16 mem_mask)
 		voice &v = m_voice[number];
 		v.active = BIT(data, 7);
 		v.start = start(number);
-		v.address = v.start + TAPS / 2;
+		v.address = v.start;
 		v.fraction = 0;
 		v.looped = false;
 		v.restart = false;
@@ -214,26 +194,20 @@ s32 korg_tg88_device::update_voice(unsigned number)
 	const s32 loop_start = loop(number);
 	const s32 loop_end = end(number);
 	const s32 length = loop_end - loop_start;
-	const s16 *const coefficient = &m_kernel[(v.fraction >> 1) * TAPS];
 
-	s32 sum = 0;
-	for (unsigned tap = 0; tap < TAPS; tap++)
-	{
-		s32 address = s32(v.address) - tap;
-		if (v.looped)
-		{
-			while (address < loop_start && length > 0)
-				address += length;
-		}
-		else if (address < s32(v.start))
-			continue;
-		sum += s16(read_word((base | (address & 0xfffff)) << 1)) * coefficient[tap];
-	}
+	// quadratic through the word at the address and the two after it
+	s64 w[3];
+	for (unsigned n = 0; n < 3; n++)
+		w[n] = s16(read_word((base | ((v.address + n) & 0xfffff)) << 1));
+	const s64 f = v.fraction;
+	const s64 b = -3 * w[0] + 4 * w[1] - w[2];
+	const s64 c = w[0] - 2 * w[1] + w[2];
+	const s64 sample = (w[0] << 4) + ((b * f) >> 10) + ((c * f * f) >> 23);
 
 	if (v.restart)
 	{
 		v.start = start(number);
-		v.address = v.start + TAPS / 2;
+		v.address = v.start;
 		v.fraction = 0;
 		v.looped = false;
 		v.restart = false;
@@ -257,7 +231,7 @@ s32 korg_tg88_device::update_voice(unsigned number)
 		}
 	}
 
-	return (std::clamp<s64>(sum >> 7, -0x80000, 0x7ffff) * v.level) >> 15;
+	return (std::clamp<s64>(sample, -0x80000, 0x7ffff) * v.level) >> 15;
 }
 
 void korg_tg88_device::sound_stream_update(sound_stream &stream)
