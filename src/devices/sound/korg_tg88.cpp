@@ -231,7 +231,7 @@ s32 korg_tg88_device::update_voice(unsigned number)
 		}
 	}
 
-	return (std::clamp<s64>(sample, -0x80000, 0x7ffff) * v.level) >> 15;
+	return (sample * v.level) >> 15;
 }
 
 void korg_tg88_device::sound_stream_update(sound_stream &stream)
